@@ -37,6 +37,7 @@ const JewelsApp = (() => {
     },
     ws: null,
     wsReconnectTimer: null,
+    wsPingInterval: null,
     isLoading: false,
     chartSeries: {},               // Track chart overlay series for cleanup
     lastPrice: null
@@ -212,35 +213,62 @@ const JewelsApp = (() => {
       '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800,
       '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '1d': 86400, '1w': 604800
     };
-    const spc = secondsPerCandle[resolution] || 900;
+    const resKey = (resolution || '15m').toLowerCase();
+    const mappedRes = RESOLUTION_MAP[resKey] || resKey;
+    const spc = secondsPerCandle[resKey] || 900;
     const startTime = endTime - (spc * limit);
 
-    const url = `${state.settings.apiUrl}/v2/history/candles?resolution=${RESOLUTION_MAP[resolution]}&symbol=${symbol}&start=${startTime}&end=${endTime}`;
+    const targetUrl = `${state.settings.apiUrl}/v2/history/candles?resolution=${mappedRes}&symbol=${symbol}&start=${startTime}&end=${endTime}`;
+    const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
 
     try {
-      const resp = await fetch(url);
+      let resp = null;
+      // Try local backend proxy first (bypasses browser CORS), fallback to direct fetch
+      try {
+        resp = await fetch(proxyUrl);
+      } catch (e) {}
+
+      if (!resp || !resp.ok) {
+        resp = await fetch(targetUrl);
+      }
+
       if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
       const json = await resp.json();
 
       if (!json.result || !Array.isArray(json.result)) {
-        console.warn('Unexpected API response:', json);
+        console.warn('Unexpected API response format:', json);
         return [];
       }
 
-      // Delta Exchange returns: [time, open, high, low, close, volume]
-      const candles = json.result.map(c => ({
-        time: c.time || c.t || c[0],
-        open: parseFloat(c.open || c.o || c[1]),
-        high: parseFloat(c.high || c.h || c[2]),
-        low: parseFloat(c.low || c.l || c[3]),
-        close: parseFloat(c.close || c.c || c[4]),
-        volume: parseFloat(c.volume || c.v || c[5] || 0)
-      })).sort((a, b) => a.time - b.time);
+      // Delta Exchange returns: [{time, open, high, low, close, volume}, ...] or array of arrays
+      const rawCandles = json.result.map(c => {
+        let t = c.time || c.t || c[0];
+        if (t > 1e14) t = Math.floor(t / 1000000);
+        else if (t > 1e11) t = Math.floor(t / 1000);
+        return {
+          time: Number(t),
+          open: parseFloat(c.open || c.o || c[1]),
+          high: parseFloat(c.high || c.h || c[2]),
+          low: parseFloat(c.low || c.l || c[3]),
+          close: parseFloat(c.close || c.c || c[4]),
+          volume: parseFloat(c.volume || c.v || c[5] || 0)
+        };
+      }).filter(c => c.time && !isNaN(c.close)).sort((a, b) => a.time - b.time);
 
-      return candles;
+      // Deduplicate timestamps strictly for Lightweight Charts
+      const deduped = [];
+      let lastT = null;
+      for (const c of rawCandles) {
+        if (c.time !== lastT) {
+          deduped.push(c);
+          lastT = c.time;
+        }
+      }
+
+      return deduped;
     } catch (err) {
       console.error(`Failed to fetch candles for ${symbol}@${resolution}:`, err);
-      showNotification(`API Error: ${err.message}`, 'error');
+      showNotification(`API Notice: ${err.message}`, 'warning');
       return [];
     }
   }
@@ -263,8 +291,15 @@ const JewelsApp = (() => {
    */
   async function fetchTicker() {
     try {
-      const url = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
-      const resp = await fetch(url);
+      const targetUrl = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
+      const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
+      let resp = null;
+      try {
+        resp = await fetch(proxyUrl);
+      } catch (e) {}
+      if (!resp || !resp.ok) {
+        resp = await fetch(targetUrl);
+      }
       if (!resp.ok) return null;
       const json = await resp.json();
       return json.result || null;
@@ -281,28 +316,42 @@ const JewelsApp = (() => {
 
   function connectWebSocket() {
     if (state.ws) {
-      state.ws.close();
+      try { state.ws.close(); } catch (e) {}
       state.ws = null;
+    }
+    if (state.wsPingInterval) {
+      clearInterval(state.wsPingInterval);
+      state.wsPingInterval = null;
     }
 
     try {
       state.ws = new WebSocket(state.settings.wsUrl);
 
       state.ws.onopen = () => {
-        console.log('WebSocket connected');
+        console.log('WebSocket connected to', state.settings.wsUrl);
         setConnectionStatus(true);
 
-        // Subscribe to candlestick channel
+        const tfKey = (state.activeTimeframe || '15m').toLowerCase();
+        const res = RESOLUTION_MAP[tfKey] || tfKey;
+
+        // Subscribe to candlestick & ticker channels
         const payload = {
           type: 'subscribe',
           payload: {
             channels: [
-              { name: `candlestick_${RESOLUTION_MAP[state.activeTimeframe]}`, symbols: [state.symbol] },
+              { name: `candlestick_${res}`, symbols: [state.symbol] },
               { name: 'v2/ticker', symbols: [state.symbol] }
             ]
           }
         };
         state.ws.send(JSON.stringify(payload));
+
+        // Heartbeat keepalive every 25s (Delta drops connection if idle for 60s)
+        state.wsPingInterval = setInterval(() => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            state.ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
       };
 
       state.ws.onmessage = (event) => {
@@ -317,12 +366,16 @@ const JewelsApp = (() => {
       state.ws.onclose = () => {
         console.log('WebSocket disconnected');
         setConnectionStatus(false);
-        // Reconnect after 5 seconds
+        if (state.wsPingInterval) {
+          clearInterval(state.wsPingInterval);
+          state.wsPingInterval = null;
+        }
+        // Auto-reconnect after 4s
         if (!state.wsReconnectTimer) {
           state.wsReconnectTimer = setTimeout(() => {
             state.wsReconnectTimer = null;
             connectWebSocket();
-          }, 5000);
+          }, 4000);
         }
       };
 
@@ -338,28 +391,72 @@ const JewelsApp = (() => {
   }
 
   function handleWSMessage(data) {
-    // Handle candlestick updates
-    if (data.type === 'candlestick' || (data.channel && data.channel.includes('candlestick'))) {
+    if (!data) return;
+
+    // 1. Candlestick feed (type e.g. "candlestick_15m", "candlestick_1m", or channel includes candlestick)
+    const isCandle = (typeof data.type === 'string' && data.type.startsWith('candlestick')) ||
+                     (typeof data.channel === 'string' && data.channel.includes('candlestick')) ||
+                     data.candle_start_time !== undefined ||
+                     data.cst !== undefined;
+
+    if (isCandle) {
       const candle = data.candle || data;
-      if (candle.open && candle.close) {
+      const rawOpen = candle.open !== undefined ? candle.open : candle.o;
+      const rawClose = candle.close !== undefined ? candle.close : candle.c;
+
+      if (rawOpen !== undefined && rawClose !== undefined) {
+        const rawTime = candle.candle_start_time || candle.cst || candle.time || candle.t || candle.timestamp;
+        let timeInSec = null;
+        if (rawTime) {
+          const num = Number(rawTime);
+          if (num > 1e14) timeInSec = Math.floor(num / 1000000); // Microseconds to seconds
+          else if (num > 1e11) timeInSec = Math.floor(num / 1000); // Milliseconds to seconds
+          else timeInSec = Math.floor(num);
+        }
+
         const newCandle = {
-          time: candle.time || candle.t,
-          open: parseFloat(candle.open || candle.o),
-          high: parseFloat(candle.high || candle.h),
-          low: parseFloat(candle.low || candle.l),
-          close: parseFloat(candle.close || candle.c),
+          time: timeInSec,
+          open: parseFloat(rawOpen),
+          high: parseFloat(candle.high !== undefined ? candle.high : (candle.h !== undefined ? candle.h : Math.max(rawOpen, rawClose))),
+          low: parseFloat(candle.low !== undefined ? candle.low : (candle.l !== undefined ? candle.l : Math.min(rawOpen, rawClose))),
+          close: parseFloat(rawClose),
           volume: parseFloat(candle.volume || candle.v || 0)
         };
         updateLiveCandle(newCandle);
       }
     }
 
-    // Handle ticker updates
-    if (data.type === 'ticker' || data.type === 'v2/ticker' || (data.symbol && data.mark_price)) {
-      const price = parseFloat(data.close || data.mark_price || data.last_price || 0);
+    // 2. Ticker feed (real-time mark/last price ticks)
+    const isTicker = data.type === 'ticker' ||
+                     data.type === 'v2/ticker' ||
+                     data.channel === 'v2/ticker' ||
+                     data.channel === 'ticker' ||
+                     (data.symbol && (data.mark_price || data.last_price || data.close));
+
+    if (isTicker) {
+      const price = parseFloat(data.close || data.mark_price || data.last_price || (data.ticker && (data.ticker.close || data.ticker.mark_price)) || 0);
       if (price > 0) {
         updatePriceDisplay(price, state.lastPrice);
         state.lastPrice = price;
+
+        // Keep active forming candle and chart updated on every tick
+        if (state.candles && state.candles.length > 0 && candleSeries) {
+          const lastCandle = state.candles[state.candles.length - 1];
+          if (lastCandle) {
+            lastCandle.close = price;
+            if (price > lastCandle.high) lastCandle.high = price;
+            if (price < lastCandle.low) lastCandle.low = price;
+            candleSeries.update({
+              time: lastCandle.time,
+              open: lastCandle.open,
+              high: lastCandle.high,
+              low: lastCandle.low,
+              close: lastCandle.close
+            });
+            const lastUpEl = document.getElementById('statusLastUpdate');
+            if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+          }
+        }
       }
     }
   }
@@ -367,25 +464,29 @@ const JewelsApp = (() => {
   function updateLiveCandle(candle) {
     if (!candleSeries || !candle.time) return;
 
-    // Update or append candle
-    const lastCandle = state.candles[state.candles.length - 1];
-    if (lastCandle && lastCandle.time === candle.time) {
-      state.candles[state.candles.length - 1] = candle;
-    } else {
-      state.candles.push(candle);
+    if (!state.candles || state.candles.length === 0) {
+      state.candles = [candle];
+      candleSeries.update(candle);
+      return;
     }
 
-    candleSeries.update({
-      time: candle.time,
-      open: candle.open,
-      high: candle.high,
-      low: candle.low,
-      close: candle.close
-    });
+    const lastCandle = state.candles[state.candles.length - 1];
+    if (candle.time === lastCandle.time) {
+      state.candles[state.candles.length - 1] = candle;
+      candleSeries.update(candle);
+    } else if (candle.time > lastCandle.time) {
+      state.candles.push(candle);
+      candleSeries.update(candle);
+    } else {
+      lastCandle.close = candle.close;
+      if (candle.high > lastCandle.high) lastCandle.high = candle.high;
+      if (candle.low < lastCandle.low) lastCandle.low = candle.low;
+      candleSeries.update(lastCandle);
+    }
 
-    if (volumeSeries) {
+    if (volumeSeries && candle.volume) {
       volumeSeries.update({
-        time: candle.time,
+        time: candle.time >= lastCandle.time ? candle.time : lastCandle.time,
         value: candle.volume,
         color: candle.close >= candle.open ? 'rgba(0,230,118,0.2)' : 'rgba(255,82,82,0.2)'
       });
@@ -394,8 +495,8 @@ const JewelsApp = (() => {
     updatePriceDisplay(candle.close, state.lastPrice);
     state.lastPrice = candle.close;
 
-    // Update status
-    document.getElementById('statusLastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+    const lastUpEl = document.getElementById('statusLastUpdate');
+    if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
   }
 
 
@@ -1604,6 +1705,29 @@ const JewelsApp = (() => {
         loadData();
       }
     }, 60000);
+
+    // Live price update fallback if WebSocket is reconnecting
+    setInterval(async () => {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        const ticker = await fetchTicker();
+        if (ticker) {
+          const price = parseFloat(ticker.close || ticker.mark_price || 0);
+          if (price > 0) {
+            updatePriceDisplay(price, state.lastPrice);
+            state.lastPrice = price;
+            if (state.candles && state.candles.length > 0 && candleSeries) {
+              const lastCandle = state.candles[state.candles.length - 1];
+              lastCandle.close = price;
+              if (price > lastCandle.high) lastCandle.high = price;
+              if (price < lastCandle.low) lastCandle.low = price;
+              candleSeries.update(lastCandle);
+              const lastUpEl = document.getElementById('statusLastUpdate');
+              if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+            }
+          }
+        }
+      }
+    }, 4000);
 
     // Update kill zone status every minute
     setInterval(() => {

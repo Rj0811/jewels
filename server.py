@@ -8,6 +8,9 @@ import os
 import sys
 import json
 import logging
+import urllib.parse
+import urllib.request
+import urllib.error
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 # Ensure project root is in sys.path
@@ -57,6 +60,47 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 "message": "Unified Quant Engine Connected"
             }
             self.wfile.write(json.dumps(resp).encode("utf-8"))
+            return
+
+        # Delta Exchange Proxy Endpoint to bypass browser CORS
+        if self.path.startswith("/api/proxy"):
+            try:
+                parsed_url = urllib.parse.urlparse(self.path)
+                params = urllib.parse.parse_qs(parsed_url.query)
+                target_url = params.get("url", [None])[0]
+                if not target_url:
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Missing target url"}')
+                    return
+
+                req = urllib.request.Request(
+                    target_url,
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JewelsTrading/1.0",
+                        "Accept": "application/json"
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=12) as response:
+                    data = response.read()
+                    self.send_response(response.status)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(data)
+            except urllib.error.HTTPError as e:
+                logger.error(f"Proxy HTTPError {e.code}: {e.reason}")
+                err_data = e.read()
+                self.send_response(e.code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(err_data if err_data else json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+            except Exception as e:
+                logger.error(f"Proxy error: {e}")
+                self.send_response(502)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
             return
 
         # Redirect root to jewels dashboard
@@ -117,3 +161,4 @@ def run_server(port: int = 3000):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
     run_server(port)
+

@@ -323,3 +323,4 @@ class QuantAnalyzer:
             },
             "executionPlan": None  # Intentionally disabled as requested
         }
+
