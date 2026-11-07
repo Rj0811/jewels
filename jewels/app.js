@@ -1162,13 +1162,12 @@ const JewelsApp = (() => {
       const ticker = await fetchTicker();
       updateTickerStats(ticker);
 
-      // 5. Run analysis
-      runAnalysis();
+      // 5. Run analysis (Python Unified Quant Engine)
+      await runAnalysis();
 
       // Update status
       document.getElementById('statusCandles').textContent = `${state.candles.length} candles`;
       document.getElementById('statusLastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
-      document.getElementById('statusAnalysis').textContent = 'Analysis: Complete ✓';
 
     } catch (err) {
       console.error('Data load error:', err);
@@ -1183,26 +1182,60 @@ const JewelsApp = (() => {
           time: c.time, open: c.open, high: c.high, low: c.low, close: c.close
         })));
       }
-      runAnalysis();
+      await runAnalysis();
       document.getElementById('statusAnalysis').textContent = 'Analysis: Demo Mode';
     }
 
     state.isLoading = false;
   }
 
-  function runAnalysis() {
+  async function runAnalysis() {
     if (!state.candles.length) return;
 
-    state.analysis = JewelsEngine.runFullAnalysis(
-      state.candles,
-      state.candlesByTF,
-      {
-        currentTF: state.activeTimeframe,
-        srLookback: state.settings.srLookback,
-        sdPeriod: state.settings.sdPeriod,
-        msnrPeriod: state.settings.msnrPeriod
+    let analysisResult = null;
+
+    // 1. Try calling the Python Unified Quant Engine (/api/analyze)
+    try {
+      const resp = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: state.symbol,
+          currentTF: state.activeTimeframe,
+          candles: state.candles.slice(-300),
+          candlesByTF: state.candlesByTF
+        })
+      });
+
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json.status === 'ok') {
+          analysisResult = json;
+          const statusEl = document.getElementById('statusAnalysis');
+          if (statusEl) statusEl.textContent = 'Analysis: Python Quant Engine ✓';
+        }
       }
-    );
+    } catch (e) {
+      // Backend server not answering API endpoint, proceed to client fallback
+    }
+
+    // 2. Fallback to client-side JS engine if Python backend API is unreachable
+    if (!analysisResult) {
+      analysisResult = JewelsEngine.runFullAnalysis(
+        state.candles,
+        state.candlesByTF,
+        {
+          currentTF: state.activeTimeframe,
+          srLookback: state.settings.srLookback,
+          sdPeriod: state.settings.sdPeriod,
+          msnrPeriod: state.settings.msnrPeriod
+        }
+      );
+      const statusEl = document.getElementById('statusAnalysis');
+      if (statusEl) statusEl.textContent = 'Analysis: JS Fallback ✓';
+    }
+
+    state.analysis = analysisResult;
 
     // Render overlays on chart
     renderOverlays(state.analysis);
@@ -1277,10 +1310,10 @@ const JewelsApp = (() => {
 
     // Analysis toggles
     document.querySelectorAll('.analysis-toggle').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         btn.classList.toggle('active');
         state.activeAnalysis[btn.dataset.analysis] = btn.classList.contains('active');
-        runAnalysis();
+        await runAnalysis();
       });
     });
 

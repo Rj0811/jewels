@@ -1,0 +1,325 @@
+"""
+ICT / SMC Quant Analysis Bridge.
+Connects the Python quant engine (ict_smc_system) to the Jewels Web Dashboard.
+Acts as the Single Source of Truth for pattern recognition and multi-timeframe analysis.
+"""
+
+from typing import Dict, List, Any, Optional
+import numpy as np
+import pandas as pd
+
+from .patterns import (
+    SMCPatternEngine,
+    Direction,
+    SwingType,
+    SwingPoint,
+    OrderBlock,
+    FVG,
+    MSS,
+    DealingRange,
+    LiquidityPool
+)
+
+
+def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
+    """Converts a list of candle dicts to a clean, indexed Pandas DataFrame."""
+    if not candles:
+        return pd.DataFrame(columns=['open', 'high', 'low', 'close', 'volume', 'time'])
+    
+    df = pd.DataFrame(candles)
+    for col in ['open', 'high', 'low', 'close', 'volume']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+        else:
+            df[col] = 0.0
+
+    if 'time' in df.columns:
+        df['time'] = pd.to_numeric(df['time'], errors='coerce')
+        df.index = pd.to_datetime(df['time'], unit='s')
+    
+    df = df.sort_index()
+    return df
+
+
+def ts_to_sec(ts: Any) -> int:
+    """Converts a pandas Timestamp or number to integer Unix seconds."""
+    if isinstance(ts, (pd.Timestamp, pd.DatetimeIndex)):
+        return int(ts.timestamp())
+    try:
+        return int(float(ts))
+    except Exception:
+        return 0
+
+
+class QuantAnalyzer:
+    """
+    Unified Quant Analysis Service.
+    Runs institutional pattern recognition on OHLCV market data.
+    """
+
+    def __init__(self):
+        self.engine = SMCPatternEngine(
+            swing_left_bars=3,
+            swing_right_bars=3,
+            displacement_threshold=1.2,
+            fvg_min_gap_pct=0.00015
+        )
+
+    def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:
+        """Runs full SMC pattern recognition on a single timeframe DataFrame."""
+        if len(df) < 10:
+            return {
+                "swings": [],
+                "orderBlocks": [],
+                "breakerBlocks": [],
+                "fvg": [],
+                "mssEvents": [],
+                "liquidityPools": [],
+                "dealingRange": None
+            }
+
+        # 1. Swings
+        swings = self.engine.detect_swings(df)
+
+        # 2. FVGs
+        fvgs = self.engine.detect_fvgs(df)
+
+        # 3. MSS / CHoCH / BOS
+        mss_events = self.engine.detect_mss(df, swings)
+
+        # 4. Order Blocks & Breakers
+        raw_obs = self.engine.detect_order_blocks(df, mss_events, fvgs)
+
+        # Separate active OBs and detect Breaker Blocks (failed OBs)
+        closes = df['close'].values
+        times = df.index
+        n = len(df)
+
+        order_blocks = []
+        breaker_blocks = []
+
+        for ob in raw_obs:
+            is_bull = ob.direction == Direction.BULLISH
+            broken = False
+            broken_time = None
+
+            # Check if broken by subsequent candle close
+            for i in range(ob.candle_index + 1, n):
+                c = float(closes[i])
+                t = times[i]
+                if is_bull and c < ob.bottom:
+                    broken = True
+                    broken_time = t
+                    breaker_blocks.append({
+                        "type": "bearish_breaker",
+                        "high": float(ob.top),
+                        "low": float(ob.bottom),
+                        "time": ts_to_sec(ob.candle_time),
+                        "brokenTime": ts_to_sec(t),
+                        "tf": tf_label,
+                        "mitigated": False
+                    })
+                    break
+                elif not is_bull and c > ob.top:
+                    broken = True
+                    broken_time = t
+                    breaker_blocks.append({
+                        "type": "bullish_breaker",
+                        "high": float(ob.top),
+                        "low": float(ob.bottom),
+                        "time": ts_to_sec(ob.candle_time),
+                        "brokenTime": ts_to_sec(t),
+                        "tf": tf_label,
+                        "mitigated": False
+                    })
+                    break
+
+            if not broken:
+                order_blocks.append({
+                    "id": ob.id,
+                    "type": "bullish" if is_bull else "bearish",
+                    "high": float(ob.top),
+                    "low": float(ob.bottom),
+                    "time": ts_to_sec(ob.candle_time),
+                    "tf": tf_label,
+                    "strength": float(ob.displacement_ratio),
+                    "mitigated": bool(ob.mitigated),
+                    "broken": False
+                })
+
+        # 5. Formatted FVGs
+        formatted_fvgs = []
+        for f in fvgs:
+            formatted_fvgs.append({
+                "id": f.id,
+                "type": "bullish" if f.direction == Direction.BULLISH else "bearish",
+                "high": float(f.top),
+                "low": float(f.bottom),
+                "midPrice": float(f.midpoint),
+                "time": ts_to_sec(f.created_time),
+                "mitigated": bool(f.mitigated),
+                "tf": tf_label
+            })
+
+        # 6. Formatted Structure Events (BOS / CHoCH)
+        formatted_structure = []
+        trend = "bullish"
+        for m in mss_events:
+            is_bull = m.direction == Direction.BULLISH
+            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
+            trend = "bullish" if is_bull else "bearish"
+            formatted_structure.append({
+                "type": ev_type,
+                "direction": "bullish" if is_bull else "bearish",
+                "levelPrice": float(m.broken_swing.price),
+                "breakPrice": float(m.break_price),
+                "price": float(m.broken_swing.price),
+                "startTime": ts_to_sec(m.broken_swing.timestamp),
+                "time": ts_to_sec(m.timestamp),
+                "index": int(m.index),
+                "startIndex": int(m.broken_swing.index)
+            })
+
+        # 7. Liquidity Pools
+        raw_pools = self.engine.detect_liquidity_pools(df, swings)
+        liquidity_pools = []
+        for p in raw_pools:
+            liquidity_pools.append({
+                "price": float(p.price),
+                "type": "buy_side" if p.type == "BSL" else "sell_side",
+                "time": ts_to_sec(p.timestamp),
+                "touches": int(p.touch_count),
+                "swept": bool(p.swept),
+                "tf": tf_label
+            })
+
+        # 8. Dealing Range (OTE & Premium/Discount)
+        dr = self.engine.calculate_dealing_range(swings)
+        dealing_range_dict = None
+        if dr:
+            dealing_range_dict = {
+                "swingHigh": float(dr.swing_high),
+                "swingLow": float(dr.swing_low),
+                "equilibrium": float(dr.equilibrium),
+                "ote618": float(dr.ote_618),
+                "ote705": float(dr.ote_705),
+                "ote786": float(dr.ote_786),
+                "direction": "bullish" if dr.direction == Direction.BULLISH else "bearish"
+            }
+
+        return {
+            "orderBlocks": order_blocks,
+            "breakerBlocks": breaker_blocks,
+            "fvg": formatted_fvgs,
+            "structure": {
+                "events": formatted_structure,
+                "trend": trend
+            },
+            "liquidityPools": liquidity_pools,
+            "dealingRange": dealing_range_dict
+        }
+
+    def run_full_analysis(
+        self,
+        current_candles: List[Dict[str, Any]],
+        candles_by_tf: Dict[str, List[Dict[str, Any]]],
+        current_tf: str = "15m"
+    ) -> Dict[str, Any]:
+        """
+        Executes complete top-down multi-timeframe analysis.
+        Calculates current timeframe patterns + cascading higher-timeframe zones.
+        """
+        # A. Current timeframe analysis
+        current_df = candles_to_df(current_candles)
+        current_res = self.analyze_tf(current_df, current_tf)
+
+        current_price = float(current_df['close'].iloc[-1]) if len(current_df) > 0 else 0.0
+
+        # B. Multi-Timeframe zones (HTF: 1h, 4h, 1d, etc.)
+        mtf_order_blocks = []
+        mtf_breaker_blocks = []
+        mtf_fvg = []
+        mtf_liquidity = []
+
+        tf_weights = {
+            "1m": 1, "3m": 2, "5m": 3, "15m": 4, "30m": 5,
+            "1h": 6, "2h": 7, "4h": 8, "1d": 9, "1w": 10
+        }
+        current_weight = tf_weights.get(current_tf.lower(), 4)
+
+        for tf, tf_candles in (candles_by_tf or {}).items():
+            if tf.lower() == current_tf.lower():
+                continue
+            tf_weight = tf_weights.get(tf.lower(), 4)
+            is_htf = tf_weight > current_weight
+
+            tf_df = candles_to_df(tf_candles)
+            if len(tf_df) < 10:
+                continue
+
+            tf_res = self.analyze_tf(tf_df, tf)
+
+            for ob in tf_res["orderBlocks"]:
+                ob["isHTF"] = is_htf
+                ob["tfWeight"] = tf_weight
+                mtf_order_blocks.append(ob)
+
+            for bb in tf_res["breakerBlocks"]:
+                bb["isHTF"] = is_htf
+                bb["tfWeight"] = tf_weight
+                mtf_breaker_blocks.append(bb)
+
+            for f in tf_res["fvg"]:
+                f["isHTF"] = is_htf
+                f["tfWeight"] = tf_weight
+                mtf_fvg.append(f)
+
+            for lp in tf_res["liquidityPools"]:
+                lp["isHTF"] = is_htf
+                lp["tfWeight"] = tf_weight
+                mtf_liquidity.append(lp)
+
+        # C. ICT dealing range formatting
+        dr = current_res["dealingRange"]
+        ote_dict = None
+        pd_dict = None
+        if dr:
+            ote_dict = {
+                "ote618": dr["ote618"],
+                "ote705": dr["ote705"],
+                "ote786": dr["ote786"],
+                "direction": "long" if dr["direction"] == "bullish" else "short"
+            }
+            is_premium = current_price >= dr["equilibrium"]
+            pd_dict = {
+                "equilibrium": dr["equilibrium"],
+                "currentZone": "PREMIUM" if is_premium else "DISCOUNT",
+                "rangeHigh": dr["swingHigh"],
+                "rangeLow": dr["swingLow"]
+            }
+
+        return {
+            "status": "ok",
+            "engine": "python_ict_smc",
+            "currentTF": current_tf,
+            "currentPrice": current_price,
+            "structure": current_res["structure"],
+            "smc": {
+                "orderBlocks": current_res["orderBlocks"],
+                "breakerBlocks": current_res["breakerBlocks"],
+                "fvg": current_res["fvg"],
+                "liquidityPools": current_res["liquidityPools"],
+                "mtf": {
+                    "orderBlocks": mtf_order_blocks,
+                    "breakerBlocks": mtf_breaker_blocks,
+                    "fvg": mtf_fvg,
+                    "liquidityPools": mtf_liquidity
+                }
+            },
+            "ict": {
+                "ote": ote_dict,
+                "premiumDiscount": pd_dict,
+                "killZones": { "isKillZone": False, "currentSession": "REGULAR" }
+            },
+            "executionPlan": None  # Intentionally disabled as requested
+        }
