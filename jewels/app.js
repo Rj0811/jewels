@@ -1101,7 +1101,8 @@ const JewelsApp = (() => {
     if (analysis.ict) {
       const oteDetail = document.getElementById('oteDetail');
       if (oteDetail && analysis.ict.ote) {
-        oteDetail.textContent = `${analysis.ict.ote.direction.toUpperCase()} @ ${formatPrice(analysis.ict.ote.ote618)}–${formatPrice(analysis.ict.ote.ote786)}`;
+        const dir = (analysis.ict.ote.direction || 'OTE').toString().toUpperCase();
+        oteDetail.textContent = `${dir} @ ${formatPrice(analysis.ict.ote.ote618)}–${formatPrice(analysis.ict.ote.ote786)}`;
       } else if (oteDetail) {
         oteDetail.textContent = 'No active OTE zone';
       }
@@ -1116,7 +1117,8 @@ const JewelsApp = (() => {
       const mssDetail = document.getElementById('mssDetail');
       if (mssDetail && analysis.ict.mss?.lastShift) {
         const s = analysis.ict.mss.lastShift;
-        mssDetail.textContent = `${s.direction.toUpperCase()} @ ${formatPrice(s.price)}`;
+        const dir = (s.direction || '').toString().toUpperCase();
+        mssDetail.textContent = `${dir} @ ${formatPrice(s.price)}`;
       } else if (mssDetail) {
         mssDetail.textContent = 'No recent shift';
       }
@@ -1124,8 +1126,10 @@ const JewelsApp = (() => {
       const pdDetail = document.getElementById('pdDetail');
       if (pdDetail && analysis.ict.premiumDiscount) {
         const pd = analysis.ict.premiumDiscount;
-        pdDetail.textContent = `${pd.zone.toUpperCase()} zone (${pd.percentage}%)`;
-        pdDetail.className = `smc-detail ${pd.zone === 'discount' ? 'up' : 'down'}`;
+        const zoneName = (pd.currentZone || pd.zone || 'EQ').toString().toUpperCase();
+        const pctStr = pd.percentage !== undefined ? ` (${pd.percentage}%)` : '';
+        pdDetail.textContent = `${zoneName} zone${pctStr}`;
+        pdDetail.className = `smc-detail ${zoneName.includes('DISCOUNT') ? 'up' : 'down'}`;
       }
     }
 
