@@ -1,0 +1,1573 @@
+/* ══════════════════════════════════════════════════════════════
+   JEWELS — Main Application Controller
+   Delta Exchange Integration | Chart Rendering | UI Orchestration
+   ══════════════════════════════════════════════════════════════ */
+
+'use strict';
+
+const JewelsApp = (() => {
+
+  // ═══════════════════════════════════════════════════════════
+  // STATE
+  // ═══════════════════════════════════════════════════════════
+  const state = {
+    symbol: 'BTCUSD',
+    activeTimeframe: '15m',
+    mtfTimeframes: ['15m', '1h', '4h', '1d'],
+    candles: [],                   // Current TF candles
+    candlesByTF: {},               // Multi-TF candle cache
+    priceLines: [],                // Active annotated price lines
+    analysis: null,                // Latest analysis result
+    settings: {
+      apiUrl: 'https://api.india.delta.exchange',
+      wsUrl: 'wss://socket.india.delta.exchange',
+      apiKey: '',
+      apiSecret: '',
+      srLookback: 100,
+      sdPeriod: 20,
+      msnrPeriod: 50,
+      chartStyle: 'candlestick'
+    },
+    activeAnalysis: {
+      sr: true,
+      smc: true,
+      ict: true,
+      sd: false,
+      msnr: false
+    },
+    ws: null,
+    wsReconnectTimer: null,
+    isLoading: false,
+    chartSeries: {},               // Track chart overlay series for cleanup
+    lastPrice: null
+  };
+
+  // ═══════════════════════════════════════════════════════════
+  // CHART SETUP (TradingView Lightweight Charts & Canvas Overlay)
+  // ═══════════════════════════════════════════════════════════
+  let chart = null;
+  let candleSeries = null;
+  let volumeSeries = null;
+  let overlayCanvas = null;
+  let overlayCtx = null;
+  let redrawAnimationId = null;
+
+  function initChart() {
+    const container = document.getElementById('chartMain');
+    chart = LightweightCharts.createChart(container, {
+      layout: {
+        background: { type: 'solid', color: '#0a0e18' },
+        textColor: '#8892a8',
+        fontFamily: "'Inter', sans-serif",
+        fontSize: 11
+      },
+      grid: {
+        vertLines: { color: 'rgba(255,255,255,0.03)' },
+        horzLines: { color: 'rgba(255,255,255,0.03)' }
+      },
+      crosshair: {
+        mode: LightweightCharts.CrosshairMode.Normal,
+        vertLine: { color: 'rgba(0,229,255,0.3)', width: 1, style: 2, labelBackgroundColor: '#0a0e18' },
+        horzLine: { color: 'rgba(0,229,255,0.3)', width: 1, style: 2, labelBackgroundColor: '#0a0e18' }
+      },
+      rightPriceScale: {
+        borderColor: 'rgba(255,255,255,0.06)',
+        scaleMargins: { top: 0.08, bottom: 0.15 }
+      },
+      timeScale: {
+        borderColor: 'rgba(255,255,255,0.06)',
+        timeVisible: true,
+        secondsVisible: false,
+        barSpacing: 8
+      },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true },
+      handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
+    });
+
+    candleSeries = chart.addCandlestickSeries({
+      upColor: '#00e676',
+      downColor: '#ff5252',
+      borderUpColor: '#00e676',
+      borderDownColor: '#ff5252',
+      wickUpColor: '#00e676',
+      wickDownColor: '#ff5252'
+    });
+
+    volumeSeries = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: 'volume',
+      scaleMargins: { top: 0.85, bottom: 0 }
+    });
+
+    chart.priceScale('volume').applyOptions({
+      scaleMargins: { top: 0.85, bottom: 0 },
+      borderVisible: false
+    });
+
+    // Resize handler
+    const resizeObserver = new ResizeObserver(() => {
+      chart.applyOptions({
+        width: container.clientWidth,
+        height: container.clientHeight
+      });
+      resizeOverlayCanvas();
+    });
+    resizeObserver.observe(container);
+
+    // Crosshair data display
+    chart.subscribeCrosshairMove(param => {
+      if (!param.time || !param.seriesData) return;
+      const data = param.seriesData.get(candleSeries);
+      if (data) {
+        updatePriceDisplay(data.close, state.lastPrice);
+      }
+    });
+
+    // Time scale pan & zoom synchronization for clean overlay canvas
+    chart.timeScale().subscribeVisibleTimeRangeChange(() => scheduleOverlayRedraw());
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => scheduleOverlayRedraw());
+
+    // Initialize the canvas overlay
+    initOverlayCanvas();
+  }
+
+  function initOverlayCanvas() {
+    overlayCanvas = document.getElementById('smcOverlayCanvas');
+    if (!overlayCanvas) return;
+    overlayCtx = overlayCanvas.getContext('2d');
+    resizeOverlayCanvas();
+  }
+
+  function resizeOverlayCanvas() {
+    if (!overlayCanvas || !chart) return;
+    const container = document.getElementById('chartContainer') || document.getElementById('chartMain');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = container.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    overlayCanvas.width = Math.round(rect.width * dpr);
+    overlayCanvas.height = Math.round(rect.height * dpr);
+    overlayCanvas.style.width = `${rect.width}px`;
+    overlayCanvas.style.height = `${rect.height}px`;
+
+    scheduleOverlayRedraw();
+  }
+
+  function scheduleOverlayRedraw() {
+    if (redrawAnimationId) cancelAnimationFrame(redrawAnimationId);
+    redrawAnimationId = requestAnimationFrame(() => {
+      drawSMCOverlay();
+    });
+  }
+
+  function getXCoordinate(time) {
+    if (!time || !chart) return null;
+    try {
+      const x = chart.timeScale().timeToCoordinate(time);
+      if (x !== null && !isNaN(x)) return x;
+    } catch(e) {}
+
+    // Closest candle timestamp fallback
+    if (state.candles && state.candles.length > 0) {
+      let closest = state.candles[0];
+      let minDiff = Math.abs(time - closest.time);
+      for (let i = 1; i < state.candles.length; i++) {
+        const diff = Math.abs(time - state.candles[i].time);
+        if (diff < minDiff) {
+          minDiff = diff;
+          closest = state.candles[i];
+        }
+      }
+      try {
+        const x = chart.timeScale().timeToCoordinate(closest.time);
+        if (x !== null && !isNaN(x)) return x;
+      } catch(e) {}
+    }
+    return null;
+  }
+
+  function getYCoordinate(price) {
+    if (price === undefined || price === null || !candleSeries) return null;
+    try {
+      const y = candleSeries.priceToCoordinate(price);
+      if (y !== null && !isNaN(y)) return y;
+    } catch(e) {}
+    return null;
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // DELTA EXCHANGE API
+  // ═══════════════════════════════════════════════════════════
+
+  const RESOLUTION_MAP = {
+    '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m',
+    '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '1d': '1d', '1w': '1w'
+  };
+
+  async function fetchCandles(symbol, resolution, limit = 500) {
+    const endTime = Math.floor(Date.now() / 1000);
+    // Estimate start time based on resolution
+    const secondsPerCandle = {
+      '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800,
+      '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '1d': 86400, '1w': 604800
+    };
+    const spc = secondsPerCandle[resolution] || 900;
+    const startTime = endTime - (spc * limit);
+
+    const url = `${state.settings.apiUrl}/v2/history/candles?resolution=${RESOLUTION_MAP[resolution]}&symbol=${symbol}&start=${startTime}&end=${endTime}`;
+
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+      const json = await resp.json();
+
+      if (!json.result || !Array.isArray(json.result)) {
+        console.warn('Unexpected API response:', json);
+        return [];
+      }
+
+      // Delta Exchange returns: [time, open, high, low, close, volume]
+      const candles = json.result.map(c => ({
+        time: c.time || c.t || c[0],
+        open: parseFloat(c.open || c.o || c[1]),
+        high: parseFloat(c.high || c.h || c[2]),
+        low: parseFloat(c.low || c.l || c[3]),
+        close: parseFloat(c.close || c.c || c[4]),
+        volume: parseFloat(c.volume || c.v || c[5] || 0)
+      })).sort((a, b) => a.time - b.time);
+
+      return candles;
+    } catch (err) {
+      console.error(`Failed to fetch candles for ${symbol}@${resolution}:`, err);
+      showNotification(`API Error: ${err.message}`, 'error');
+      return [];
+    }
+  }
+
+  /**
+   * Fetch candles for all selected MTF timeframes.
+   */
+  async function fetchMTFData() {
+    const promises = state.mtfTimeframes.map(async tf => {
+      if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
+        const candles = await fetchCandles(state.symbol, tf, 300);
+        state.candlesByTF[tf] = candles;
+      }
+    });
+    await Promise.all(promises);
+  }
+
+  /**
+   * Fetch ticker data for live price, 24h high/low/volume.
+   */
+  async function fetchTicker() {
+    try {
+      const url = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      return json.result || null;
+    } catch (err) {
+      console.warn('Ticker fetch failed:', err);
+      return null;
+    }
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // WEBSOCKET (Live Data)
+  // ═══════════════════════════════════════════════════════════
+
+  function connectWebSocket() {
+    if (state.ws) {
+      state.ws.close();
+      state.ws = null;
+    }
+
+    try {
+      state.ws = new WebSocket(state.settings.wsUrl);
+
+      state.ws.onopen = () => {
+        console.log('WebSocket connected');
+        setConnectionStatus(true);
+
+        // Subscribe to candlestick channel
+        const payload = {
+          type: 'subscribe',
+          payload: {
+            channels: [
+              { name: `candlestick_${RESOLUTION_MAP[state.activeTimeframe]}`, symbols: [state.symbol] },
+              { name: 'v2/ticker', symbols: [state.symbol] }
+            ]
+          }
+        };
+        state.ws.send(JSON.stringify(payload));
+      };
+
+      state.ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          handleWSMessage(data);
+        } catch (e) {
+          // Non-JSON message, ignore
+        }
+      };
+
+      state.ws.onclose = () => {
+        console.log('WebSocket disconnected');
+        setConnectionStatus(false);
+        // Reconnect after 5 seconds
+        if (!state.wsReconnectTimer) {
+          state.wsReconnectTimer = setTimeout(() => {
+            state.wsReconnectTimer = null;
+            connectWebSocket();
+          }, 5000);
+        }
+      };
+
+      state.ws.onerror = (err) => {
+        console.warn('WebSocket error:', err);
+        setConnectionStatus(false);
+      };
+
+    } catch (e) {
+      console.warn('WebSocket connection failed:', e);
+      setConnectionStatus(false);
+    }
+  }
+
+  function handleWSMessage(data) {
+    // Handle candlestick updates
+    if (data.type === 'candlestick' || (data.channel && data.channel.includes('candlestick'))) {
+      const candle = data.candle || data;
+      if (candle.open && candle.close) {
+        const newCandle = {
+          time: candle.time || candle.t,
+          open: parseFloat(candle.open || candle.o),
+          high: parseFloat(candle.high || candle.h),
+          low: parseFloat(candle.low || candle.l),
+          close: parseFloat(candle.close || candle.c),
+          volume: parseFloat(candle.volume || candle.v || 0)
+        };
+        updateLiveCandle(newCandle);
+      }
+    }
+
+    // Handle ticker updates
+    if (data.type === 'ticker' || data.type === 'v2/ticker' || (data.symbol && data.mark_price)) {
+      const price = parseFloat(data.close || data.mark_price || data.last_price || 0);
+      if (price > 0) {
+        updatePriceDisplay(price, state.lastPrice);
+        state.lastPrice = price;
+      }
+    }
+  }
+
+  function updateLiveCandle(candle) {
+    if (!candleSeries || !candle.time) return;
+
+    // Update or append candle
+    const lastCandle = state.candles[state.candles.length - 1];
+    if (lastCandle && lastCandle.time === candle.time) {
+      state.candles[state.candles.length - 1] = candle;
+    } else {
+      state.candles.push(candle);
+    }
+
+    candleSeries.update({
+      time: candle.time,
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close
+    });
+
+    if (volumeSeries) {
+      volumeSeries.update({
+        time: candle.time,
+        value: candle.volume,
+        color: candle.close >= candle.open ? 'rgba(0,230,118,0.2)' : 'rgba(255,82,82,0.2)'
+      });
+    }
+
+    updatePriceDisplay(candle.close, state.lastPrice);
+    state.lastPrice = candle.close;
+
+    // Update status
+    document.getElementById('statusLastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // CHART RENDERING — OVERLAYS
+  // ═══════════════════════════════════════════════════════════
+
+  function clearOverlays() {
+    // Remove any remaining chart series
+    Object.values(state.chartSeries).forEach(seriesArr => {
+      if (Array.isArray(seriesArr)) {
+        seriesArr.forEach(s => { try { chart.removeSeries(s); } catch(e) {} });
+      } else {
+        try { chart.removeSeries(seriesArr); } catch(e) {}
+      }
+    });
+    state.chartSeries = {};
+
+    // Remove annotated price lines
+    if (candleSeries && state.priceLines) {
+      state.priceLines.forEach(pl => {
+        try { candleSeries.removePriceLine(pl); } catch(e) {}
+      });
+    }
+    state.priceLines = [];
+
+    // Clear markers
+    if (candleSeries) {
+      candleSeries.setMarkers([]);
+    }
+
+    // Trigger overlay redraw
+    scheduleOverlayRedraw();
+  }
+
+  function renderOverlays(analysis) {
+    if (!analysis || !chart) return;
+    clearOverlays();
+
+    // 1. ICT overlays (OTE and Premium/Discount if toggled)
+    if (state.activeAnalysis.ict && analysis.ict) {
+      renderOTE(analysis.ict.ote);
+      renderPremiumDiscount(analysis.ict.premiumDiscount);
+    }
+
+    // 2. Standard Deviation bands (if toggled)
+    if (state.activeAnalysis.sd && analysis.stdDev?.bands) {
+      renderStdDevBands(analysis.stdDev.bands);
+    }
+
+    // 3. MSNR regression channel (if toggled)
+    if (state.activeAnalysis.msnr && analysis.msnr?.series) {
+      renderMSNRChannel(analysis.msnr);
+    }
+
+    // 4. Redraw high-performance clean canvas overlay (OBs, Breakers, FVGs, BOS/CHoCH, Execution Plan)
+    scheduleOverlayRedraw();
+  }
+
+  /**
+   * High-Performance Canvas Overlay: TradingView Smart Money Concepts style.
+   * Renders shaded rectangular zones with timeframe pills on right edge,
+   * and localized horizontal BOS / CHoCH lines with end ticks and centered labels.
+   */
+  function drawSMCOverlay() {
+    if (!overlayCanvas || !overlayCtx || !chart || !candleSeries) return;
+    const dpr = window.devicePixelRatio || 1;
+    const width = overlayCanvas.width / dpr;
+    const height = overlayCanvas.height / dpr;
+
+    overlayCtx.save();
+    overlayCtx.scale(dpr, dpr);
+    overlayCtx.clearRect(0, 0, width, height);
+
+    const analysis = state.analysis;
+    if (!analysis || !state.candles || state.candles.length === 0) {
+      overlayCtx.restore();
+      return;
+    }
+
+    const plotWidth = Math.max(100, (chart.timeScale().width ? chart.timeScale().width() : width - 65));
+
+    // Helper: Draw crisp, dynamically measured zone pill badge
+    function drawZoneBadge(text, rightX, centerY, boxHeight, bgColor, textColor = '#ffffff') {
+      overlayCtx.save();
+      overlayCtx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const textW = overlayCtx.measureText(text).width;
+      const badgeW = Math.round(textW + 12);
+      const badgeH = Math.max(14, Math.min(18, boxHeight));
+      const badgeX = Math.round(rightX - badgeW);
+      const badgeY = Math.round(centerY - badgeH / 2);
+
+      // Rounded pill background
+      const r = 3;
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(badgeX + r, badgeY);
+      overlayCtx.lineTo(badgeX + badgeW - r, badgeY);
+      overlayCtx.quadraticCurveTo(badgeX + badgeW, badgeY, badgeX + badgeW, badgeY + r);
+      overlayCtx.lineTo(badgeX + badgeW, badgeY + badgeH - r);
+      overlayCtx.quadraticCurveTo(badgeX + badgeW, badgeY + badgeH, badgeX + badgeW - r, badgeY + badgeH);
+      overlayCtx.lineTo(badgeX + r, badgeY + badgeH);
+      overlayCtx.quadraticCurveTo(badgeX, badgeY + badgeH, badgeX, badgeY + badgeH - r);
+      overlayCtx.lineTo(badgeX, badgeY + r);
+      overlayCtx.quadraticCurveTo(badgeX, badgeY, badgeX + r, badgeY);
+      overlayCtx.closePath();
+
+      overlayCtx.fillStyle = bgColor;
+      overlayCtx.fill();
+
+      // Centered label text
+      overlayCtx.fillStyle = textColor;
+      overlayCtx.textAlign = 'center';
+      overlayCtx.textBaseline = 'middle';
+      overlayCtx.fillText(text, badgeX + badgeW / 2, badgeY + badgeH / 2);
+      overlayCtx.restore();
+    }
+
+    // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1h OB")
+    if (state.activeAnalysis.smc && analysis.smc) {
+      const allOBs = [
+        ...(analysis.smc.mtf?.orderBlocks || []),
+        ...(analysis.smc.orderBlocks || [])
+      ];
+
+      // Filter to unmitigated or recently active blocks, take top 8 to keep chart clean & crisp
+      const activeOBs = allOBs.filter(ob => !ob.broken).slice(-8);
+
+      activeOBs.forEach(ob => {
+        const yTop = getYCoordinate(ob.high);
+        const yBot = getYCoordinate(ob.low);
+        if (yTop === null || yBot === null) return;
+
+        const y = Math.min(yTop, yBot);
+        const h = Math.max(Math.abs(yBot - yTop), 4);
+
+        let x1 = getXCoordinate(ob.time);
+        if (x1 === null) x1 = 0;
+        x1 = Math.max(0, Math.min(plotWidth - 25, x1));
+        const x2 = plotWidth;
+
+        const isBull = ob.type === 'bullish';
+        const tf = (ob.tf || state.activeTimeframe).toLowerCase();
+        const badgeText = `${tf} OB`;
+
+        const fillColor = isBull ? 'rgba(16, 185, 129, 0.20)' : 'rgba(244, 63, 94, 0.24)';
+        const borderColor = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
+        const badgeBg = isBull ? 'rgba(16, 185, 129, 0.92)' : 'rgba(244, 63, 94, 0.92)';
+
+        // Draw shaded box
+        overlayCtx.fillStyle = fillColor;
+        overlayCtx.fillRect(x1, y, x2 - x1, h);
+
+        // Draw subtle top/bottom borders
+        overlayCtx.strokeStyle = borderColor;
+        overlayCtx.lineWidth = 1;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(x1, y);
+        overlayCtx.lineTo(x2, y);
+        overlayCtx.moveTo(x1, y + h);
+        overlayCtx.lineTo(x2, y + h);
+        overlayCtx.stroke();
+
+        // Right-aligned readable badge pill (e.g. "15m OB", "1h OB", "4h OB")
+        drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
+      });
+
+      // 2. BREAKER BLOCKS - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m Breaker", "1h Breaker")
+      const allBreakers = [
+        ...(analysis.smc.mtf?.breakerBlocks || []),
+        ...(analysis.smc.breakerBlocks || [])
+      ];
+      const activeBreakers = allBreakers.slice(-6);
+
+      activeBreakers.forEach(bb => {
+        const yTop = getYCoordinate(bb.high);
+        const yBot = getYCoordinate(bb.low);
+        if (yTop === null || yBot === null) return;
+
+        const y = Math.min(yTop, yBot);
+        const h = Math.max(Math.abs(yBot - yTop), 5);
+
+        let x1 = getXCoordinate(bb.brokenTime || bb.time);
+        if (x1 === null) x1 = 0;
+        x1 = Math.max(0, Math.min(plotWidth - 40, x1));
+        const x2 = plotWidth;
+
+        const tf = (bb.tf || state.activeTimeframe).toLowerCase();
+        const badgeText = `${tf} Breaker`;
+
+        overlayCtx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        overlayCtx.fillRect(x1, y, x2 - x1, h);
+
+        overlayCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        overlayCtx.lineWidth = 1;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(x1, y);
+        overlayCtx.lineTo(x2, y);
+        overlayCtx.moveTo(x1, y + h);
+        overlayCtx.lineTo(x2, y + h);
+        overlayCtx.stroke();
+
+        // Right-aligned readable badge pill (e.g. "15m Breaker", "1h Breaker")
+        drawZoneBadge(badgeText, x2, y + h / 2, h, 'rgba(100, 116, 139, 0.92)');
+      });
+
+      // 3. FAIR VALUE GAPS (FVG) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m FVG", "1h FVG")
+      const allFVGs = [
+        ...(analysis.smc.mtf?.fvg || []),
+        ...(analysis.smc.fvg || [])
+      ];
+      const activeFVGs = allFVGs.slice(-6);
+
+      activeFVGs.forEach(fvg => {
+        const yTop = getYCoordinate(fvg.high);
+        const yBot = getYCoordinate(fvg.low);
+        if (yTop === null || yBot === null) return;
+
+        const y = Math.min(yTop, yBot);
+        const h = Math.max(Math.abs(yBot - yTop), 3);
+
+        let x1 = getXCoordinate(fvg.time);
+        if (x1 === null) x1 = 0;
+        x1 = Math.max(0, Math.min(plotWidth - 25, x1));
+        const x2 = plotWidth;
+
+        const isBull = fvg.type === 'bullish';
+        const tf = (fvg.tf || state.activeTimeframe).toLowerCase();
+        const badgeText = `${tf} FVG`;
+        const badgeBg = isBull ? 'rgba(5, 150, 105, 0.90)' : 'rgba(225, 29, 72, 0.90)';
+
+        overlayCtx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.14)';
+        overlayCtx.fillRect(x1, y, x2 - x1, h);
+
+        const midY = y + h / 2;
+        overlayCtx.setLineDash([3, 3]);
+        overlayCtx.strokeStyle = isBull ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+        overlayCtx.lineWidth = 1;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(x1, midY);
+        overlayCtx.lineTo(x2, midY);
+        overlayCtx.stroke();
+        overlayCtx.setLineDash([]);
+
+        // Right-aligned readable badge pill (e.g. "15m FVG", "1h FVG")
+        drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
+      });
+
+      // 4. STRUCTURE BREAKS (BOS & CHoCH) - Localized segments with end ticks & centered text
+      if (analysis.structure && analysis.structure.events) {
+        const events = analysis.structure.events.slice(-12);
+
+        events.forEach(ev => {
+          const price = ev.levelPrice || ev.price;
+          const y = getYCoordinate(price);
+          if (y === null) return;
+
+          let x1 = getXCoordinate(ev.startTime);
+          let x2 = getXCoordinate(ev.time);
+
+          if (x1 === null && x2 === null) return;
+          if (x1 === null) x1 = 0;
+          if (x2 === null) x2 = plotWidth;
+
+          const leftX = Math.min(x1, x2);
+          const rightX = Math.max(x1, x2);
+          if (rightX - leftX < 8) return;
+          if (rightX < 0 || leftX > plotWidth) return;
+
+          const isChoch = ev.type === 'CHoCH';
+          const lineColor = isChoch ? '#fbbf24' : '#94a3b8';
+
+          overlayCtx.save();
+          overlayCtx.strokeStyle = lineColor;
+          overlayCtx.lineWidth = isChoch ? 1.5 : 1.2;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(leftX, y);
+          overlayCtx.lineTo(rightX, y);
+
+          // Vertical tick at start
+          overlayCtx.moveTo(leftX, y - 5);
+          overlayCtx.lineTo(leftX, y + 5);
+
+          // Vertical tick at end
+          overlayCtx.moveTo(rightX, y - 5);
+          overlayCtx.lineTo(rightX, y + 5);
+          overlayCtx.stroke();
+
+          // Centered label text above the line
+          overlayCtx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          overlayCtx.textAlign = 'center';
+          overlayCtx.textBaseline = 'bottom';
+          overlayCtx.fillStyle = lineColor;
+          overlayCtx.fillText(ev.type, (leftX + rightX) / 2, y - 3);
+
+          overlayCtx.restore();
+        });
+      }
+    }
+
+    /*
+    // 5. EXECUTION PLAN (TradingView Position Tool: Green TP & Red SL Boxes)
+    // [COMMENTED OUT FOR NOW]: Building core SMC/ICT system before trade execution
+    if (analysis.executionPlan) {
+      const plan = analysis.executionPlan;
+      const yEntry = getYCoordinate(plan.entryPrice);
+      const yTP = getYCoordinate(plan.takeProfit);
+      const ySL = getYCoordinate(plan.stopLoss);
+
+      if (yEntry !== null && yTP !== null && ySL !== null) {
+        let x1 = getXCoordinate(plan.timestamp) || Math.max(0, plotWidth - 180);
+        x1 = Math.max(0, Math.min(plotWidth - 60, x1));
+        const x2 = plotWidth;
+
+        // Take Profit Box (Green)
+        const tpTop = Math.min(yEntry, yTP);
+        const tpH = Math.max(Math.abs(yTP - yEntry), 4);
+        overlayCtx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        overlayCtx.fillRect(x1, tpTop, x2 - x1, tpH);
+        overlayCtx.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+        overlayCtx.strokeRect(x1, tpTop, x2 - x1, tpH);
+
+        // Stop Loss Box (Red)
+        const slTop = Math.min(yEntry, ySL);
+        const slH = Math.max(Math.abs(ySL - yEntry), 4);
+        overlayCtx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+        overlayCtx.fillRect(x1, slTop, x2 - x1, slH);
+        overlayCtx.strokeStyle = 'rgba(239, 68, 68, 0.6)';
+        overlayCtx.strokeRect(x1, slTop, x2 - x1, slH);
+
+        // Labels
+        overlayCtx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        overlayCtx.fillStyle = '#00e676';
+        overlayCtx.textAlign = 'right';
+        overlayCtx.fillText(`TP (${plan.riskReward || '2:1'})`, x2 - 8, tpTop + 14);
+
+        overlayCtx.fillStyle = '#ff5252';
+        overlayCtx.fillText('SL', x2 - 8, slTop + slH - 4);
+      }
+    }
+    */
+
+    overlayCtx.restore();
+  }
+
+  function renderOTE(ote) {
+    if (!ote) return;
+    const oteSeries = [];
+
+    // Draw the 3 OTE levels (61.8%, 70.5%, 78.6%)
+    [
+      { val: ote.ote618, label: 'OTE 61.8%', opacity: 0.6 },
+      { val: ote.ote705, label: 'OTE 70.5%', opacity: 0.5 },
+      { val: ote.ote786, label: 'OTE 78.6%', opacity: 0.4 }
+    ].forEach(({ val, label, opacity }) => {
+      const line = chart.addLineSeries({
+        color: `rgba(118,255,3,${opacity})`,
+        lineWidth: 1,
+        lineStyle: 2,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        title: label
+      });
+      if (state.candles.length > 1) {
+        const start = state.candles[Math.max(0, state.candles.length - 60)].time;
+        const end = state.candles[state.candles.length - 1].time;
+        line.setData([{ time: start, value: val }, { time: end, value: val }]);
+      }
+      oteSeries.push(line);
+    });
+    state.chartSeries.ote = oteSeries;
+  }
+
+  function renderPremiumDiscount(pd) {
+    if (!pd) return;
+    const pdSeries = [];
+
+    // Equilibrium line
+    const eqLine = chart.addLineSeries({
+      color: 'rgba(100,255,218,0.5)',
+      lineWidth: 2,
+      lineStyle: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+      title: 'EQ (50%)'
+    });
+    if (state.candles.length > 1) {
+      const start = state.candles[Math.max(0, state.candles.length - 80)].time;
+      const end = state.candles[state.candles.length - 1].time;
+      eqLine.setData([{ time: start, value: pd.equilibrium }, { time: end, value: pd.equilibrium }]);
+    }
+    pdSeries.push(eqLine);
+    state.chartSeries.pd = pdSeries;
+  }
+
+  function renderStdDevBands(bands) {
+    if (!bands?.series) return;
+    const sdSeries = [];
+    const bandConfig = [
+      { key: 'mean', color: 'rgba(179,136,255,0.8)', width: 2, style: 0, title: 'Mean' },
+      { key: 'plus1', color: 'rgba(179,136,255,0.4)', width: 1, style: 2, title: '+1σ' },
+      { key: 'plus2', color: 'rgba(179,136,255,0.3)', width: 1, style: 2, title: '+2σ' },
+      { key: 'minus1', color: 'rgba(179,136,255,0.4)', width: 1, style: 2, title: '-1σ' },
+      { key: 'minus2', color: 'rgba(179,136,255,0.3)', width: 1, style: 2, title: '-2σ' }
+    ];
+
+    bandConfig.forEach(cfg => {
+      const data = bands.series[cfg.key];
+      if (!data || !data.length) return;
+      const line = chart.addLineSeries({
+        color: cfg.color,
+        lineWidth: cfg.width,
+        lineStyle: cfg.style,
+        priceLineVisible: false,
+        lastValueVisible: cfg.key === 'mean',
+        crosshairMarkerVisible: false,
+        title: cfg.title
+      });
+      line.setData(data);
+      sdSeries.push(line);
+    });
+    state.chartSeries.sd = sdSeries;
+  }
+
+  function renderMSNRChannel(msnr) {
+    if (!msnr?.series) return;
+    const msnrSeries = [];
+
+    const channelConfig = [
+      { key: 'regression', color: 'rgba(100,255,218,0.8)', width: 2, style: 0, title: 'Regression' },
+      { key: 'upper', color: 'rgba(100,255,218,0.3)', width: 1, style: 2, title: 'Reg +2σ' },
+      { key: 'lower', color: 'rgba(100,255,218,0.3)', width: 1, style: 2, title: 'Reg -2σ' }
+    ];
+
+    channelConfig.forEach(cfg => {
+      const data = msnr.series[cfg.key];
+      if (!data || !data.length) return;
+      const line = chart.addLineSeries({
+        color: cfg.color,
+        lineWidth: cfg.width,
+        lineStyle: cfg.style,
+        priceLineVisible: false,
+        lastValueVisible: cfg.key === 'regression',
+        crosshairMarkerVisible: false,
+        title: cfg.title
+      });
+      line.setData(data);
+      msnrSeries.push(line);
+    });
+    state.chartSeries.msnr = msnrSeries;
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // UI UPDATES
+  // ═══════════════════════════════════════════════════════════
+
+  function updatePriceDisplay(price, prevPrice) {
+    const el = document.getElementById('priceValue');
+    const changeEl = document.getElementById('priceChange');
+    if (!el) return;
+
+    el.textContent = formatPrice(price);
+
+    if (prevPrice && prevPrice > 0) {
+      const pctChange = ((price - prevPrice) / prevPrice * 100);
+      changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
+      changeEl.className = `price-change ${pctChange >= 0 ? 'up' : 'down'}`;
+    }
+  }
+
+  function updateTickerStats(ticker) {
+    if (!ticker) return;
+    const h = document.getElementById('stat24hHigh');
+    const l = document.getElementById('stat24hLow');
+    const v = document.getElementById('stat24hVol');
+
+    if (ticker.high && h) h.textContent = formatPrice(parseFloat(ticker.high));
+    if (ticker.low && l) l.textContent = formatPrice(parseFloat(ticker.low));
+    if (ticker.volume && v) v.textContent = formatVolume(parseFloat(ticker.volume));
+  }
+
+  function updateAnalysisPanel(analysis) {
+    if (!analysis) return;
+
+    // Market Structure
+    const structBadge = document.getElementById('structureBadge');
+    if (analysis.structure?.trend) {
+      structBadge.textContent = analysis.structure.trend.toUpperCase();
+      structBadge.className = `card-badge ${analysis.structure.trend}`;
+    }
+
+    const trendHTF = document.getElementById('trendHTF');
+    const trendLTF = document.getElementById('trendLTF');
+    if (trendHTF) {
+      trendHTF.textContent = analysis.structure?.trend?.toUpperCase() || '—';
+      trendHTF.className = `struct-value ${analysis.structure?.trend === 'bullish' ? 'up' : 'down'}`;
+    }
+    if (trendLTF) {
+      trendLTF.textContent = analysis.structure?.trend?.toUpperCase() || '—';
+      trendLTF.className = `struct-value ${analysis.structure?.trend === 'bullish' ? 'up' : 'down'}`;
+    }
+
+    // BOS / CHoCH
+    const lastBOS = document.getElementById('lastBOS');
+    const lastCHoCH = document.getElementById('lastCHoCH');
+    if (analysis.structure?.events) {
+      const bosEvents = analysis.structure.events.filter(e => e.type === 'BOS');
+      const chochEvents = analysis.structure.events.filter(e => e.type === 'CHoCH');
+      if (bosEvents.length > 0 && lastBOS) {
+        const last = bosEvents[bosEvents.length - 1];
+        lastBOS.textContent = `${last.direction} @ ${formatPrice(last.price)}`;
+        lastBOS.className = `struct-value ${last.direction === 'bullish' ? 'up' : 'down'}`;
+      }
+      if (chochEvents.length > 0 && lastCHoCH) {
+        const last = chochEvents[chochEvents.length - 1];
+        lastCHoCH.textContent = `${last.direction} @ ${formatPrice(last.price)}`;
+        lastCHoCH.className = `struct-value ${last.direction === 'bullish' ? 'up' : 'down'}`;
+      }
+    }
+
+    /*
+    // Institutional Execution Model Card (SL / TP)
+    // [COMMENTED OUT FOR NOW]: Building core SMC/ICT system before trade execution
+    if (analysis.executionPlan) {
+      const p = analysis.executionPlan;
+      setText('planType', `${p.setupType} SETUP`);
+      setText('planRR', p.riskReward);
+      setText('planZone', p.htfZone || 'HTF POI');
+      setText('planEntry', formatPrice(p.entryPrice));
+      setText('planSL', formatPrice(p.stopLoss));
+      setText('planTP', formatPrice(p.takeProfit));
+      setText('planRationale', p.rationale || '—');
+
+      const badge = document.getElementById('planBadge');
+      if (badge) {
+        badge.textContent = p.status.includes('TRIGGERED') ? 'TRIGGERED ✓' : 'MONITORING';
+        badge.className = `card-badge plan ${p.status.includes('TRIGGERED') ? 'active' : ''}`;
+      }
+    } else {
+      setText('planType', 'SCANNING POI…');
+      setText('planRR', '—');
+      setText('planZone', 'No active zone touch');
+      setText('planEntry', '—');
+      setText('planSL', '—');
+      setText('planTP', '—');
+      setText('planRationale', 'Monitoring 4H / 1D institutional zones for lower timeframe confirmation.');
+    }
+    */
+
+    // SMC details
+    const obDetail = document.getElementById('obDetail');
+    const breakerDetail = document.getElementById('breakerDetail');
+    const fvgDetail = document.getElementById('fvgDetail');
+    const liqDetail = document.getElementById('liqDetail');
+
+    if (analysis.smc) {
+      if (obDetail) {
+        const obs = analysis.smc.orderBlocks || [];
+        const bullOB = obs.filter(o => o.type === 'bullish').length;
+        const bearOB = obs.filter(o => o.type === 'bearish').length;
+        const mtfCount = (analysis.smc.mtf?.orderBlocks || []).length;
+        obDetail.textContent = `${bullOB} Bull, ${bearOB} Bear (${mtfCount} MTF)`;
+      }
+      if (breakerDetail) {
+        const breakers = analysis.smc.breakerBlocks || [];
+        const bull = breakers.filter(b => b.type.includes('bullish')).length;
+        const bear = breakers.filter(b => b.type.includes('bearish')).length;
+        breakerDetail.textContent = `${bull} Bull, ${bear} Bear active`;
+      }
+      if (fvgDetail) {
+        const bullFVG = analysis.smc.fvg.filter(f => f.type === 'bullish').length;
+        const bearFVG = analysis.smc.fvg.filter(f => f.type === 'bearish').length;
+        fvgDetail.textContent = `${bullFVG} Bullish, ${bearFVG} Bearish unfilled`;
+      }
+      if (liqDetail) {
+        const ssl = analysis.smc.liquidityPools.filter(p => p.type === 'sell_side').length;
+        const bsl = analysis.smc.liquidityPools.filter(p => p.type === 'buy_side').length;
+        liqDetail.textContent = `${bsl} Buy-side, ${ssl} Sell-side pools`;
+      }
+    }
+
+    // ICT details
+    if (analysis.ict) {
+      const oteDetail = document.getElementById('oteDetail');
+      if (oteDetail && analysis.ict.ote) {
+        oteDetail.textContent = `${analysis.ict.ote.direction.toUpperCase()} @ ${formatPrice(analysis.ict.ote.ote618)}–${formatPrice(analysis.ict.ote.ote786)}`;
+      } else if (oteDetail) {
+        oteDetail.textContent = 'No active OTE zone';
+      }
+
+      const kzDetail = document.getElementById('kzDetail');
+      if (kzDetail && analysis.ict.killZones) {
+        kzDetail.textContent = analysis.ict.killZones.isKillZone
+          ? `Active: ${analysis.ict.killZones.currentSession}`
+          : 'Off-session';
+      }
+
+      const mssDetail = document.getElementById('mssDetail');
+      if (mssDetail && analysis.ict.mss?.lastShift) {
+        const s = analysis.ict.mss.lastShift;
+        mssDetail.textContent = `${s.direction.toUpperCase()} @ ${formatPrice(s.price)}`;
+      } else if (mssDetail) {
+        mssDetail.textContent = 'No recent shift';
+      }
+
+      const pdDetail = document.getElementById('pdDetail');
+      if (pdDetail && analysis.ict.premiumDiscount) {
+        const pd = analysis.ict.premiumDiscount;
+        pdDetail.textContent = `${pd.zone.toUpperCase()} zone (${pd.percentage}%)`;
+        pdDetail.className = `smc-detail ${pd.zone === 'discount' ? 'up' : 'down'}`;
+      }
+    }
+
+    // Std Dev
+    if (analysis.stdDev?.bands?.current) {
+      const c = analysis.stdDev.bands.current;
+      setText('sdMean', formatPrice(c.mean));
+      setText('sdPlus1', formatPrice(c.plus1));
+      setText('sdPlus2', formatPrice(c.plus2));
+      setText('sdMinus1', formatPrice(c.minus1));
+      setText('sdMinus2', formatPrice(c.minus2));
+    }
+
+    // MSNR
+    if (analysis.msnr) {
+      const m = analysis.msnr;
+      setText('msnrMean', formatPrice(m.mean));
+      setText('msnrSkew', m.skewness?.toFixed(3) || '—');
+      setText('msnrKurt', m.kurtosis?.toFixed(3) || '—');
+      setText('msnrSlope', m.slope?.toFixed(6) || '—');
+      setText('msnrR2', m.rSquared?.toFixed(4) || '—');
+      const sigEl = document.getElementById('msnrSignal');
+      if (sigEl) {
+        sigEl.textContent = m.signal || '—';
+        sigEl.className = `struct-value ${m.signal?.includes('BUY') ? 'up' : m.signal?.includes('SELL') ? 'down' : ''}`;
+      }
+    }
+
+    // Levels panel
+    renderLevelsPanel(analysis);
+
+    // Signals panel
+    renderSignalsPanel(analysis.signals);
+  }
+
+  function renderLevelsPanel(analysis) {
+    const container = document.getElementById('levelsList');
+    if (!container || !analysis.mtfSR) return;
+
+    container.innerHTML = analysis.mtfSR.slice(0, 15).map(level => `
+      <div class="level-item">
+        <div class="level-info">
+          <span class="level-price" style="color:${level.type === 'resistance' ? '#ff5252' : '#00e5ff'}">${formatPrice(level.price)}</span>
+          <span class="level-meta">${level.timeframes?.join(', ') || '—'} · ${level.touches} touches · MTF×${level.mtfConfluence || 1}</span>
+        </div>
+        <span class="level-type ${level.type}">${level.type}</span>
+      </div>
+    `).join('');
+  }
+
+  function renderSignalsPanel(signals) {
+    const container = document.getElementById('signalsList');
+    const countEl = document.getElementById('signalCount');
+    if (!container) return;
+
+    if (!signals || !signals.length) {
+      container.innerHTML = '<div class="signal-item"><div class="signal-title" style="color:var(--text-dim)">No active signals</div><div class="signal-desc">Waiting for confluences…</div></div>';
+      if (countEl) countEl.textContent = '0';
+      return;
+    }
+
+    if (countEl) countEl.textContent = signals.length.toString();
+
+    container.innerHTML = signals.map(sig => `
+      <div class="signal-item ${sig.type}">
+        <div class="signal-title">${sig.title}</div>
+        <div class="signal-desc">${sig.description}</div>
+        <div class="signal-time">${new Date(sig.time).toLocaleTimeString()} · Confidence: ${sig.confidence?.toUpperCase() || 'MEDIUM'}</div>
+      </div>
+    `).join('');
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // LEGEND VISIBILITY
+  // ═══════════════════════════════════════════════════════════
+
+  function updateLegendVisibility() {
+    const map = {
+      sr: 'legendSR',
+      smc: 'legendSMC',
+      ict: 'legendICT',
+      sd: 'legendSD',
+      msnr: 'legendMSNR'
+    };
+    for (const [key, id] of Object.entries(map)) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = state.activeAnalysis[key] ? 'flex' : 'none';
+    }
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // MAIN DATA FLOW
+  // ═══════════════════════════════════════════════════════════
+
+  async function loadData() {
+    state.isLoading = true;
+    document.getElementById('statusAnalysis').textContent = 'Analysis: Loading…';
+
+    try {
+      // 1. Fetch primary TF candles
+      const candles = await fetchCandles(state.symbol, state.activeTimeframe, 500);
+      if (!candles.length) {
+        // If API fails, generate demo data
+        showNotification('Using demo data — could not reach Delta Exchange API', 'warning');
+        state.candles = generateDemoData(500);
+      } else {
+        state.candles = candles;
+      }
+
+      // 2. Set candles on chart
+      if (candleSeries) {
+        candleSeries.setData(state.candles.map(c => ({
+          time: c.time,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close
+        })));
+      }
+      if (volumeSeries) {
+        volumeSeries.setData(state.candles.map(c => ({
+          time: c.time,
+          value: c.volume,
+          color: c.close >= c.open ? 'rgba(0,230,118,0.2)' : 'rgba(255,82,82,0.2)'
+        })));
+      }
+
+      // Update price
+      if (state.candles.length > 0) {
+        const lastCandle = state.candles[state.candles.length - 1];
+        const prevCandle = state.candles.length > 1 ? state.candles[state.candles.length - 2] : lastCandle;
+        updatePriceDisplay(lastCandle.close, prevCandle.close);
+        state.lastPrice = lastCandle.close;
+      }
+
+      // 3. Fetch MTF data
+      // 3. Fetch MTF data
+      state.candlesByTF = {};
+      state.candlesByTF[state.activeTimeframe] = state.candles;
+      await fetchMTFData();
+
+      // Ensure all selected MTF timeframes have candle data (generate synthetic fallback if missing)
+      state.mtfTimeframes.forEach(tf => {
+        if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
+          state.candlesByTF[tf] = generateDemoData(300, tf);
+        }
+      });
+
+      // 4. Fetch ticker
+      const ticker = await fetchTicker();
+      updateTickerStats(ticker);
+
+      // 5. Run analysis
+      runAnalysis();
+
+      // Update status
+      document.getElementById('statusCandles').textContent = `${state.candles.length} candles`;
+      document.getElementById('statusLastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+      document.getElementById('statusAnalysis').textContent = 'Analysis: Complete ✓';
+
+    } catch (err) {
+      console.error('Data load error:', err);
+      showNotification(`Error loading data: ${err.message}`, 'error');
+      // Fallback to demo
+      state.candles = generateDemoData(500, state.activeTimeframe);
+      state.mtfTimeframes.forEach(tf => {
+        state.candlesByTF[tf] = generateDemoData(300, tf);
+      });
+      if (candleSeries) {
+        candleSeries.setData(state.candles.map(c => ({
+          time: c.time, open: c.open, high: c.high, low: c.low, close: c.close
+        })));
+      }
+      runAnalysis();
+      document.getElementById('statusAnalysis').textContent = 'Analysis: Demo Mode';
+    }
+
+    state.isLoading = false;
+  }
+
+  function runAnalysis() {
+    if (!state.candles.length) return;
+
+    state.analysis = JewelsEngine.runFullAnalysis(
+      state.candles,
+      state.candlesByTF,
+      {
+        currentTF: state.activeTimeframe,
+        srLookback: state.settings.srLookback,
+        sdPeriod: state.settings.sdPeriod,
+        msnrPeriod: state.settings.msnrPeriod
+      }
+    );
+
+    // Render overlays on chart
+    renderOverlays(state.analysis);
+
+    // Update panels
+    updateAnalysisPanel(state.analysis);
+    updateLegendVisibility();
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // DEMO DATA GENERATOR (fallback if API is unreachable)
+  // ═══════════════════════════════════════════════════════════
+
+  function generateDemoData(count = 500, tf = state.activeTimeframe) {
+    const candles = [];
+    const symbolConfigs = {
+      'BTCUSD': { base: 84000, vol: 0.0035 },
+      'ETHUSD': { base: 3200, vol: 0.0045 },
+      'SOLUSD': { base: 180, vol: 0.006 },
+      'XAUUSD': { base: 2685, vol: 0.0015 },
+      'PAXGUSD': { base: 2685, vol: 0.0015 },
+      'XRPUSD': { base: 0.58, vol: 0.005 },
+      'BNBUSD': { base: 585, vol: 0.004 },
+      'LINKUSD': { base: 16.5, vol: 0.005 },
+      'AVAXUSD': { base: 28.5, vol: 0.006 },
+      'DOGEUSD': { base: 0.14, vol: 0.007 }
+    };
+    const cfg = symbolConfigs[state.symbol] || { base: 2685, vol: 0.002 };
+    let price = cfg.base * (0.97 + Math.random() * 0.06);
+    const now = Math.floor(Date.now() / 1000);
+    const secondsPerCandle = {
+      '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800,
+      '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '1d': 86400, '1w': 604800
+    };
+    const interval = secondsPerCandle[tf] || 900;
+
+    for (let i = 0; i < count; i++) {
+      const time = now - (count - i) * interval;
+      const volatility = price * cfg.vol;
+      const direction = Math.random() > 0.49 ? 1 : -1;
+      const change = (Math.random() * volatility) * direction;
+
+      const open = price;
+      price += change;
+      const close = price;
+      const high = Math.max(open, close) + Math.random() * volatility * 0.4;
+      const low = Math.min(open, close) - Math.random() * volatility * 0.4;
+      const volume = (cfg.base > 1000 ? 50 : 5000) + Math.random() * (cfg.base > 1000 ? 500 : 20000);
+
+      candles.push({ time, open, high, low, close, volume });
+    }
+
+    return candles;
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // UI EVENT HANDLERS
+  // ═══════════════════════════════════════════════════════════
+
+  function bindEvents() {
+    // Timeframe buttons
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.activeTimeframe = btn.dataset.tf;
+        loadData();
+      });
+    });
+
+    // Analysis toggles
+    document.querySelectorAll('.analysis-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('active');
+        state.activeAnalysis[btn.dataset.analysis] = btn.classList.contains('active');
+        runAnalysis();
+      });
+    });
+
+    // Symbol selector
+    const symbolSelect = document.getElementById('symbolSelect');
+    if (symbolSelect) {
+      symbolSelect.addEventListener('change', () => {
+        state.symbol = symbolSelect.value;
+        state.candlesByTF = {};
+        updateSymbolIcon(state.symbol);
+        loadData();
+        // Reconnect WS for new symbol
+        connectWebSocket();
+      });
+    }
+
+    // MTF selector
+    const mtfSelect = document.getElementById('mtfSelect');
+    if (mtfSelect) {
+      mtfSelect.addEventListener('change', () => {
+        state.mtfTimeframes = Array.from(mtfSelect.selectedOptions).map(o => o.value);
+        state.candlesByTF = {};
+        loadData();
+      });
+    }
+
+    // Panel tabs
+    document.querySelectorAll('.panel-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.panel-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel-content').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        const panelId = `panel${tab.dataset.panel.charAt(0).toUpperCase() + tab.dataset.panel.slice(1)}`;
+        document.getElementById(panelId)?.classList.add('active');
+      });
+    });
+
+    // Settings modal
+    document.getElementById('btnSettings')?.addEventListener('click', () => {
+      document.getElementById('settingsModal')?.classList.remove('hidden');
+      populateSettings();
+    });
+    document.getElementById('modalClose')?.addEventListener('click', () => {
+      document.getElementById('settingsModal')?.classList.add('hidden');
+    });
+    document.querySelector('.modal-backdrop')?.addEventListener('click', () => {
+      document.getElementById('settingsModal')?.classList.add('hidden');
+    });
+    document.getElementById('btnSaveSettings')?.addEventListener('click', saveSettings);
+
+    // Tool buttons
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        // Set crosshair mode
+        if (btn.dataset.tool === 'crosshair' && chart) {
+          chart.applyOptions({ crosshair: { mode: LightweightCharts.CrosshairMode.Normal } });
+        }
+      });
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      const tfMap = { '1': '1m', '2': '3m', '3': '5m', '4': '15m', '5': '30m', '6': '1h', '7': '2h', '8': '4h', '9': '1d' };
+      if (tfMap[e.key]) {
+        const btn = document.querySelector(`.tf-btn[data-tf="${tfMap[e.key]}"]`);
+        if (btn) btn.click();
+      }
+      if (e.key === 'r' || e.key === 'R') loadData(); // Refresh
+    });
+  }
+
+  function updateSymbolIcon(symbol) {
+    const iconMap = {
+      'BTCUSD': '₿',
+      'ETHUSD': 'Ξ',
+      'SOLUSD': '◎',
+      'XAUUSD': '🪙',
+      'PAXGUSD': '🟡',
+      'XRPUSD': '✕',
+      'BNBUSD': '⬡',
+      'LINKUSD': '⬡',
+      'AVAXUSD': '▲',
+      'DOGEUSD': '🐕'
+    };
+    const el = document.querySelector('.symbol-icon');
+    if (el) el.textContent = iconMap[symbol] || '●';
+  }
+
+  function populateSettings() {
+    setText_input('settingApiUrl', state.settings.apiUrl);
+    setText_input('settingApiKey', state.settings.apiKey);
+    setText_input('settingApiSecret', state.settings.apiSecret);
+    setText_input('settingWsUrl', state.settings.wsUrl);
+    setText_input('settingSRLookback', state.settings.srLookback);
+    setText_input('settingSDPeriod', state.settings.sdPeriod);
+    setText_input('settingMSNRPeriod', state.settings.msnrPeriod);
+    const styleSelect = document.getElementById('settingChartStyle');
+    if (styleSelect) styleSelect.value = state.settings.chartStyle;
+  }
+
+  function saveSettings() {
+    state.settings.apiUrl = document.getElementById('settingApiUrl')?.value || state.settings.apiUrl;
+    state.settings.wsUrl = document.getElementById('settingWsUrl')?.value || state.settings.wsUrl;
+    state.settings.apiKey = document.getElementById('settingApiKey')?.value || '';
+    state.settings.apiSecret = document.getElementById('settingApiSecret')?.value || '';
+    state.settings.srLookback = parseInt(document.getElementById('settingSRLookback')?.value) || 100;
+    state.settings.sdPeriod = parseInt(document.getElementById('settingSDPeriod')?.value) || 20;
+    state.settings.msnrPeriod = parseInt(document.getElementById('settingMSNRPeriod')?.value) || 50;
+    state.settings.chartStyle = document.getElementById('settingChartStyle')?.value || 'candlestick';
+
+    // Persist to localStorage
+    try {
+      localStorage.setItem('jewels_settings', JSON.stringify(state.settings));
+    } catch (e) {}
+
+    document.getElementById('settingsModal')?.classList.add('hidden');
+    showNotification('Settings saved. Reloading data…', 'success');
+    loadData();
+    connectWebSocket();
+  }
+
+  function loadSettings() {
+    try {
+      const saved = localStorage.getItem('jewels_settings');
+      if (saved) {
+        Object.assign(state.settings, JSON.parse(saved));
+      }
+    } catch (e) {}
+  }
+
+  function setConnectionStatus(connected) {
+    const el = document.getElementById('connectionStatus');
+    const textEl = el?.querySelector('.conn-text');
+    if (el) {
+      el.classList.toggle('connected', connected);
+    }
+    if (textEl) {
+      textEl.textContent = connected ? 'Live' : 'Disconnected';
+    }
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // NOTIFICATIONS
+  // ═══════════════════════════════════════════════════════════
+
+  function showNotification(message, type = 'info') {
+    // Create a transient toast notification
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+      position: fixed; bottom: 40px; right: 20px; z-index: 10000;
+      padding: 12px 20px; border-radius: 10px; font-size: 12px;
+      font-family: 'Inter', sans-serif; font-weight: 500;
+      color: #e8ecf4; max-width: 360px;
+      backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      animation: fadeInUp 0.3s ease forwards;
+      transition: opacity 0.4s, transform 0.4s;
+    `;
+
+    const bgMap = {
+      info: 'rgba(68,138,255,0.15)',
+      success: 'rgba(0,230,118,0.15)',
+      warning: 'rgba(255,215,0,0.15)',
+      error: 'rgba(255,23,68,0.15)'
+    };
+    const iconMap = { info: 'ℹ️', success: '✅', warning: '⚠️', error: '❌' };
+    toast.style.background = bgMap[type] || bgMap.info;
+    toast.innerHTML = `${iconMap[type] || ''} ${message}`;
+
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(10px)';
+      setTimeout(() => toast.remove(), 400);
+    }, 4000);
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // UTILITIES
+  // ═══════════════════════════════════════════════════════════
+
+  function formatPrice(price) {
+    if (!price && price !== 0) return '—';
+    const p = parseFloat(price);
+    if (p >= 1000) return p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (p >= 1) return p.toFixed(4);
+    return p.toFixed(6);
+  }
+
+  function formatVolume(vol) {
+    if (!vol) return '—';
+    if (vol >= 1e9) return (vol / 1e9).toFixed(2) + 'B';
+    if (vol >= 1e6) return (vol / 1e6).toFixed(2) + 'M';
+    if (vol >= 1e3) return (vol / 1e3).toFixed(1) + 'K';
+    return vol.toFixed(0);
+  }
+
+  function setText(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
+  function setText_input(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // PERIODIC REFRESH
+  // ═══════════════════════════════════════════════════════════
+
+  function startAutoRefresh() {
+    // Refresh data every 60 seconds
+    setInterval(() => {
+      if (!state.isLoading) {
+        loadData();
+      }
+    }, 60000);
+
+    // Update kill zone status every minute
+    setInterval(() => {
+      if (state.analysis?.ict) {
+        state.analysis.ict.killZones = JewelsEngine.getKillZoneStatus();
+        const kzDetail = document.getElementById('kzDetail');
+        if (kzDetail) {
+          kzDetail.textContent = state.analysis.ict.killZones.isKillZone
+            ? `Active: ${state.analysis.ict.killZones.currentSession}`
+            : 'Off-session';
+        }
+      }
+    }, 30000);
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // BOOT SEQUENCE
+  // ═══════════════════════════════════════════════════════════
+
+  async function boot() {
+    // 1. Load saved settings
+    loadSettings();
+
+    // 2. Initialize chart
+    initChart();
+
+    // 3. Bind UI events
+    bindEvents();
+    updateSymbolIcon(state.symbol);
+
+    // 4. Dismiss splash after min animation time
+    setTimeout(async () => {
+      const splash = document.getElementById('splash-loader');
+      const app = document.getElementById('app');
+
+      if (splash) splash.classList.add('fade-out');
+      if (app) app.classList.remove('hidden');
+
+      // 5. Load market data
+      await loadData();
+
+      // 6. Connect WebSocket for live updates
+      connectWebSocket();
+
+      // 7. Start auto-refresh
+      startAutoRefresh();
+
+      // Remove splash from DOM after fade
+      setTimeout(() => { if (splash) splash.remove(); }, 600);
+    }, 2800);
+  }
+
+
+  // ═══════════════════════════════════════════════════════════
+  // PUBLIC API
+  // ═══════════════════════════════════════════════════════════
+  return { boot, state };
+
+})();
+
+
+// ── Launch ──
+document.addEventListener('DOMContentLoaded', () => {
+  JewelsApp.boot();
+});
