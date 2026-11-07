@@ -359,7 +359,8 @@ html, body {
   height: 16px;
   fill: currentColor;
 }
-.btn-icon:hover {
+.btn-icon:hover,
+.btn-icon.active {
   border-color: var(--gem-cyan);
   color: var(--gem-cyan);
   background: var(--gem-cyan-dim);
@@ -536,6 +537,45 @@ html, body {
   pointer-events: none;
   z-index: 2;
 }
+
+/* Side Panel Edge Toggle Handle */
+#sidePanelToggleTab {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 48px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 15;
+  transition: all 0.2s ease;
+  padding: 0;
+}
+#sidePanelToggleTab:hover {
+  background: var(--bg-card);
+  color: var(--gem-cyan);
+  width: 22px;
+}
+#sidePanelToggleTab svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  fill: none;
+  transition: transform 0.25s ease;
+}
+#rightPanel.collapsed ~ #chartArea #sidePanelToggleTab svg,
+body.panel-collapsed #sidePanelToggleTab svg {
+  transform: rotate(180deg);
+}
 #chartWatermark {
   position: absolute;
   top: 50%;
@@ -586,6 +626,11 @@ html, body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+#rightPanel.collapsed {
+  display: none !important;
 }
 
 .panel-tabs {

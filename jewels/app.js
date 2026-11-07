@@ -478,6 +478,17 @@ const JewelsApp = (() => {
 
     const plotWidth = Math.max(100, (chart.timeScale().width ? chart.timeScale().width() : width - 65));
 
+    // Helper: Format readable timeframe badge text (e.g. "15m OB", "1H OB", "4H Breaker", "15m FVG")
+    function formatTfBadge(tf, type) {
+      let t = (tf || state.activeTimeframe || '15m').toString().trim();
+      if (/[hdw]$/i.test(t)) {
+        t = t.toUpperCase();
+      } else {
+        t = t.toLowerCase();
+      }
+      return `${t} ${type}`;
+    }
+
     // Helper: Draw crisp, dynamically measured zone pill badge
     function drawZoneBadge(text, rightX, centerY, boxHeight, bgColor, textColor = '#ffffff') {
       overlayCtx.save();
@@ -505,6 +516,11 @@ const JewelsApp = (() => {
       overlayCtx.fillStyle = bgColor;
       overlayCtx.fill();
 
+      // Subtle border for sharp contrast
+      overlayCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      overlayCtx.lineWidth = 1;
+      overlayCtx.stroke();
+
       // Centered label text
       overlayCtx.fillStyle = textColor;
       overlayCtx.textAlign = 'center';
@@ -513,7 +529,7 @@ const JewelsApp = (() => {
       overlayCtx.restore();
     }
 
-    // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1h OB")
+    // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1H OB")
     if (state.activeAnalysis.smc && analysis.smc) {
       const allOBs = [
         ...(analysis.smc.mtf?.orderBlocks || []),
@@ -537,8 +553,7 @@ const JewelsApp = (() => {
         const x2 = plotWidth;
 
         const isBull = ob.type === 'bullish';
-        const tf = (ob.tf || state.activeTimeframe).toLowerCase();
-        const badgeText = `${tf} OB`;
+        const badgeText = formatTfBadge(ob.tf, 'OB');
 
         const fillColor = isBull ? 'rgba(16, 185, 129, 0.20)' : 'rgba(244, 63, 94, 0.24)';
         const borderColor = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
@@ -558,11 +573,11 @@ const JewelsApp = (() => {
         overlayCtx.lineTo(x2, y + h);
         overlayCtx.stroke();
 
-        // Right-aligned readable badge pill (e.g. "15m OB", "1h OB", "4h OB")
+        // Right-aligned readable badge pill (e.g. "15m OB", "1H OB", "4H OB")
         drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
       });
 
-      // 2. BREAKER BLOCKS - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m Breaker", "1h Breaker")
+      // 2. BREAKER BLOCKS - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m Breaker", "1H Breaker")
       const allBreakers = [
         ...(analysis.smc.mtf?.breakerBlocks || []),
         ...(analysis.smc.breakerBlocks || [])
@@ -582,8 +597,7 @@ const JewelsApp = (() => {
         x1 = Math.max(0, Math.min(plotWidth - 40, x1));
         const x2 = plotWidth;
 
-        const tf = (bb.tf || state.activeTimeframe).toLowerCase();
-        const badgeText = `${tf} Breaker`;
+        const badgeText = formatTfBadge(bb.tf, 'Breaker');
 
         overlayCtx.fillStyle = 'rgba(148, 163, 184, 0.22)';
         overlayCtx.fillRect(x1, y, x2 - x1, h);
@@ -597,11 +611,11 @@ const JewelsApp = (() => {
         overlayCtx.lineTo(x2, y + h);
         overlayCtx.stroke();
 
-        // Right-aligned readable badge pill (e.g. "15m Breaker", "1h Breaker")
+        // Right-aligned readable badge pill (e.g. "15m Breaker", "1H Breaker")
         drawZoneBadge(badgeText, x2, y + h / 2, h, 'rgba(100, 116, 139, 0.92)');
       });
 
-      // 3. FAIR VALUE GAPS (FVG) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m FVG", "1h FVG")
+      // 3. FAIR VALUE GAPS (FVG) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m FVG", "1H FVG")
       const allFVGs = [
         ...(analysis.smc.mtf?.fvg || []),
         ...(analysis.smc.fvg || [])
@@ -622,8 +636,7 @@ const JewelsApp = (() => {
         const x2 = plotWidth;
 
         const isBull = fvg.type === 'bullish';
-        const tf = (fvg.tf || state.activeTimeframe).toLowerCase();
-        const badgeText = `${tf} FVG`;
+        const badgeText = formatTfBadge(fvg.tf, 'FVG');
         const badgeBg = isBull ? 'rgba(5, 150, 105, 0.90)' : 'rgba(225, 29, 72, 0.90)';
 
         overlayCtx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.14)';
@@ -639,7 +652,7 @@ const JewelsApp = (() => {
         overlayCtx.stroke();
         overlayCtx.setLineDash([]);
 
-        // Right-aligned readable badge pill (e.g. "15m FVG", "1h FVG")
+        // Right-aligned readable badge pill (e.g. "15m FVG", "1H FVG")
         drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
       });
 
@@ -659,10 +672,14 @@ const JewelsApp = (() => {
           if (x1 === null) x1 = 0;
           if (x2 === null) x2 = plotWidth;
 
-          const leftX = Math.min(x1, x2);
-          const rightX = Math.max(x1, x2);
+          let leftX = Math.min(x1, x2);
+          let rightX = Math.max(x1, x2);
+
+          // Clamp cleanly within chart plot area so it never bleeds into price scale
+          leftX = Math.max(0, Math.min(plotWidth, leftX));
+          rightX = Math.max(0, Math.min(plotWidth, rightX));
+
           if (rightX - leftX < 8) return;
-          if (rightX < 0 || leftX > plotWidth) return;
 
           const isChoch = ev.type === 'CHoCH';
           const lineColor = isChoch ? '#fbbf24' : '#94a3b8';
@@ -1376,9 +1393,18 @@ const JewelsApp = (() => {
       });
     });
 
+    // Side panel toggle
+    document.getElementById('btnToggleSidePanel')?.addEventListener('click', toggleSidePanel);
+    document.getElementById('sidePanelToggleTab')?.addEventListener('click', toggleSidePanel);
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+      if ((e.altKey && e.key.toLowerCase() === 's') || e.key === '\\') {
+        e.preventDefault();
+        toggleSidePanel();
+        return;
+      }
       const tfMap = { '1': '1m', '2': '3m', '3': '5m', '4': '15m', '5': '30m', '6': '1h', '7': '2h', '8': '4h', '9': '1d' };
       if (tfMap[e.key]) {
         const btn = document.querySelector(`.tf-btn[data-tf="${tfMap[e.key]}"]`);
@@ -1386,6 +1412,36 @@ const JewelsApp = (() => {
       }
       if (e.key === 'r' || e.key === 'R') loadData(); // Refresh
     });
+  }
+
+  function toggleSidePanel() {
+    const rightPanel = document.getElementById('rightPanel');
+    const toggleBtn = document.getElementById('btnToggleSidePanel');
+    if (!rightPanel) return;
+
+    const isCollapsed = rightPanel.classList.toggle('collapsed');
+    document.body.classList.toggle('panel-collapsed', isCollapsed);
+
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active', isCollapsed);
+      toggleBtn.setAttribute('title', isCollapsed ? 'Expand Side Panel (Alt+S)' : 'Collapse Side Panel (Alt+S)');
+    }
+
+    try {
+      localStorage.setItem('jewels_panel_collapsed', isCollapsed ? 'true' : 'false');
+    } catch (e) {}
+
+    setTimeout(() => {
+      const container = document.getElementById('chartMain') || document.getElementById('chartContainer');
+      if (chart && container) {
+        chart.applyOptions({
+          width: container.clientWidth,
+          height: container.clientHeight
+        });
+        resizeOverlayCanvas();
+        scheduleOverlayRedraw();
+      }
+    }, 50);
   }
 
   function updateSymbolIcon(symbol) {
@@ -1443,6 +1499,16 @@ const JewelsApp = (() => {
       const saved = localStorage.getItem('jewels_settings');
       if (saved) {
         Object.assign(state.settings, JSON.parse(saved));
+      }
+      if (localStorage.getItem('jewels_panel_collapsed') === 'true') {
+        const rightPanel = document.getElementById('rightPanel');
+        const toggleBtn = document.getElementById('btnToggleSidePanel');
+        if (rightPanel) rightPanel.classList.add('collapsed');
+        document.body.classList.add('panel-collapsed');
+        if (toggleBtn) {
+          toggleBtn.classList.add('active');
+          toggleBtn.setAttribute('title', 'Expand Side Panel (Alt+S)');
+        }
       }
     } catch (e) {}
   }
