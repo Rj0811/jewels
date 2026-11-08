@@ -539,4 +539,51 @@ class SMCPatternEngine:
                         break
                 pools.append(pool)
 
+        # Also capture prominent unswept swing highs (Buy-side liquidity / Buy stops)
+        for h in highs:
+            start_idx = h.index
+            is_swept = False
+            swept_t = None
+            for k in range(start_idx + 1, n):
+                if df_highs[k] >= h.price:
+                    is_swept = True
+                    swept_t = times[k]
+                    break
+            
+            # Avoid duplicating with clusters within cluster_tolerance
+            already_covered = any(abs(p.price - h.price) / max(h.price, 1) <= cluster_tolerance for p in pools if p.type == 'BSL')
+            if not already_covered:
+                pool = LiquidityPool(
+                    price=float(h.price),
+                    type='BSL',
+                    timestamp=h.timestamp,
+                    touch_count=1
+                )
+                pool.swept = is_swept
+                pool.swept_time = swept_t
+                pools.append(pool)
+
+        # Also capture prominent unswept swing lows (Sell-side liquidity / Sell stops)
+        for l in lows:
+            start_idx = l.index
+            is_swept = False
+            swept_t = None
+            for k in range(start_idx + 1, n):
+                if df_lows[k] <= l.price:
+                    is_swept = True
+                    swept_t = times[k]
+                    break
+
+            already_covered = any(abs(p.price - l.price) / max(l.price, 1) <= cluster_tolerance for p in pools if p.type == 'SSL')
+            if not already_covered:
+                pool = LiquidityPool(
+                    price=float(l.price),
+                    type='SSL',
+                    timestamp=l.timestamp,
+                    touch_count=1
+                )
+                pool.swept = is_swept
+                pool.swept_time = swept_t
+                pools.append(pool)
+
         return pools

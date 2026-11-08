@@ -551,6 +551,11 @@ html, body {
   border-color: rgba(139, 92, 246, 0.6);
   color: #c084fc;
 }
+.smc-filter-btn.active[data-smc-filter="liquidity"] {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #f87171;
+}
 
 .tf-mtf-selector {
   display: flex;

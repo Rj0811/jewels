@@ -39,7 +39,8 @@ const JewelsApp = (() => {
       ob: true,
       breakers: true,
       fvg: true,
-      structure: true
+      structure: true,
+      liquidity: true
     },
     ws: null,
     wsReconnectTimer: null,
@@ -229,6 +230,17 @@ const JewelsApp = (() => {
   // DELTA EXCHANGE API
   // ═══════════════════════════════════════════════════════════
 
+  const TF_TO_MINUTES = {
+    '1m': 1, '3m': 3, '5m': 5, '15m': 15, '30m': 30,
+    '1h': 60, '2h': 120, '4h': 240, '6h': 360, '12h': 720,
+    '1d': 1440, '1w': 10080
+  };
+
+  function parseTfMinutes(tf) {
+    if (!tf) return 0;
+    return TF_TO_MINUTES[tf.toString().toLowerCase().trim()] || 0;
+  }
+
   const RESOLUTION_MAP = {
     '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m',
     '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '1d': '1d', '1w': '1w'
@@ -302,10 +314,13 @@ const JewelsApp = (() => {
   }
 
   /**
-   * Fetch candles for all selected MTF timeframes.
+   * Fetch candles for all selected MTF timeframes (only higher than current active timeframe).
    */
   async function fetchMTFData() {
-    const promises = state.mtfTimeframes.map(async tf => {
+    const activeMins = parseTfMinutes(state.activeTimeframe);
+    // Only analyze higher timeframes to prevent lower timeframe noise from leaking onto higher charts
+    const higherTfs = state.mtfTimeframes.filter(tf => parseTfMinutes(tf) > activeMins);
+    const promises = higherTfs.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
         const candles = await fetchCandles(state.symbol, tf, 500);
         state.candlesByTF[tf] = candles;
@@ -660,18 +675,38 @@ const JewelsApp = (() => {
 
     const currentPrice = state.lastPrice || (state.candles.length ? state.candles[state.candles.length - 1].close : 0);
 
+    const TF_TO_MINUTES = {
+      '1m': 1, '3m': 3, '5m': 5, '15m': 15, '30m': 30,
+      '1h': 60, '2h': 120, '4h': 240, '6h': 360, '12h': 720,
+      '1d': 1440, '1w': 10080
+    };
+
+    function parseTfMinutes(tf) {
+      if (!tf) return 0;
+      return TF_TO_MINUTES[tf.toString().toLowerCase().trim()] || 0;
+    }
+
     // Smart Multi-Timeframe & Spatial Zone Selector:
     // Ensures both Demand (below price) and Supply (above price) are always visible across historical & current ranges,
     // prioritizing Higher Timeframe macro zones and removing micro duplicates.
+    // STRICT RULE: Lower timeframe zones must NEVER be visible on a higher timeframe chart.
     function selectRelevantZones(allZones, curPrice, maxDemand = 5, maxSupply = 5, maxHTF = 4) {
       if (!allZones || !allZones.length) return [];
 
+      const activeMins = parseTfMinutes(state.activeTimeframe);
       const htf = [];
       const ctf = [];
 
       allZones.forEach(z => {
         if (z.broken) return;
-        const isHigher = z.isHTF || (z.tf && z.tf.toLowerCase() !== state.activeTimeframe.toLowerCase());
+        const zoneMins = parseTfMinutes(z.tf);
+
+        // Discard any zone from a lower timeframe than the active chart
+        if (zoneMins > 0 && activeMins > 0 && zoneMins < activeMins) {
+          return;
+        }
+
+        const isHigher = zoneMins > activeMins || (z.isHTF && (zoneMins === 0 || zoneMins >= activeMins));
         if (isHigher) {
           htf.push(z);
         } else {
@@ -717,6 +752,65 @@ const JewelsApp = (() => {
                                 .slice(0, maxSupply);
 
       return [...htfDemand, ...htfSupply, ...ctfDemand, ...ctfSupply];
+    }
+
+    // Smart Liquidity Pool Selector:
+    // Selects nearest Buy-Side Liquidity (above price) and Sell-Side Liquidity (below price),
+    // strictly omitting lower timeframe pools when on higher timeframes.
+    function selectRelevantLiquidity(allPools, curPrice, maxAbove = 3, maxBelow = 3, maxHTF = 3) {
+      if (!allPools || !allPools.length) return [];
+
+      const activeMins = parseTfMinutes(state.activeTimeframe);
+      const htf = [];
+      const ctf = [];
+
+      allPools.forEach(p => {
+        const poolMins = parseTfMinutes(p.tf);
+
+        // Lower timeframe liquidity must NEVER be visible when on a higher timeframe chart
+        if (poolMins > 0 && activeMins > 0 && poolMins < activeMins) {
+          return;
+        }
+
+        const isHigher = poolMins > activeMins || (p.isHTF && (poolMins === 0 || poolMins >= activeMins));
+        if (isHigher) {
+          htf.push(p);
+        } else {
+          ctf.push(p);
+        }
+      });
+
+      // Deduplicate pools that are within 0.15% price difference on same TF
+      function dedupePools(list) {
+        const out = [];
+        list.forEach(p => {
+          const isDupe = out.some(ex => {
+            const diffPct = Math.abs(p.price - ex.price) / Math.max(p.price, 1);
+            return diffPct < 0.0015 && ex.type === p.type && (ex.tf || '') === (p.tf || '');
+          });
+          if (!isDupe) out.push(p);
+        });
+        return out;
+      }
+
+      const cleanHTF = dedupePools(htf);
+      const cleanCTF = dedupePools(ctf);
+
+      const htfBSL = cleanHTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, Math.ceil(maxHTF / 2));
+      const htfSSL = cleanHTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, Math.ceil(maxHTF / 2));
+
+      const ctfBSL = cleanCTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, maxAbove);
+      const ctfSSL = cleanCTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, maxBelow);
+
+      return [...htfBSL, ...htfSSL, ...ctfBSL, ...ctfSSL];
     }
 
     // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1H OB")
@@ -904,6 +998,63 @@ const JewelsApp = (() => {
           overlayCtx.fillText(ev.type, (leftX + rightX) / 2, y - 3);
 
           overlayCtx.restore();
+        });
+      }
+
+      // 5. LIQUIDITY LEVELS (BSL & SSL / Equal Highs & Equal Lows)
+      if (state.smcFilters.liquidity) {
+        const allPools = [
+          ...(analysis.smc.mtf?.liquidityPools || []),
+          ...(analysis.smc.liquidityPools || [])
+        ];
+
+        const activePools = selectRelevantLiquidity(allPools, currentPrice, 3, 3, 3);
+
+        activePools.forEach(pool => {
+          const y = getYCoordinate(pool.price);
+          if (y === null) return;
+
+          let x1 = getXCoordinate(pool.time);
+          if (x1 === null) x1 = Math.max(0, plotWidth - 160);
+          x1 = Math.max(0, Math.min(plotWidth - 40, x1));
+          const x2 = plotWidth;
+
+          const isBSL = pool.type === 'buy_side' || pool.type === 'BSL';
+          const isCluster = (pool.touches || 1) >= 2;
+          const tfTag = pool.tf || state.activeTimeframe;
+
+          // Determine label: EQH (Equal Highs) vs BSL, EQL (Equal Lows) vs SSL
+          const typeName = isBSL ? (isCluster ? 'EQH' : 'BSL') : (isCluster ? 'EQL' : 'SSL');
+          const badgeText = `${formatTfBadge(tfTag, typeName)} $$$`;
+
+          // BSL (Buy Stops above) = Amber / Gold (#f59e0b)
+          // SSL (Sell Stops below) = Cyan / Ice (#06b6d4)
+          const color = isBSL ? '#f59e0b' : '#06b6d4';
+          const badgeBg = isBSL ? 'rgba(217, 119, 6, 0.92)' : 'rgba(8, 145, 178, 0.92)';
+
+          overlayCtx.save();
+
+          // Dashed liquidity line extending across to price scale
+          overlayCtx.setLineDash([4, 4]);
+          overlayCtx.strokeStyle = color;
+          overlayCtx.lineWidth = 1.3;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, y);
+          overlayCtx.lineTo(x2, y);
+          overlayCtx.stroke();
+
+          // Small origin marker (tick) at start of liquidity pool
+          overlayCtx.setLineDash([]);
+          overlayCtx.lineWidth = 1.5;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, y - 4);
+          overlayCtx.lineTo(x1, y + 4);
+          overlayCtx.stroke();
+
+          overlayCtx.restore();
+
+          // Right-aligned readable badge pill with $$$ indicator
+          drawZoneBadge(badgeText, x2, y, 16, badgeBg);
         });
       }
     }
@@ -1362,16 +1513,18 @@ const JewelsApp = (() => {
         state.lastPrice = lastCandle.close;
       }
 
-      // 3. Fetch MTF data
-      // 3. Fetch MTF data
+      // 3. Fetch MTF data (only higher timeframes than current chart)
       state.candlesByTF = {};
       state.candlesByTF[state.activeTimeframe] = state.candles;
       await fetchMTFData();
 
-      // Ensure all selected MTF timeframes have candle data (generate synthetic fallback if missing)
+      // Only prepare candle data for timeframes strictly higher than active chart
+      const activeMins = parseTfMinutes(state.activeTimeframe);
       state.mtfTimeframes.forEach(tf => {
-        if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
-          state.candlesByTF[tf] = generateDemoData(300, tf);
+        if (parseTfMinutes(tf) > activeMins) {
+          if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
+            state.candlesByTF[tf] = generateDemoData(300, tf);
+          }
         }
       });
 

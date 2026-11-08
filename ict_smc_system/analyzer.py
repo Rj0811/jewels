@@ -243,7 +243,7 @@ class QuantAnalyzer:
 
         tf_weights = {
             "1m": 1, "3m": 2, "5m": 3, "15m": 4, "30m": 5,
-            "1h": 6, "2h": 7, "4h": 8, "1d": 9, "1w": 10
+            "1h": 6, "2h": 7, "4h": 8, "6h": 9, "12h": 10, "1d": 11, "1w": 12
         }
         current_weight = tf_weights.get(current_tf.lower(), 4)
 
@@ -251,7 +251,10 @@ class QuantAnalyzer:
             if tf.lower() == current_tf.lower():
                 continue
             tf_weight = tf_weights.get(tf.lower(), 4)
-            is_htf = tf_weight > current_weight
+            # Rule: Lower timeframes must NEVER be included when viewing a higher timeframe chart
+            if tf_weight < current_weight:
+                continue
+            is_htf = True
 
             tf_df = candles_to_df(tf_candles)
             if len(tf_df) < 10:
