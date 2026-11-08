@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-  <link rel="stylesheet" href="index.css?v=20261107d" />
+  <link rel="stylesheet" href="index.css?v=20261107h" />
 </head>
 <body>
   <!-- ═══════════════ SPLASH LOADER ═══════════════ -->
@@ -127,6 +127,14 @@
             <button class="analysis-toggle active" data-analysis="ict" title="ICT Concepts">ICT</button>
             <button class="analysis-toggle" data-analysis="sd" title="Standard Deviation">σ Dev</button>
             <button class="analysis-toggle" data-analysis="msnr" title="MSNR Analysis">MSNR</button>
+          </div>
+          <!-- SMC Filter Bar -->
+          <div class="smc-filter-group" id="smcFilterGroup" title="Filter SMC patterns (Click to toggle, Alt+Click to isolate)">
+            <span class="smc-filter-label">SMC:</span>
+            <button class="smc-filter-btn active" data-smc-filter="ob" title="Order Blocks (Alt+Click to solo)">OB</button>
+            <button class="smc-filter-btn active" data-smc-filter="breakers" title="Breaker Blocks (Alt+Click to solo)">Breakers</button>
+            <button class="smc-filter-btn active" data-smc-filter="fvg" title="Fair Value Gaps (Alt+Click to solo)">FVG</button>
+            <button class="smc-filter-btn active" data-smc-filter="structure" title="BOS & CHoCH (Alt+Click to solo)">BOS/CHoCH</button>
           </div>
           <div class="tf-mtf-selector">
             <span class="tf-label">MTF Overlay</span>
@@ -479,7 +487,7 @@
     </div>
   </div>
 
-  <script src="engine.js?v=20261107f"></script>
-  <script src="app.js?v=20261107f"></script>
+  <script src="engine.js?v=20261107h"></script>
+  <script src="app.js?v=20261108a"></script>
 </body>
 </html>

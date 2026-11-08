@@ -35,6 +35,12 @@ const JewelsApp = (() => {
       sd: false,
       msnr: false
     },
+    smcFilters: {
+      ob: true,
+      breakers: true,
+      fvg: true,
+      structure: true
+    },
     ws: null,
     wsReconnectTimer: null,
     wsPingInterval: null,
@@ -62,6 +68,16 @@ const JewelsApp = (() => {
         fontFamily: "'Inter', sans-serif",
         fontSize: 11
       },
+      localization: {
+        locale: 'en-IN',
+        timeFormatter: (time) => {
+          if (!time) return '';
+          const d = new Date(time * 1000);
+          const datePart = d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+          const timePart = d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+          return `${datePart} ${timePart} (IST)`;
+        }
+      },
       grid: {
         vertLines: { color: 'rgba(255,255,255,0.03)' },
         horzLines: { color: 'rgba(255,255,255,0.03)' }
@@ -79,7 +95,19 @@ const JewelsApp = (() => {
         borderColor: 'rgba(255,255,255,0.06)',
         timeVisible: true,
         secondsVisible: false,
-        barSpacing: 8
+        barSpacing: 8,
+        tickMarkFormatter: (time, tickMarkType) => {
+          const d = new Date(time * 1000);
+          if (tickMarkType === 0) {
+            return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric' });
+          } else if (tickMarkType === 1) {
+            return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short' });
+          } else if (tickMarkType === 2) {
+            return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric' });
+          } else {
+            return d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+          }
+        }
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
@@ -206,7 +234,7 @@ const JewelsApp = (() => {
     '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '1d': '1d', '1w': '1w'
   };
 
-  async function fetchCandles(symbol, resolution, limit = 500) {
+  async function fetchCandles(symbol, resolution, limit = 1000) {
     const endTime = Math.floor(Date.now() / 1000);
     // Estimate start time based on resolution
     const secondsPerCandle = {
@@ -279,7 +307,7 @@ const JewelsApp = (() => {
   async function fetchMTFData() {
     const promises = state.mtfTimeframes.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
-        const candles = await fetchCandles(state.symbol, tf, 300);
+        const candles = await fetchCandles(state.symbol, tf, 500);
         state.candlesByTF[tf] = candles;
       }
     });
@@ -630,135 +658,202 @@ const JewelsApp = (() => {
       overlayCtx.restore();
     }
 
+    const currentPrice = state.lastPrice || (state.candles.length ? state.candles[state.candles.length - 1].close : 0);
+
+    // Smart Multi-Timeframe & Spatial Zone Selector:
+    // Ensures both Demand (below price) and Supply (above price) are always visible across historical & current ranges,
+    // prioritizing Higher Timeframe macro zones and removing micro duplicates.
+    function selectRelevantZones(allZones, curPrice, maxDemand = 5, maxSupply = 5, maxHTF = 4) {
+      if (!allZones || !allZones.length) return [];
+
+      const htf = [];
+      const ctf = [];
+
+      allZones.forEach(z => {
+        if (z.broken) return;
+        const isHigher = z.isHTF || (z.tf && z.tf.toLowerCase() !== state.activeTimeframe.toLowerCase());
+        if (isHigher) {
+          htf.push(z);
+        } else {
+          ctf.push(z);
+        }
+      });
+
+      // Deduplicate micro-overlapping zones of same timeframe and type
+      function dedupe(list) {
+        const out = [];
+        list.forEach(z => {
+          const zMid = (z.high + z.low) / 2;
+          const isDupe = out.some(ex => {
+            const exMid = (ex.high + ex.low) / 2;
+            const diffPct = Math.abs(zMid - exMid) / Math.max(zMid, 1);
+            return diffPct < 0.003 && ex.type === z.type && ex.tf === z.tf;
+          });
+          if (!isDupe) out.push(z);
+        });
+        return out;
+      }
+
+      // HTF: nearest demand below price and nearest supply above price
+      const htfDemand = htf.filter(z => (z.type.includes('bullish') || z.high <= curPrice))
+                           .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
+                           .slice(0, Math.ceil(maxHTF / 2));
+
+      const htfSupply = htf.filter(z => (z.type.includes('bearish') || z.low >= curPrice))
+                           .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
+                           .slice(0, Math.ceil(maxHTF / 2));
+
+      // Current TF: deduplicate first, then find nearest historical demand and supply
+      const cleanCTF = dedupe(ctf);
+
+      // Demand zones below current price (Support from previous calculations/ranges)
+      const ctfDemand = cleanCTF.filter(z => z.type.includes('bullish') || z.high <= curPrice)
+                                .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
+                                .slice(0, maxDemand);
+
+      // Supply zones above current price (Resistance from previous calculations/ranges)
+      const ctfSupply = cleanCTF.filter(z => z.type.includes('bearish') || z.low >= curPrice)
+                                .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
+                                .slice(0, maxSupply);
+
+      return [...htfDemand, ...htfSupply, ...ctfDemand, ...ctfSupply];
+    }
+
     // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1H OB")
     if (state.activeAnalysis.smc && analysis.smc) {
-      const allOBs = [
-        ...(analysis.smc.mtf?.orderBlocks || []),
-        ...(analysis.smc.orderBlocks || [])
-      ];
+      if (state.smcFilters.ob) {
+        const allOBs = [
+          ...(analysis.smc.mtf?.orderBlocks || []),
+          ...(analysis.smc.orderBlocks || [])
+        ];
 
-      // Filter to unmitigated or recently active blocks, take top 8 to keep chart clean & crisp
-      const activeOBs = allOBs.filter(ob => !ob.broken).slice(-8);
+        // Spatially distributed unmitigated blocks across previous & current ranges (Demand below + Supply above + HTF)
+        const activeOBs = selectRelevantZones(allOBs, currentPrice, 5, 5, 4);
 
-      activeOBs.forEach(ob => {
-        const yTop = getYCoordinate(ob.high);
-        const yBot = getYCoordinate(ob.low);
-        if (yTop === null || yBot === null) return;
+        activeOBs.forEach(ob => {
+          const yTop = getYCoordinate(ob.high);
+          const yBot = getYCoordinate(ob.low);
+          if (yTop === null || yBot === null) return;
 
-        const y = Math.min(yTop, yBot);
-        const h = Math.max(Math.abs(yBot - yTop), 4);
+          const y = Math.min(yTop, yBot);
+          const h = Math.max(Math.abs(yBot - yTop), 4);
 
-        let x1 = getXCoordinate(ob.time);
-        if (x1 === null) x1 = 0;
-        x1 = Math.max(0, Math.min(plotWidth - 25, x1));
-        const x2 = plotWidth;
+          let x1 = getXCoordinate(ob.time);
+          if (x1 === null) x1 = 0;
+          x1 = Math.max(0, Math.min(plotWidth - 25, x1));
+          const x2 = plotWidth;
 
-        const isBull = ob.type === 'bullish';
-        const badgeText = formatTfBadge(ob.tf, 'OB');
+          const isBull = ob.type === 'bullish';
+          const badgeText = formatTfBadge(ob.tf, 'OB');
 
-        const fillColor = isBull ? 'rgba(16, 185, 129, 0.20)' : 'rgba(244, 63, 94, 0.24)';
-        const borderColor = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
-        const badgeBg = isBull ? 'rgba(16, 185, 129, 0.92)' : 'rgba(244, 63, 94, 0.92)';
+          const fillColor = isBull ? 'rgba(16, 185, 129, 0.20)' : 'rgba(244, 63, 94, 0.24)';
+          const borderColor = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
+          const badgeBg = isBull ? 'rgba(16, 185, 129, 0.92)' : 'rgba(244, 63, 94, 0.92)';
 
-        // Draw shaded box
-        overlayCtx.fillStyle = fillColor;
-        overlayCtx.fillRect(x1, y, x2 - x1, h);
+          // Draw shaded box
+          overlayCtx.fillStyle = fillColor;
+          overlayCtx.fillRect(x1, y, x2 - x1, h);
 
-        // Draw subtle top/bottom borders
-        overlayCtx.strokeStyle = borderColor;
-        overlayCtx.lineWidth = 1;
-        overlayCtx.beginPath();
-        overlayCtx.moveTo(x1, y);
-        overlayCtx.lineTo(x2, y);
-        overlayCtx.moveTo(x1, y + h);
-        overlayCtx.lineTo(x2, y + h);
-        overlayCtx.stroke();
+          // Draw subtle top/bottom borders
+          overlayCtx.strokeStyle = borderColor;
+          overlayCtx.lineWidth = 1;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, y);
+          overlayCtx.lineTo(x2, y);
+          overlayCtx.moveTo(x1, y + h);
+          overlayCtx.lineTo(x2, y + h);
+          overlayCtx.stroke();
 
-        // Right-aligned readable badge pill (e.g. "15m OB", "1H OB", "4H OB")
-        drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
-      });
+          // Right-aligned readable badge pill (e.g. "15m OB", "1H OB", "4H OB")
+          drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
+        });
+      }
 
       // 2. BREAKER BLOCKS - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m Breaker", "1H Breaker")
-      const allBreakers = [
-        ...(analysis.smc.mtf?.breakerBlocks || []),
-        ...(analysis.smc.breakerBlocks || [])
-      ];
-      const activeBreakers = allBreakers.slice(-6);
+      if (state.smcFilters.breakers) {
+        const allBreakers = [
+          ...(analysis.smc.mtf?.breakerBlocks || []),
+          ...(analysis.smc.breakerBlocks || [])
+        ];
+        const activeBreakers = selectRelevantZones(allBreakers, currentPrice, 3, 3, 3);
 
-      activeBreakers.forEach(bb => {
-        const yTop = getYCoordinate(bb.high);
-        const yBot = getYCoordinate(bb.low);
-        if (yTop === null || yBot === null) return;
+        activeBreakers.forEach(bb => {
+          const yTop = getYCoordinate(bb.high);
+          const yBot = getYCoordinate(bb.low);
+          if (yTop === null || yBot === null) return;
 
-        const y = Math.min(yTop, yBot);
-        const h = Math.max(Math.abs(yBot - yTop), 5);
+          const y = Math.min(yTop, yBot);
+          const h = Math.max(Math.abs(yBot - yTop), 5);
 
-        let x1 = getXCoordinate(bb.brokenTime || bb.time);
-        if (x1 === null) x1 = 0;
-        x1 = Math.max(0, Math.min(plotWidth - 40, x1));
-        const x2 = plotWidth;
+          let x1 = getXCoordinate(bb.brokenTime || bb.time);
+          if (x1 === null) x1 = 0;
+          x1 = Math.max(0, Math.min(plotWidth - 40, x1));
+          const x2 = plotWidth;
 
-        const badgeText = formatTfBadge(bb.tf, 'Breaker');
+          const badgeText = formatTfBadge(bb.tf, 'Breaker');
 
-        overlayCtx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-        overlayCtx.fillRect(x1, y, x2 - x1, h);
+          overlayCtx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+          overlayCtx.fillRect(x1, y, x2 - x1, h);
 
-        overlayCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-        overlayCtx.lineWidth = 1;
-        overlayCtx.beginPath();
-        overlayCtx.moveTo(x1, y);
-        overlayCtx.lineTo(x2, y);
-        overlayCtx.moveTo(x1, y + h);
-        overlayCtx.lineTo(x2, y + h);
-        overlayCtx.stroke();
+          overlayCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          overlayCtx.lineWidth = 1;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, y);
+          overlayCtx.lineTo(x2, y);
+          overlayCtx.moveTo(x1, y + h);
+          overlayCtx.lineTo(x2, y + h);
+          overlayCtx.stroke();
 
-        // Right-aligned readable badge pill (e.g. "15m Breaker", "1H Breaker")
-        drawZoneBadge(badgeText, x2, y + h / 2, h, 'rgba(100, 116, 139, 0.92)');
-      });
+          // Right-aligned readable badge pill (e.g. "15m Breaker", "1H Breaker")
+          drawZoneBadge(badgeText, x2, y + h / 2, h, 'rgba(100, 116, 139, 0.92)');
+        });
+      }
 
       // 3. FAIR VALUE GAPS (FVG) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m FVG", "1H FVG")
-      const allFVGs = [
-        ...(analysis.smc.mtf?.fvg || []),
-        ...(analysis.smc.fvg || [])
-      ];
-      const activeFVGs = allFVGs.slice(-6);
+      if (state.smcFilters.fvg) {
+        const allFVGs = [
+          ...(analysis.smc.mtf?.fvg || []),
+          ...(analysis.smc.fvg || [])
+        ];
+        const activeFVGs = selectRelevantZones(allFVGs, currentPrice, 4, 4, 3);
 
-      activeFVGs.forEach(fvg => {
-        const yTop = getYCoordinate(fvg.high);
-        const yBot = getYCoordinate(fvg.low);
-        if (yTop === null || yBot === null) return;
+        activeFVGs.forEach(fvg => {
+          const yTop = getYCoordinate(fvg.high);
+          const yBot = getYCoordinate(fvg.low);
+          if (yTop === null || yBot === null) return;
 
-        const y = Math.min(yTop, yBot);
-        const h = Math.max(Math.abs(yBot - yTop), 3);
+          const y = Math.min(yTop, yBot);
+          const h = Math.max(Math.abs(yBot - yTop), 3);
 
-        let x1 = getXCoordinate(fvg.time);
-        if (x1 === null) x1 = 0;
-        x1 = Math.max(0, Math.min(plotWidth - 25, x1));
-        const x2 = plotWidth;
+          let x1 = getXCoordinate(fvg.time);
+          if (x1 === null) x1 = 0;
+          x1 = Math.max(0, Math.min(plotWidth - 25, x1));
+          const x2 = plotWidth;
 
-        const isBull = fvg.type === 'bullish';
-        const badgeText = formatTfBadge(fvg.tf, 'FVG');
-        const badgeBg = isBull ? 'rgba(5, 150, 105, 0.90)' : 'rgba(225, 29, 72, 0.90)';
+          const isBull = fvg.type === 'bullish';
+          const badgeText = formatTfBadge(fvg.tf, 'FVG');
+          const badgeBg = isBull ? 'rgba(5, 150, 105, 0.90)' : 'rgba(225, 29, 72, 0.90)';
 
-        overlayCtx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.14)';
-        overlayCtx.fillRect(x1, y, x2 - x1, h);
+          overlayCtx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.14)';
+          overlayCtx.fillRect(x1, y, x2 - x1, h);
 
-        const midY = y + h / 2;
-        overlayCtx.setLineDash([3, 3]);
-        overlayCtx.strokeStyle = isBull ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
-        overlayCtx.lineWidth = 1;
-        overlayCtx.beginPath();
-        overlayCtx.moveTo(x1, midY);
-        overlayCtx.lineTo(x2, midY);
-        overlayCtx.stroke();
-        overlayCtx.setLineDash([]);
+          const midY = y + h / 2;
+          overlayCtx.setLineDash([3, 3]);
+          overlayCtx.strokeStyle = isBull ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+          overlayCtx.lineWidth = 1;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, midY);
+          overlayCtx.lineTo(x2, midY);
+          overlayCtx.stroke();
+          overlayCtx.setLineDash([]);
 
-        // Right-aligned readable badge pill (e.g. "15m FVG", "1H FVG")
-        drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
-      });
+          // Right-aligned readable badge pill (e.g. "15m FVG", "1H FVG")
+          drawZoneBadge(badgeText, x2, y + h / 2, h, badgeBg);
+        });
+      }
 
       // 4. STRUCTURE BREAKS (BOS & CHoCH) - Localized segments with end ticks & centered text
-      if (analysis.structure && analysis.structure.events) {
+      if (state.smcFilters.structure && analysis.structure && analysis.structure.events) {
         const events = analysis.structure.events.slice(-12);
 
         events.forEach(ev => {
@@ -1231,8 +1326,8 @@ const JewelsApp = (() => {
     document.getElementById('statusAnalysis').textContent = 'Analysis: Loading…';
 
     try {
-      // 1. Fetch primary TF candles
-      const candles = await fetchCandles(state.symbol, state.activeTimeframe, 500);
+      // 1. Fetch primary TF candles (1000 candles for full historical range coverage)
+      const candles = await fetchCandles(state.symbol, state.activeTimeframe, 1000);
       if (!candles.length) {
         // If API fails, generate demo data
         showNotification('Using demo data — could not reach Delta Exchange API', 'warning');
@@ -1324,7 +1419,7 @@ const JewelsApp = (() => {
         body: JSON.stringify({
           symbol: state.symbol,
           currentTF: state.activeTimeframe,
-          candles: state.candles.slice(-300),
+          candles: state.candles.slice(-1000),
           candlesByTF: state.candlesByTF
         })
       });
@@ -1435,7 +1530,48 @@ const JewelsApp = (() => {
       btn.addEventListener('click', async () => {
         btn.classList.toggle('active');
         state.activeAnalysis[btn.dataset.analysis] = btn.classList.contains('active');
+        if (btn.dataset.analysis === 'smc') {
+          const group = document.getElementById('smcFilterGroup');
+          if (group) group.classList.toggle('disabled', !state.activeAnalysis.smc);
+        }
         await runAnalysis();
+      });
+    });
+
+    // SMC Sub-filter buttons (click to toggle, Alt+Click to isolate/solo)
+    document.querySelectorAll('.smc-filter-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const filterKey = btn.dataset.smcFilter;
+        if (!filterKey) return;
+
+        if (e.altKey) {
+          // Alt+Click: Solo this filter (or restore all if already solo)
+          const isSolo = Object.entries(state.smcFilters).every(([k, v]) => k === filterKey ? v : !v);
+          if (isSolo) {
+            // Restore all to active
+            Object.keys(state.smcFilters).forEach(k => { state.smcFilters[k] = true; });
+          } else {
+            // Solo selected filter
+            Object.keys(state.smcFilters).forEach(k => { state.smcFilters[k] = (k === filterKey); });
+          }
+        } else {
+          // Normal click: toggle
+          state.smcFilters[filterKey] = !state.smcFilters[filterKey];
+        }
+
+        // Update button visual states
+        document.querySelectorAll('.smc-filter-btn').forEach(b => {
+          const k = b.dataset.smcFilter;
+          b.classList.toggle('active', !!state.smcFilters[k]);
+        });
+
+        // Persist preference
+        try {
+          localStorage.setItem('jewels_smc_filters', JSON.stringify(state.smcFilters));
+        } catch (err) {}
+
+        // Redraw overlay instantly
+        scheduleOverlayRedraw();
       });
     });
 
@@ -1614,6 +1750,14 @@ const JewelsApp = (() => {
           toggleBtn.classList.add('active');
           toggleBtn.setAttribute('title', 'Expand Side Panel (Alt+S)');
         }
+      }
+      const savedFilters = localStorage.getItem('jewels_smc_filters');
+      if (savedFilters) {
+        Object.assign(state.smcFilters, JSON.parse(savedFilters));
+        document.querySelectorAll('.smc-filter-btn').forEach(b => {
+          const k = b.dataset.smcFilter;
+          b.classList.toggle('active', !!state.smcFilters[k]);
+        });
       }
     } catch (e) {}
   }
