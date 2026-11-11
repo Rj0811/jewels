@@ -19,6 +19,7 @@ from .patterns import (
     DealingRange,
     LiquidityPool
 )
+from .msnr import MSNREngine, MSNRStatus
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -64,6 +65,7 @@ class QuantAnalyzer:
             displacement_threshold=1.2,
             fvg_min_gap_pct=0.00015
         )
+        self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
 
     def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:
         """Runs full SMC pattern recognition on a single timeframe DataFrame."""
@@ -207,6 +209,21 @@ class QuantAnalyzer:
                 "direction": "bullish" if dr.direction == Direction.BULLISH else "bearish"
             }
 
+        # 9. Malaysian Support & Resistance (MSNR) Key Levels
+        raw_msnr = self.msnr_engine.detect_msnr_levels(df, tf=tf_label)
+        formatted_msnr = []
+        for ml in raw_msnr:
+            formatted_msnr.append({
+                "price": float(ml.price),
+                "wickPrice": float(ml.wick_price),
+                "type": ml.level_type.value,
+                "status": ml.status.value,
+                "time": ts_to_sec(ml.timestamp),
+                "testCount": int(ml.test_count),
+                "broken": bool(ml.status == MSNRStatus.BROKEN),
+                "tf": tf_label
+            })
+
         return {
             "orderBlocks": order_blocks,
             "breakerBlocks": breaker_blocks,
@@ -216,7 +233,8 @@ class QuantAnalyzer:
                 "trend": trend
             },
             "liquidityPools": liquidity_pools,
-            "dealingRange": dealing_range_dict
+            "dealingRange": dealing_range_dict,
+            "msnrLevels": formatted_msnr
         }
 
     def run_full_analysis(
@@ -240,6 +258,7 @@ class QuantAnalyzer:
         mtf_breaker_blocks = []
         mtf_fvg = []
         mtf_liquidity = []
+        mtf_msnr = []
 
         tf_weights = {
             "1m": 1, "3m": 2, "5m": 3, "15m": 4, "30m": 5,
@@ -282,6 +301,12 @@ class QuantAnalyzer:
                 lp["tfWeight"] = tf_weight
                 mtf_liquidity.append(lp)
 
+            for ml in tf_res["msnrLevels"]:
+                ml_copy = dict(ml)
+                ml_copy["isHTF"] = is_htf
+                ml_copy["tfWeight"] = tf_weight
+                mtf_msnr.append(ml_copy)
+
         # C. ICT dealing range formatting
         dr = current_res["dealingRange"]
         ote_dict = None
@@ -300,6 +325,39 @@ class QuantAnalyzer:
                 "rangeHigh": dr["swingHigh"],
                 "rangeLow": dr["swingLow"]
             }
+
+        # D. Malaysian Support & Resistance (MSNR) Key Levels Summary
+        current_msnr = current_res.get("msnrLevels", [])
+        all_active_msnr = [m for m in (current_msnr + mtf_msnr) if not m.get("broken", False)]
+
+        fresh_count = sum(1 for m in current_msnr if m["status"] == "FRESH" and not m.get("broken", False))
+        tested_count = sum(1 for m in current_msnr if m["status"] == "TESTED" and not m.get("broken", False))
+        rbs_count = sum(1 for m in current_msnr if m["type"] == "RBS" and not m.get("broken", False))
+        sbr_count = sum(1 for m in current_msnr if m["type"] == "SBR" and not m.get("broken", False))
+
+        res_types = ("A_RESISTANCE", "SBR")
+        sup_types = ("V_SUPPORT", "RBS")
+
+        fresh_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types and m["status"] == "FRESH"]
+        unbroken_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types]
+        res_candidates = fresh_res if fresh_res else unbroken_res
+        nearest_res = min(res_candidates, key=lambda m: m["price"] - current_price) if res_candidates else None
+
+        fresh_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types and m["status"] == "FRESH"]
+        unbroken_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types]
+        sup_candidates = fresh_sup if fresh_sup else unbroken_sup
+        nearest_sup = min(sup_candidates, key=lambda m: current_price - m["price"]) if sup_candidates else None
+
+        msnr_summary = {
+            "freshCount": fresh_count,
+            "testedCount": tested_count,
+            "rbsCount": rbs_count,
+            "sbrCount": sbr_count,
+            "nearestResistance": nearest_res,
+            "nearestSupport": nearest_sup,
+            "keyLevels": current_msnr,
+            "mtfKeyLevels": mtf_msnr
+        }
 
         return {
             "status": "ok",
@@ -324,6 +382,7 @@ class QuantAnalyzer:
                 "premiumDiscount": pd_dict,
                 "killZones": { "isKillZone": False, "currentSession": "REGULAR" }
             },
+            "msnr": msnr_summary,
             "executionPlan": None  # Intentionally disabled as requested
         }
 

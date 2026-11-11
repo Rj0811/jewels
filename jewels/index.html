@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-  <link rel="stylesheet" href="index.css?v=20261108b" />
+  <link rel="stylesheet" href="index.css?v=20261111f" />
 </head>
 <body>
   <!-- ═══════════════ SPLASH LOADER ═══════════════ -->
@@ -42,13 +42,13 @@
       </div>
       <div class="topbar-center">
         <div class="symbol-selector" id="symbolSelector">
-          <span class="symbol-icon">₿</span>
+          <span class="symbol-icon">🟡</span>
           <select id="symbolSelect">
+            <option value="PAXGUSD" selected>PAXG / USD (Pax Gold)</option>
             <option value="BTCUSD">BTC / USD</option>
             <option value="ETHUSD">ETH / USD</option>
             <option value="SOLUSD">SOL / USD</option>
             <option value="XAUUSD">XAU / USD (Gold)</option>
-            <option value="PAXGUSD">PAXG / USD (Pax Gold)</option>
             <option value="XRPUSD">XRP / USD</option>
             <option value="BNBUSD">BNB / USD</option>
             <option value="LINKUSD">LINK / USD</option>
@@ -59,6 +59,10 @@
         <div class="live-price" id="livePrice">
           <span class="price-value" id="priceValue">—</span>
           <span class="price-change" id="priceChange">0.00%</span>
+        </div>
+        <div class="price-source-toggle" id="priceSourceToggle" title="Price Source: Mark Price (Delta App default) vs Last Traded Price">
+          <button class="price-src-btn active" data-source="mark">Mark</button>
+          <button class="price-src-btn" data-source="last">Last</button>
         </div>
         <div class="market-stats">
           <div class="stat"><span class="stat-label">24h High</span><span class="stat-val" id="stat24hHigh">—</span></div>
@@ -126,7 +130,7 @@
             <button class="analysis-toggle active" data-analysis="smc" title="Smart Money Concepts">SMC</button>
             <button class="analysis-toggle active" data-analysis="ict" title="ICT Concepts">ICT</button>
             <button class="analysis-toggle" data-analysis="sd" title="Standard Deviation">σ Dev</button>
-            <button class="analysis-toggle" data-analysis="msnr" title="MSNR Analysis">MSNR</button>
+            <button class="analysis-toggle active" data-analysis="msnr" title="Malaysian Support & Resistance (MSNR Key Levels)">MSNR</button>
           </div>
           <!-- SMC Filter Bar -->
           <div class="smc-filter-group" id="smcFilterGroup" title="Filter SMC patterns (Click to toggle, Alt+Click to isolate)">
@@ -175,8 +179,8 @@
             <div class="legend-section" id="legendSD" style="display:none">
               <span class="legend-dot" style="background:#b388ff"></span> Std Dev Bands
             </div>
-            <div class="legend-section" id="legendMSNR" style="display:none">
-              <span class="legend-dot" style="background:#64ffda"></span> MSNR Levels
+            <div class="legend-section" id="legendMSNR">
+              <span class="legend-dot" style="background:#c084fc"></span> MSNR (A/V Levels)
             </div>
           </div>
         </div>
@@ -358,35 +362,35 @@
             </div>
           </div>
 
-          <!-- MSNR -->
+          <!-- MSNR (Malaysian Support & Resistance) -->
           <div class="analysis-card">
             <div class="card-header">
-              <h3>MSNR Analysis</h3>
+              <h3>MSNR Key Levels</h3>
               <span class="card-badge msnr">MSNR</span>
             </div>
             <div class="card-body">
               <div class="structure-row">
-                <span class="struct-label">Mean Price</span>
-                <span class="struct-value" id="msnrMean">—</span>
+                <span class="struct-label">Nearest Resistance</span>
+                <span class="struct-value" id="msnrNearestRes">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">Skewness</span>
-                <span class="struct-value" id="msnrSkew">—</span>
+                <span class="struct-label">Nearest Support</span>
+                <span class="struct-value" id="msnrNearestSup">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">Kurtosis</span>
-                <span class="struct-value" id="msnrKurt">—</span>
+                <span class="struct-label">Fresh Levels</span>
+                <span class="struct-value" id="msnrFreshCount">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">Regression Slope</span>
-                <span class="struct-value" id="msnrSlope">—</span>
+                <span class="struct-label">Tested Levels</span>
+                <span class="struct-value" id="msnrTestedCount">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">R²</span>
-                <span class="struct-value" id="msnrR2">—</span>
+                <span class="struct-label">Role Flips (RBS/SBR)</span>
+                <span class="struct-value" id="msnrFlips">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">Signal</span>
+                <span class="struct-label">Storyline</span>
                 <span class="struct-value" id="msnrSignal">—</span>
               </div>
             </div>
@@ -489,6 +493,6 @@
   </div>
 
   <script src="engine.js?v=20261107h"></script>
-  <script src="app.js?v=20261111a"></script>
+  <script src="app.js?v=20261111g"></script>
 </body>
 </html>

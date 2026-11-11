@@ -11,7 +11,8 @@ const JewelsApp = (() => {
   // STATE
   // ═══════════════════════════════════════════════════════════
   const state = {
-    symbol: 'BTCUSD',
+    symbol: 'PAXGUSD',
+    priceSource: 'mark',           // 'mark' (Delta App default: MARK:PAXGUSD) or 'last' (PAXGUSD)
     activeTimeframe: '15m',
     mtfTimeframes: ['15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
@@ -33,7 +34,7 @@ const JewelsApp = (() => {
       smc: true,
       ict: true,
       sd: false,
-      msnr: false
+      msnr: true
     },
     smcFilters: {
       ob: true,
@@ -126,6 +127,8 @@ const JewelsApp = (() => {
     volumeSeries = chart.addHistogramSeries({
       priceFormat: { type: 'volume' },
       priceScaleId: 'volume',
+      lastValueVisible: false,
+      priceLineVisible: false,
       scaleMargins: { top: 0.85, bottom: 0 }
     });
 
@@ -246,7 +249,15 @@ const JewelsApp = (() => {
     '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '1d': '1d', '1w': '1w'
   };
 
-  async function fetchCandles(symbol, resolution, limit = 1000) {
+  function getFeedSymbol(symbol) {
+    if (!symbol) return symbol;
+    if (state.priceSource === 'mark' && !symbol.startsWith('MARK:')) {
+      return `MARK:${symbol}`;
+    }
+    return symbol;
+  }
+
+  async function fetchCandles(symbol, resolution, limit = 1000, forceRawSymbol = false) {
     const endTime = Math.floor(Date.now() / 1000);
     // Estimate start time based on resolution
     const secondsPerCandle = {
@@ -257,8 +268,9 @@ const JewelsApp = (() => {
     const mappedRes = RESOLUTION_MAP[resKey] || resKey;
     const spc = secondsPerCandle[resKey] || 900;
     const startTime = endTime - (spc * limit);
+    const feedSym = forceRawSymbol ? symbol : getFeedSymbol(symbol);
 
-    const targetUrl = `${state.settings.apiUrl}/v2/history/candles?resolution=${mappedRes}&symbol=${symbol}&start=${startTime}&end=${endTime}`;
+    const targetUrl = `${state.settings.apiUrl}/v2/history/candles?resolution=${mappedRes}&symbol=${encodeURIComponent(feedSym)}&start=${startTime}&end=${endTime}`;
     const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
 
     try {
@@ -275,8 +287,13 @@ const JewelsApp = (() => {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
       const json = await resp.json();
 
-      if (!json.result || !Array.isArray(json.result)) {
-        console.warn('Unexpected API response format:', json);
+      if (!json.result || !Array.isArray(json.result) || json.result.length === 0) {
+        if (!forceRawSymbol && feedSym !== symbol) {
+          return fetchCandles(symbol, resolution, limit, true);
+        }
+        if (!json.result || !Array.isArray(json.result)) {
+          console.warn('Unexpected API response format:', json);
+        }
         return [];
       }
 
@@ -377,12 +394,14 @@ const JewelsApp = (() => {
         const tfKey = (state.activeTimeframe || '15m').toLowerCase();
         const res = RESOLUTION_MAP[tfKey] || tfKey;
 
+        const feedSym = getFeedSymbol(state.symbol);
+
         // Subscribe to candlestick & ticker channels
         const payload = {
           type: 'subscribe',
           payload: {
             channels: [
-              { name: `candlestick_${res}`, symbols: [state.symbol] },
+              { name: `candlestick_${res}`, symbols: [feedSym] },
               { name: 'v2/ticker', symbols: [state.symbol] }
             ]
           }
@@ -443,6 +462,8 @@ const JewelsApp = (() => {
                      data.cst !== undefined;
 
     if (isCandle) {
+      const expectedFeedSym = getFeedSymbol(state.symbol);
+      if (data.symbol && data.symbol !== expectedFeedSym && data.symbol !== state.symbol) return;
       const candle = data.candle || data;
       const rawOpen = candle.open !== undefined ? candle.open : candle.o;
       const rawClose = candle.close !== undefined ? candle.close : candle.c;
@@ -469,23 +490,33 @@ const JewelsApp = (() => {
       }
     }
 
-    // 2. Ticker feed (real-time mark/last price ticks)
-    const isTicker = data.type === 'ticker' ||
-                     data.type === 'v2/ticker' ||
-                     data.channel === 'v2/ticker' ||
-                     data.channel === 'ticker' ||
-                     (data.symbol && (data.mark_price || data.last_price || data.close));
+    // 2. Ticker feed (real-time mark/last price ticks — skip if already handled as candlestick)
+    const isTicker = !isCandle && (
+      data.type === 'ticker' ||
+      data.type === 'v2/ticker' ||
+      data.channel === 'v2/ticker' ||
+      data.channel === 'ticker' ||
+      (data.symbol && (data.mark_price || data.last_price || data.close))
+    );
 
     if (isTicker) {
-      const price = parseFloat(data.close || data.mark_price || data.last_price || (data.ticker && (data.ticker.close || data.ticker.mark_price)) || 0);
+      const tickerObj = data.ticker || data;
+      const rawPrice = state.priceSource === 'mark'
+        ? (tickerObj.mark_price || tickerObj.close || tickerObj.last_price)
+        : (tickerObj.close || tickerObj.last_price || tickerObj.mark_price);
+      const price = parseFloat(rawPrice || 0);
       if (price > 0) {
         updatePriceDisplay(price, state.lastPrice);
         state.lastPrice = price;
 
-        // Keep active forming candle and chart updated on every tick
+        // Keep active forming candle updated without corrupting already-closed candles
         if (state.candles && state.candles.length > 0 && candleSeries) {
+          const tfSec = (parseTfMinutes(state.activeTimeframe) || 15) * 60;
+          const nowSec = Math.floor(Date.now() / 1000);
+          const bucketTime = Math.floor(nowSec / tfSec) * tfSec;
           const lastCandle = state.candles[state.candles.length - 1];
-          if (lastCandle) {
+
+          if (lastCandle && bucketTime === lastCandle.time) {
             lastCandle.close = price;
             if (price > lastCandle.high) lastCandle.high = price;
             if (price < lastCandle.low) lastCandle.low = price;
@@ -496,9 +527,21 @@ const JewelsApp = (() => {
               low: lastCandle.low,
               close: lastCandle.close
             });
-            const lastUpEl = document.getElementById('statusLastUpdate');
-            if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+          } else if (lastCandle && bucketTime > lastCandle.time) {
+            const newBar = {
+              time: bucketTime,
+              open: lastCandle.close,
+              high: Math.max(lastCandle.close, price),
+              low: Math.min(lastCandle.close, price),
+              close: price,
+              volume: 0
+            };
+            state.candles.push(newBar);
+            candleSeries.update(newBar);
           }
+
+          const lastUpEl = document.getElementById('statusLastUpdate');
+          if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
         }
       }
     }
@@ -521,15 +564,13 @@ const JewelsApp = (() => {
       state.candles.push(candle);
       candleSeries.update(candle);
     } else {
-      lastCandle.close = candle.close;
-      if (candle.high > lastCandle.high) lastCandle.high = candle.high;
-      if (candle.low < lastCandle.low) lastCandle.low = candle.low;
-      candleSeries.update(lastCandle);
+      // Ignore stale/out-of-order candle messages so latest candle is never corrupted
+      return;
     }
 
     if (volumeSeries && candle.volume) {
       volumeSeries.update({
-        time: candle.time >= lastCandle.time ? candle.time : lastCandle.time,
+        time: candle.time,
         value: candle.volume,
         color: candle.close >= candle.open ? 'rgba(0,230,118,0.2)' : 'rgba(255,82,82,0.2)'
       });
@@ -842,6 +883,109 @@ const JewelsApp = (() => {
       return activeList;
     }
 
+    // Smart Malaysian Support & Resistance (MSNR) Key Levels Selector:
+    // Selects nearest Fresh/Tested A-Shape Resistance and V-Shape Support,
+    // prioritizing Fresh levels, omitting lower timeframes on higher charts,
+    // and merging overlaps using relative tolerance.
+    function selectRelevantMSNR(allLevels, curPrice, maxRes = 3, maxSup = 3, maxHTF = 3) {
+      if (!allLevels || !allLevels.length) return [];
+
+      const activeMins = parseTfMinutes(state.activeTimeframe);
+      const htf = [];
+      const ctf = [];
+
+      allLevels.forEach(lvl => {
+        if (lvl.broken) return;
+        const lvlMins = parseTfMinutes(lvl.tf);
+
+        // Lower timeframe MSNR must NEVER be visible when on higher timeframe chart
+        if (lvlMins > 0 && activeMins > 0 && lvlMins < activeMins) {
+          return;
+        }
+
+        const isHigher = lvlMins > activeMins || (lvl.isHTF && (lvlMins === 0 || lvlMins >= activeMins));
+        if (isHigher) {
+          htf.push(lvl);
+        } else {
+          ctf.push(lvl);
+        }
+      });
+
+      const REL_TOLERANCE = 0.0010;
+      const isResType = (lvl) => (lvl.type || '').includes('RESISTANCE') || lvl.type === 'SBR';
+      const isSupType = (lvl) => (lvl.type || '').includes('SUPPORT') || lvl.type === 'RBS';
+
+      // Sort HTF highest timeframe first (1d -> 4h -> 1h), and Fresh before Tested
+      htf.sort((a, b) => {
+        const tfDiff = parseTfMinutes(b.tf) - parseTfMinutes(a.tf);
+        if (tfDiff !== 0) return tfDiff;
+        if (a.status === 'FRESH' && b.status !== 'FRESH') return -1;
+        if (b.status === 'FRESH' && a.status !== 'FRESH') return 1;
+        return 0;
+      });
+
+      function dedupeMSNR(list) {
+        const out = [];
+        list.forEach(lvl => {
+          const isDupe = out.some(ex => {
+            const diffPct = Math.abs(lvl.price - ex.price) / Math.max(lvl.price, 1);
+            return diffPct < REL_TOLERANCE && isResType(ex) === isResType(lvl);
+          });
+          if (!isDupe) out.push(lvl);
+        });
+        return out;
+      }
+
+      const cleanHTF = dedupeMSNR(htf);
+      const cleanCTF = dedupeMSNR(ctf);
+
+      // HTF Res (above price) and Sup (below price, including active support zones slightly above wick)
+      const htfRes = cleanHTF.filter(lvl => isResType(lvl) && lvl.price >= curPrice * 0.9985)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, Math.ceil(maxHTF / 2));
+      const htfSup = cleanHTF.filter(lvl => isSupType(lvl) && lvl.price <= curPrice * 1.0015)
+                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                             .slice(0, Math.ceil(maxHTF / 2));
+
+      const selectedHTF = [...htfRes, ...htfSup];
+
+      const candidateCTF_Res = cleanCTF.filter(lvl => isResType(lvl) && lvl.price >= curPrice * 0.9985)
+                                       .filter(cp => !selectedHTF.some(hp => isResType(hp) && Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE))
+                                       .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                                       .slice(0, maxRes);
+
+      const candidateCTF_Sup = cleanCTF.filter(lvl => isSupType(lvl) && lvl.price <= curPrice * 1.0015)
+                                       .filter(cp => !selectedHTF.some(hp => isSupType(hp) && Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE))
+                                       .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                                       .slice(0, maxSup);
+
+      const allActiveRes = [...htfRes, ...candidateCTF_Res];
+      const allActiveSup = [...htfSup, ...candidateCTF_Sup];
+
+      // Determine visible candle range so macro ceiling/floor stay on-screen
+      const recentCandles = (state.candles || []).slice(-180);
+      const visHigh = recentCandles.length ? Math.max(...recentCandles.map(c => c.high)) : curPrice * 1.02;
+      const visLow = recentCandles.length ? Math.min(...recentCandles.map(c => c.low)) : curPrice * 0.98;
+
+      // Always guarantee the major visible structural peak (macro ceiling) is plotted
+      const macroPeak = cleanHTF.concat(cleanCTF)
+                                .filter(lvl => isResType(lvl) && lvl.price >= curPrice && lvl.price <= visHigh * 1.005)
+                                .sort((a, b) => b.price - a.price)[0];
+      if (macroPeak && !allActiveRes.some(p => Math.abs(p.price - macroPeak.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
+        allActiveRes.push(macroPeak);
+      }
+
+      // Always guarantee the major visible structural valley (macro floor) is plotted
+      const macroValley = cleanHTF.concat(cleanCTF)
+                                  .filter(lvl => isSupType(lvl) && lvl.price <= curPrice && lvl.price >= visLow * 0.995)
+                                  .sort((a, b) => a.price - b.price)[0];
+      if (macroValley && !allActiveSup.some(p => Math.abs(p.price - macroValley.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
+        allActiveSup.push(macroValley);
+      }
+
+      return [...allActiveRes, ...allActiveSup];
+    }
+
     // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1H OB")
     if (state.activeAnalysis.smc && analysis.smc) {
       if (state.smcFilters.ob) {
@@ -1085,6 +1229,80 @@ const JewelsApp = (() => {
           drawZoneBadge(badgeText, x2, y, 16, badgeBg);
         });
       }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // MALAYSIAN SUPPORT & RESISTANCE (MSNR) KEY LEVELS
+    // ═══════════════════════════════════════════════════════════
+    if (state.activeAnalysis.msnr && analysis.msnr) {
+      const allMSNR = [
+        ...(analysis.msnr.mtfKeyLevels || []),
+        ...(analysis.msnr.keyLevels || [])
+      ];
+
+      const activeMSNR = selectRelevantMSNR(allMSNR, currentPrice, 3, 3, 3);
+
+      activeMSNR.forEach(lvl => {
+        const yBody = getYCoordinate(lvl.price);
+        const yWick = getYCoordinate(lvl.wickPrice);
+        if (yBody === null) return;
+
+        let x1 = getXCoordinate(lvl.time);
+        if (x1 === null) x1 = Math.max(0, plotWidth - 180);
+        x1 = Math.max(0, Math.min(plotWidth - 40, x1));
+        const x2 = plotWidth;
+
+        const isRes = lvl.type.includes('RESISTANCE') || lvl.type === 'SBR';
+        const isFresh = lvl.status === 'FRESH';
+        const tfTag = lvl.tf || state.activeTimeframe;
+
+        let typeShort = 'A-Res';
+        if (lvl.type === 'V_SUPPORT') typeShort = 'V-Sup';
+        else if (lvl.type === 'RBS') typeShort = 'RBS';
+        else if (lvl.type === 'SBR') typeShort = 'SBR';
+
+        const statusTag = isFresh ? 'Fresh' : `${lvl.testCount || 1}x`;
+        const badgeText = `${formatTfBadge(tfTag, typeShort)} [${statusTag}]`;
+
+        const lineColor = isRes ? '#c084fc' : '#38bdf8';
+        const badgeBg = isFresh
+          ? (isRes ? 'rgba(168, 85, 247, 0.95)' : 'rgba(14, 165, 233, 0.95)')
+          : (isRes ? 'rgba(107, 33, 168, 0.75)' : 'rgba(3, 105, 161, 0.75)');
+
+        overlayCtx.save();
+
+        // 1. Shaded rejection zone between body level and wick extreme (bounded height & oriented by role)
+        if (yWick !== null) {
+          const rawH = Math.abs(yWick - yBody);
+          const zoneH = Math.min(Math.max(rawH, 3), 14);
+          const zoneTop = isRes ? (yBody - zoneH) : yBody;
+          overlayCtx.fillStyle = isRes ? 'rgba(168, 85, 247, 0.12)' : 'rgba(56, 189, 248, 0.12)';
+          overlayCtx.fillRect(x1, zoneTop, x2 - x1, zoneH);
+        }
+
+        // 2. Primary Key Level Line (solid for Fresh, dotted for Tested)
+        if (!isFresh) {
+          overlayCtx.setLineDash([3, 3]);
+        }
+        overlayCtx.strokeStyle = lineColor;
+        overlayCtx.lineWidth = isFresh ? 1.5 : 1.2;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(x1, yBody);
+        overlayCtx.lineTo(x2, yBody);
+        overlayCtx.stroke();
+
+        // 3. Circular origin dot
+        overlayCtx.setLineDash([]);
+        overlayCtx.fillStyle = lineColor;
+        overlayCtx.beginPath();
+        overlayCtx.arc(x1, yBody, 2.5, 0, Math.PI * 2);
+        overlayCtx.fill();
+
+        overlayCtx.restore();
+
+        // 4. Right-aligned badge pill
+        drawZoneBadge(badgeText, x2, yBody, 16, badgeBg);
+      });
     }
 
     /*
@@ -1417,18 +1635,46 @@ const JewelsApp = (() => {
       setText('sdMinus2', formatPrice(c.minus2));
     }
 
-    // MSNR
+    // MSNR (Malaysian Support & Resistance Key Levels)
     if (analysis.msnr) {
       const m = analysis.msnr;
-      setText('msnrMean', formatPrice(m.mean));
-      setText('msnrSkew', m.skewness?.toFixed(3) || '—');
-      setText('msnrKurt', m.kurtosis?.toFixed(3) || '—');
-      setText('msnrSlope', m.slope?.toFixed(6) || '—');
-      setText('msnrR2', m.rSquared?.toFixed(4) || '—');
+      if (m.nearestResistance) {
+        let typeLabel = 'A-Res';
+        if (m.nearestResistance.type === 'SBR') typeLabel = 'SBR';
+        else if (m.nearestResistance.type === 'QML') typeLabel = 'QML';
+        const statusLabel = m.nearestResistance.status === 'FRESH' ? 'Fresh' : 'Tested';
+        setText('msnrNearestRes', `${formatPrice(m.nearestResistance.price)} (${typeLabel} ${statusLabel})`);
+      } else {
+        setText('msnrNearestRes', 'None above');
+      }
+
+      if (m.nearestSupport) {
+        let typeLabel = 'V-Sup';
+        if (m.nearestSupport.type === 'RBS') typeLabel = 'RBS';
+        else if (m.nearestSupport.type === 'QML') typeLabel = 'QML';
+        const statusLabel = m.nearestSupport.status === 'FRESH' ? 'Fresh' : 'Tested';
+        setText('msnrNearestSup', `${formatPrice(m.nearestSupport.price)} (${typeLabel} ${statusLabel})`);
+      } else {
+        setText('msnrNearestSup', 'None below');
+      }
+
+      setText('msnrFreshCount', `${m.freshCount || 0} Fresh`);
+      setText('msnrTestedCount', `${m.testedCount || 0} Tested`);
+      setText('msnrFlips', `${(m.rbsCount || 0) + (m.sbrCount || 0)} Active`);
+
       const sigEl = document.getElementById('msnrSignal');
       if (sigEl) {
-        sigEl.textContent = m.signal || '—';
-        sigEl.className = `struct-value ${m.signal?.includes('BUY') ? 'up' : m.signal?.includes('SELL') ? 'down' : ''}`;
+        const curP = state.lastPrice || 0;
+        if (m.nearestSupport && curP > 0 && (curP - m.nearestSupport.price) / curP < 0.005) {
+          sigEl.textContent = 'Support Reaction';
+          sigEl.className = 'struct-value up';
+        } else if (m.nearestResistance && curP > 0 && (m.nearestResistance.price - curP) / curP < 0.005) {
+          sigEl.textContent = 'Resistance Test';
+          sigEl.className = 'struct-value down';
+        } else {
+          sigEl.textContent = m.freshCount > 0 ? `${m.freshCount} Fresh Targets` : 'Neutral';
+          sigEl.className = 'struct-value';
+        }
       }
     }
 
@@ -1768,6 +2014,19 @@ const JewelsApp = (() => {
         connectWebSocket();
       });
     }
+
+    // Mark / Last Price Source Toggle
+    document.querySelectorAll('.price-src-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const src = btn.dataset.source;
+        if (!src || src === state.priceSource) return;
+        state.priceSource = src;
+        document.querySelectorAll('.price-src-btn').forEach(b => b.classList.toggle('active', b.dataset.source === src));
+        state.candlesByTF = {};
+        loadData();
+        connectWebSocket();
+      });
+    });
 
     // MTF selector
     const mtfSelect = document.getElementById('mtfSelect');

@@ -299,6 +299,34 @@ html, body {
 .price-change.up { background: var(--candle-up-dim); color: var(--candle-up); }
 .price-change.down { background: var(--candle-down-dim); color: var(--candle-down); }
 
+.price-source-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 2px;
+  gap: 2px;
+}
+.price-src-btn {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.price-src-btn:hover { color: var(--text-secondary); }
+.price-src-btn.active {
+  background: var(--gem-cyan-dim);
+  color: var(--gem-cyan);
+}
+
 .market-stats {
   display: flex;
   gap: 16px;
