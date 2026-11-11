@@ -53,14 +53,14 @@ class FVG:
         if self.mitigated:
             return True
         if self.direction == Direction.BULLISH:
-            # Bullish FVG is mitigated when price drops into the gap
-            if current_low <= self.top:
+            # Bullish FVG is mitigated once price fills down to Consequent Encroachment (50% midpoint)
+            if current_low <= self.midpoint:
                 self.mitigated = True
                 self.mitigated_time = timestamp
                 return True
         elif self.direction == Direction.BEARISH:
-            # Bearish FVG is mitigated when price rallies into the gap
-            if current_high >= self.bottom:
+            # Bearish FVG is mitigated once price rallies up to Consequent Encroachment (50% midpoint)
+            if current_high >= self.midpoint:
                 self.mitigated = True
                 self.mitigated_time = timestamp
                 return True
@@ -117,6 +117,7 @@ class DealingRange:
     ote_705: float
     ote_786: float
     direction: Direction
+    anchor_time: Optional[pd.Timestamp] = None
 
     @property
     def range_size(self) -> float:
@@ -424,11 +425,14 @@ class SMCPatternEngine:
 
     def calculate_dealing_range(
         self,
-        swings: List[SwingPoint]
+        swings: List[SwingPoint],
+        df: Optional[pd.DataFrame] = None,
+        mss_events: Optional[List[MSS]] = None
     ) -> Optional[DealingRange]:
         """
-        Calculates the active dealing range, Equilibrium (50%), OTE levels (61.8%, 70.5%, 78.6%),
-        and Premium/Discount boundaries based on the most recent swing high and swing low.
+        Calculates the active structural dealing range, Equilibrium (50%),
+        OTE levels (61.8%, 70.5%, 78.6%), and Premium/Discount boundaries.
+        Anchors cleanly to the structural expansion leg so rangeHigh > rangeLow always holds.
         """
         highs = [s for s in swings if s.type == SwingType.HIGH]
         lows = [s for s in swings if s.type == SwingType.LOW]
@@ -436,41 +440,76 @@ class SMCPatternEngine:
         if not highs or not lows:
             return None
 
-        recent_high = highs[-1]
-        recent_low = lows[-1]
+        # Determine directional flow from latest MSS if available, else latest swing order
+        if mss_events:
+            direction = mss_events[-1].direction
+        else:
+            direction = Direction.BULLISH if highs[-1].index > lows[-1].index else Direction.BEARISH
 
-        # Determine directional dealing range flow
-        if recent_high.index > recent_low.index:
-            # Bullish expansion: from Low up to High
-            direction = Direction.BULLISH
-            sh = recent_high.price
-            sl = recent_low.price
-            eq = (sh + sl) / 2.0
-            range_span = sh - sl
-            # Retracement levels from top down
+        recent_highs = highs[-6:]
+        recent_lows = lows[-6:]
+
+        if direction == Direction.BEARISH:
+            # Bearish expansion: from major prior Swing High down to subsequent lowest Low
+            anchor_high = max(recent_highs, key=lambda s: s.price)
+            anchor_time = anchor_high.timestamp
+            sh = anchor_high.price
+            post_lows = [s.price for s in lows if s.index >= anchor_high.index]
+            if df is not None and len(df) > anchor_high.index:
+                sl = float(df['low'].iloc[anchor_high.index:].min())
+            elif post_lows:
+                sl = min(post_lows)
+            else:
+                sl = min(s.price for s in recent_lows)
+        else:
+            # Bullish expansion: from major prior Swing Low up to subsequent highest High
+            anchor_low = min(recent_lows, key=lambda s: s.price)
+            anchor_time = anchor_low.timestamp
+            sl = anchor_low.price
+            post_highs = [s.price for s in highs if s.index >= anchor_low.index]
+            if df is not None and len(df) > anchor_low.index:
+                sh = float(df['high'].iloc[anchor_low.index:].max())
+            elif post_highs:
+                sh = max(post_highs)
+            else:
+                sh = max(s.price for s in recent_highs)
+
+        # Safety fallback if structural anchor happened to overlap
+        if sh <= sl:
+            sh = max(s.price for s in recent_highs)
+            sl = min(s.price for s in recent_lows)
+            anchor_time = None
+            if df is not None and len(df) > 0:
+                tail = df.iloc[-min(len(df), 80):]
+                sh = max(sh, float(tail['high'].max()))
+                sl = min(sl, float(tail['low'].min()))
+
+        if sh <= sl:
+            return None
+
+        eq = (sh + sl) / 2.0
+        range_span = sh - sl
+
+        if direction == Direction.BULLISH:
+            # Retracement levels from top down (discount buy zone)
             ote_618 = sh - (0.618 * range_span)
             ote_705 = sh - (0.705 * range_span)
             ote_786 = sh - (0.786 * range_span)
         else:
-            # Bearish expansion: from High down to Low
-            direction = Direction.BEARISH
-            sh = recent_high.price
-            sl = recent_low.price
-            eq = (sh + sl) / 2.0
-            range_span = sh - sl
-            # Retracement levels from bottom up
+            # Retracement levels from bottom up (premium sell zone)
             ote_618 = sl + (0.618 * range_span)
             ote_705 = sl + (0.705 * range_span)
             ote_786 = sl + (0.786 * range_span)
 
         return DealingRange(
-            swing_high=sh,
-            swing_low=sl,
-            equilibrium=eq,
-            ote_618=ote_618,
-            ote_705=ote_705,
-            ote_786=ote_786,
-            direction=direction
+            swing_high=float(sh),
+            swing_low=float(sl),
+            equilibrium=float(eq),
+            ote_618=float(ote_618),
+            ote_705=float(ote_705),
+            ote_786=float(ote_786),
+            direction=direction,
+            anchor_time=anchor_time
         )
 
     def detect_liquidity_pools(

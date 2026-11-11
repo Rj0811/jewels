@@ -727,6 +727,88 @@ const JewelsApp = (() => {
       return TF_TO_MINUTES[tf.toString().toLowerCase().trim()] || 0;
     }
 
+    // 0. Draw ICT Kill Zone session bands (UTC intraday windows on <= 1H charts)
+    const activeTfMins = parseTfMinutes(state.activeTimeframe);
+    if (state.activeAnalysis.ict && activeTfMins > 0 && activeTfMins <= 60 && state.candles.length > 2) {
+      const KILL_ZONES = [
+        { tag: 'ASIA', startMin: 0, endMin: 240, fill: 'rgba(124, 77, 255, 0.055)', stroke: 'rgba(124, 77, 255, 0.22)', text: 'rgba(179, 136, 255, 0.72)' },
+        { tag: 'LDN', startMin: 420, endMin: 600, fill: 'rgba(0, 229, 255, 0.055)', stroke: 'rgba(0, 229, 255, 0.22)', text: 'rgba(0, 229, 255, 0.75)' },
+        { tag: 'NY', startMin: 720, endMin: 900, fill: 'rgba(0, 230, 118, 0.055)', stroke: 'rgba(0, 230, 118, 0.22)', text: 'rgba(0, 230, 118, 0.75)' },
+        { tag: 'LC', startMin: 900, endMin: 1020, fill: 'rgba(255, 179, 0, 0.05)', stroke: 'rgba(255, 179, 0, 0.22)', text: 'rgba(255, 193, 7, 0.72)' }
+      ];
+
+      const segments = [];
+      let curSeg = null;
+      const startIdx = Math.max(0, state.candles.length - 400);
+      for (let i = startIdx; i < state.candles.length; i++) {
+        const c = state.candles[i];
+        const d = new Date(c.time * 1000);
+        const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+        const kz = KILL_ZONES.find(k => mins >= k.startMin && mins < k.endMin) || null;
+        if (!kz) {
+          curSeg = null;
+          continue;
+        }
+        const dayKey = `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}-${kz.tag}`;
+        if (!curSeg || curSeg.key !== dayKey) {
+          curSeg = { key: dayKey, kz, startTime: c.time, endTime: c.time };
+          segments.push(curSeg);
+        } else {
+          curSeg.endTime = c.time;
+        }
+      }
+
+      // Estimate candle pixel width for clean session edges
+      const lastC = state.candles[state.candles.length - 1];
+      const prevC = state.candles[state.candles.length - 2];
+      const xLast = getXCoordinate(lastC.time);
+      const xPrev = getXCoordinate(prevC.time);
+      const barPx = (xLast !== null && xPrev !== null && Math.abs(xLast - xPrev) > 1) ? Math.abs(xLast - xPrev) : 6;
+
+      overlayCtx.save();
+      overlayCtx.beginPath();
+      overlayCtx.rect(0, 0, plotWidth, height);
+      overlayCtx.clip();
+
+      segments.forEach(seg => {
+        const x1Raw = getXCoordinate(seg.startTime);
+        const x2Raw = getXCoordinate(seg.endTime);
+        if (x1Raw === null || x2Raw === null) return;
+        const x1 = x1Raw - barPx * 0.5;
+        const x2 = x2Raw + barPx * 0.5;
+        if (x2 <= 0 || x1 >= plotWidth) return;
+
+        const drawX = Math.max(0, x1);
+        const drawEnd = Math.min(plotWidth, x2);
+        const boxW = drawEnd - drawX;
+        if (boxW < 2) return;
+
+        overlayCtx.fillStyle = seg.kz.fill;
+        overlayCtx.fillRect(drawX, 0, boxW, height);
+
+        if (x1 >= 0 && x1 <= plotWidth) {
+          overlayCtx.save();
+          overlayCtx.setLineDash([3, 3]);
+          overlayCtx.strokeStyle = seg.kz.stroke;
+          overlayCtx.lineWidth = 1;
+          overlayCtx.beginPath();
+          overlayCtx.moveTo(x1, 0);
+          overlayCtx.lineTo(x1, height);
+          overlayCtx.stroke();
+          overlayCtx.restore();
+        }
+
+        if (boxW >= 26) {
+          const labelY = drawX < 210 ? 36 : 14;
+          overlayCtx.font = '600 9px Inter, system-ui, sans-serif';
+          overlayCtx.fillStyle = seg.kz.text;
+          overlayCtx.fillText(seg.kz.tag, drawX + 4, labelY);
+        }
+      });
+
+      overlayCtx.restore();
+    }
+
     // Smart Multi-Timeframe & Spatial Zone Selector:
     // Ensures both Demand (below price) and Supply (above price) are always visible across historical & current ranges,
     // prioritizing Higher Timeframe macro zones and removing micro duplicates.
@@ -770,25 +852,28 @@ const JewelsApp = (() => {
         return out;
       }
 
+      const isDemandZone = (z) => (z.type || '').includes('bullish') && ((z.high + z.low) / 2 <= curPrice * 1.003);
+      const isSupplyZone = (z) => (z.type || '').includes('bearish') && ((z.high + z.low) / 2 >= curPrice * 0.997);
+
       // HTF: nearest demand below price and nearest supply above price
-      const htfDemand = htf.filter(z => (z.type.includes('bullish') || z.high <= curPrice))
+      const htfDemand = htf.filter(isDemandZone)
                            .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
                            .slice(0, Math.ceil(maxHTF / 2));
 
-      const htfSupply = htf.filter(z => (z.type.includes('bearish') || z.low >= curPrice))
+      const htfSupply = htf.filter(isSupplyZone)
                            .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
                            .slice(0, Math.ceil(maxHTF / 2));
 
       // Current TF: deduplicate first, then find nearest historical demand and supply
       const cleanCTF = dedupe(ctf);
 
-      // Demand zones below current price (Support from previous calculations/ranges)
-      const ctfDemand = cleanCTF.filter(z => z.type.includes('bullish') || z.high <= curPrice)
+      // Demand zones below current price
+      const ctfDemand = cleanCTF.filter(isDemandZone)
                                 .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
                                 .slice(0, maxDemand);
 
-      // Supply zones above current price (Resistance from previous calculations/ranges)
-      const ctfSupply = cleanCTF.filter(z => z.type.includes('bearish') || z.low >= curPrice)
+      // Supply zones above current price
+      const ctfSupply = cleanCTF.filter(isSupplyZone)
                                 .sort((a, b) => Math.abs(curPrice - (a.high + a.low) / 2) - Math.abs(curPrice - (b.high + b.low) / 2))
                                 .slice(0, maxSupply);
 
@@ -841,12 +926,14 @@ const JewelsApp = (() => {
 
       const cleanHTF = dedupePools(htf);
       const cleanCTF = dedupePools(ctf);
+      const isBSLPool = (p) => (p.type === 'buy_side' || p.type === 'BSL') && p.price >= curPrice && !p.swept;
+      const isSSLPool = (p) => (p.type === 'sell_side' || p.type === 'SSL') && p.price <= curPrice && !p.swept;
 
       // Select active HTF pools (BSL above price, SSL below price)
-      const htfBSL = cleanHTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+      const htfBSL = cleanHTF.filter(isBSLPool)
                              .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                              .slice(0, Math.ceil(maxHTF / 2));
-      const htfSSL = cleanHTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+      const htfSSL = cleanHTF.filter(isSSLPool)
                              .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                              .slice(0, Math.ceil(maxHTF / 2));
 
@@ -854,27 +941,31 @@ const JewelsApp = (() => {
 
       // Cross-timeframe deduplication: If a CTF level is within REL_TOLERANCE of an HTF level,
       // the Higher Timeframe anchor takes precedence, removing redundant stacked lines.
-      const candidateCTF_BSL = cleanCTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+      const candidateCTF_BSL = cleanCTF.filter(isBSLPool)
                                         .filter(cp => !selectedHTF.some(hp => Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE && hp.type === cp.type))
                                         .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                                         .slice(0, maxAbove);
 
-      const candidateCTF_SSL = cleanCTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+      const candidateCTF_SSL = cleanCTF.filter(isSSLPool)
                                         .filter(cp => !selectedHTF.some(hp => Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE && hp.type === cp.type))
                                         .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                                         .slice(0, maxBelow);
 
       const activeList = [...selectedHTF, ...candidateCTF_BSL, ...candidateCTF_SSL];
 
-      // Ensure ultimate macro range extremes (highest unswept swing high and lowest unswept swing low) are present
+      // Ensure ultimate visible range extremes (highest unswept swing high and lowest unswept swing low) are present
+      const recentCandles = (state.candles || []).slice(-180);
+      const visHigh = recentCandles.length ? Math.max(...recentCandles.map(c => c.high)) : curPrice * 1.02;
+      const visLow = recentCandles.length ? Math.min(...recentCandles.map(c => c.low)) : curPrice * 0.98;
+
       const allActiveCandles = cleanHTF.concat(cleanCTF);
-      const macroHigh = allActiveCandles.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+      const macroHigh = allActiveCandles.filter(p => isBSLPool(p) && p.price <= visHigh * 1.005)
                                         .sort((a, b) => b.price - a.price)[0];
       if (macroHigh && !activeList.some(p => Math.abs(p.price - macroHigh.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
         activeList.push(macroHigh);
       }
 
-      const macroLow = allActiveCandles.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+      const macroLow = allActiveCandles.filter(p => isSSLPool(p) && p.price >= visLow * 0.995)
                                        .sort((a, b) => a.price - b.price)[0];
       if (macroLow && !activeList.some(p => Math.abs(p.price - macroLow.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
         activeList.push(macroLow);
@@ -1365,13 +1456,15 @@ const JewelsApp = (() => {
         lineWidth: 1,
         lineStyle: 2,
         priceLineVisible: false,
-        lastValueVisible: false,
+        lastValueVisible: true,
         crosshairMarkerVisible: false,
         title: label
       });
       if (state.candles.length > 1) {
-        const start = state.candles[Math.max(0, state.candles.length - 60)].time;
+        const firstT = state.candles[0].time;
         const end = state.candles[state.candles.length - 1].time;
+        const fallbackStart = state.candles[Math.max(0, state.candles.length - 60)].time;
+        const start = (ote.anchorTime && ote.anchorTime >= firstT && ote.anchorTime < end) ? ote.anchorTime : fallbackStart;
         line.setData([{ time: start, value: val }, { time: end, value: val }]);
       }
       oteSeries.push(line);
@@ -1382,6 +1475,15 @@ const JewelsApp = (() => {
   function renderPremiumDiscount(pd) {
     if (!pd) return;
     const pdSeries = [];
+    const hasCandles = state.candles.length > 1;
+    let start = null;
+    let end = null;
+    if (hasCandles) {
+      const firstT = state.candles[0].time;
+      end = state.candles[state.candles.length - 1].time;
+      const fallbackStart = state.candles[Math.max(0, state.candles.length - 80)].time;
+      start = (pd.anchorTime && pd.anchorTime >= firstT && pd.anchorTime < end) ? pd.anchorTime : fallbackStart;
+    }
 
     // Equilibrium line
     const eqLine = chart.addLineSeries({
@@ -1389,16 +1491,36 @@ const JewelsApp = (() => {
       lineWidth: 2,
       lineStyle: 1,
       priceLineVisible: false,
-      lastValueVisible: false,
+      lastValueVisible: true,
       crosshairMarkerVisible: false,
       title: 'EQ (50%)'
     });
-    if (state.candles.length > 1) {
-      const start = state.candles[Math.max(0, state.candles.length - 80)].time;
-      const end = state.candles[state.candles.length - 1].time;
+    if (hasCandles) {
       eqLine.setData([{ time: start, value: pd.equilibrium }, { time: end, value: pd.equilibrium }]);
     }
     pdSeries.push(eqLine);
+
+    if (pd.rangeHigh != null && pd.rangeLow != null) {
+      [
+        { val: pd.rangeHigh, label: 'Range High', color: 'rgba(255,82,82,0.35)' },
+        { val: pd.rangeLow, label: 'Range Low', color: 'rgba(0,230,118,0.35)' }
+      ].forEach(({ val, label, color }) => {
+        const boundLine = chart.addLineSeries({
+          color,
+          lineWidth: 1,
+          lineStyle: 3,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          title: label
+        });
+        if (hasCandles) {
+          boundLine.setData([{ time: start, value: val }, { time: end, value: val }]);
+        }
+        pdSeries.push(boundLine);
+      });
+    }
+
     state.chartSeries.pd = pdSeries;
   }
 

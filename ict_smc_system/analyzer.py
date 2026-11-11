@@ -5,6 +5,7 @@ Acts as the Single Source of Truth for pattern recognition and multi-timeframe a
 """
 
 from typing import Dict, List, Any, Optional
+import datetime
 import numpy as np
 import pandas as pd
 
@@ -94,6 +95,8 @@ class QuantAnalyzer:
 
         # Separate active OBs and detect Breaker Blocks (failed OBs)
         closes = df['close'].values
+        highs = df['high'].values
+        lows = df['low'].values
         times = df.index
         n = len(df)
 
@@ -103,7 +106,6 @@ class QuantAnalyzer:
         for ob in raw_obs:
             is_bull = ob.direction == Direction.BULLISH
             broken = False
-            broken_time = None
 
             # Check if broken by subsequent candle close
             for i in range(ob.candle_index + 1, n):
@@ -111,7 +113,15 @@ class QuantAnalyzer:
                 t = times[i]
                 if is_bull and c < ob.bottom:
                     broken = True
-                    broken_time = t
+                    # Bullish OB broken downward -> Bearish Breaker (acts as resistance)
+                    bb_mitigated = False
+                    bb_broken = False
+                    for j in range(i + 1, n):
+                        if float(highs[j]) >= ob.bottom:
+                            bb_mitigated = True
+                        if float(closes[j]) > ob.top:
+                            bb_broken = True
+                            break
                     breaker_blocks.append({
                         "type": "bearish_breaker",
                         "high": float(ob.top),
@@ -119,12 +129,21 @@ class QuantAnalyzer:
                         "time": ts_to_sec(ob.candle_time),
                         "brokenTime": ts_to_sec(t),
                         "tf": tf_label,
-                        "mitigated": False
+                        "mitigated": bb_mitigated,
+                        "broken": bb_broken
                     })
                     break
                 elif not is_bull and c > ob.top:
                     broken = True
-                    broken_time = t
+                    # Bearish OB broken upward -> Bullish Breaker (acts as support)
+                    bb_mitigated = False
+                    bb_broken = False
+                    for j in range(i + 1, n):
+                        if float(lows[j]) <= ob.top:
+                            bb_mitigated = True
+                        if float(closes[j]) < ob.bottom:
+                            bb_broken = True
+                            break
                     breaker_blocks.append({
                         "type": "bullish_breaker",
                         "high": float(ob.top),
@@ -132,7 +151,8 @@ class QuantAnalyzer:
                         "time": ts_to_sec(ob.candle_time),
                         "brokenTime": ts_to_sec(t),
                         "tf": tf_label,
-                        "mitigated": False
+                        "mitigated": bb_mitigated,
+                        "broken": bb_broken
                     })
                     break
 
@@ -149,17 +169,27 @@ class QuantAnalyzer:
                     "broken": False
                 })
 
-        # 5. Formatted FVGs
+        # 5. Formatted FVGs (with body-close invalidation check)
         formatted_fvgs = []
         for f in fvgs:
+            is_bull_fvg = f.direction == Direction.BULLISH
+            fvg_broken = False
+            for j in range(f.created_index + 1, n):
+                if is_bull_fvg and float(closes[j]) < f.bottom:
+                    fvg_broken = True
+                    break
+                elif not is_bull_fvg and float(closes[j]) > f.top:
+                    fvg_broken = True
+                    break
             formatted_fvgs.append({
                 "id": f.id,
-                "type": "bullish" if f.direction == Direction.BULLISH else "bearish",
+                "type": "bullish" if is_bull_fvg else "bearish",
                 "high": float(f.top),
                 "low": float(f.bottom),
                 "midPrice": float(f.midpoint),
                 "time": ts_to_sec(f.created_time),
                 "mitigated": bool(f.mitigated),
+                "broken": fvg_broken,
                 "tf": tf_label
             })
 
@@ -196,7 +226,7 @@ class QuantAnalyzer:
             })
 
         # 8. Dealing Range (OTE & Premium/Discount)
-        dr = self.engine.calculate_dealing_range(swings)
+        dr = self.engine.calculate_dealing_range(swings, df=df, mss_events=mss_events)
         dealing_range_dict = None
         if dr:
             dealing_range_dict = {
@@ -206,7 +236,8 @@ class QuantAnalyzer:
                 "ote618": float(dr.ote_618),
                 "ote705": float(dr.ote_705),
                 "ote786": float(dr.ote_786),
-                "direction": "bullish" if dr.direction == Direction.BULLISH else "bearish"
+                "direction": "bullish" if dr.direction == Direction.BULLISH else "bearish",
+                "anchorTime": ts_to_sec(dr.anchor_time) if dr.anchor_time is not None else None
             }
 
         # 9. Malaysian Support & Resistance (MSNR) Key Levels
@@ -307,24 +338,55 @@ class QuantAnalyzer:
                 ml_copy["tfWeight"] = tf_weight
                 mtf_msnr.append(ml_copy)
 
-        # C. ICT dealing range formatting
+        # C. ICT dealing range, Kill Zones & MSS formatting
         dr = current_res["dealingRange"]
         ote_dict = None
         pd_dict = None
-        if dr:
+        if dr and dr["swingHigh"] > dr["swingLow"]:
             ote_dict = {
                 "ote618": dr["ote618"],
                 "ote705": dr["ote705"],
                 "ote786": dr["ote786"],
-                "direction": "long" if dr["direction"] == "bullish" else "short"
+                "direction": "long" if dr["direction"] == "bullish" else "short",
+                "anchorTime": dr.get("anchorTime")
             }
             is_premium = current_price >= dr["equilibrium"]
+            span = dr["swingHigh"] - dr["swingLow"]
+            pct = round(((current_price - dr["swingLow"]) / span) * 100.0, 1) if span > 0 else 50.0
             pd_dict = {
                 "equilibrium": dr["equilibrium"],
                 "currentZone": "PREMIUM" if is_premium else "DISCOUNT",
                 "rangeHigh": dr["swingHigh"],
-                "rangeLow": dr["swingLow"]
+                "rangeLow": dr["swingLow"],
+                "percentage": pct,
+                "anchorTime": dr.get("anchorTime")
             }
+
+        # Live ICT Kill Zone status (UTC institutional session windows)
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        mins_utc = now_utc.hour * 60 + now_utc.minute
+        kz_windows = [
+            ("Asian Kill Zone", 0, 240),        # 00:00 - 04:00 UTC
+            ("London Open", 420, 600),          # 07:00 - 10:00 UTC
+            ("NY Open", 720, 900),              # 12:00 - 15:00 UTC
+            ("London Close", 900, 1020),        # 15:00 - 17:00 UTC
+        ]
+        active_kz = [name for name, start_m, end_m in kz_windows if start_m <= mins_utc < end_m]
+        kz_dict = {
+            "isKillZone": len(active_kz) > 0,
+            "currentSession": active_kz[-1] if active_kz else "Off-Session",
+            "activeZones": active_kz
+        }
+
+        # Market Structure Shifts (CHoCH priority, fallback to latest BOS)
+        struct_events = current_res.get("structure", {}).get("events", [])
+        choch_events = [e for e in struct_events if e.get("type") == "CHoCH"]
+        last_shift = choch_events[-1] if choch_events else (struct_events[-1] if struct_events else None)
+        mss_dict = {
+            "shifts": choch_events[-5:],
+            "lastShift": last_shift,
+            "currentTrend": current_res.get("structure", {}).get("trend", "neutral")
+        }
 
         # D. Malaysian Support & Resistance (MSNR) Key Levels Summary
         current_msnr = current_res.get("msnrLevels", [])
@@ -380,7 +442,8 @@ class QuantAnalyzer:
             "ict": {
                 "ote": ote_dict,
                 "premiumDiscount": pd_dict,
-                "killZones": { "isKillZone": False, "currentSession": "REGULAR" }
+                "killZones": kz_dict,
+                "mss": mss_dict
             },
             "msnr": msnr_summary,
             "executionPlan": None  # Intentionally disabled as requested

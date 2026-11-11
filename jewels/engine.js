@@ -760,10 +760,10 @@ const JewelsEngine = (() => {
     const minutesSinceMidnight = utcH * 60 + utcM;
 
     const killZones = [
-      { name: 'Asian Session', start: 0, end: 480, type: 'accumulation', color: '#448aff' },     // 00:00-08:00
-      { name: 'London Open', start: 480, end: 720, type: 'distribution', color: '#ff6b35' },       // 08:00-12:00
-      { name: 'NY Open', start: 780, end: 1020, type: 'distribution', color: '#e040fb' },          // 13:00-17:00
-      { name: 'London Close', start: 900, end: 1020, type: 'reversal', color: '#ff1744' }          // 15:00-17:00
+      { name: 'Asian Kill Zone', start: 0, end: 240, type: 'accumulation', color: '#448aff' },   // 00:00-04:00 UTC
+      { name: 'London Open', start: 420, end: 600, type: 'distribution', color: '#ff6b35' },     // 07:00-10:00 UTC
+      { name: 'NY Open', start: 720, end: 900, type: 'distribution', color: '#e040fb' },         // 12:00-15:00 UTC
+      { name: 'London Close', start: 900, end: 1020, type: 'reversal', color: '#ff1744' }        // 15:00-17:00 UTC
     ];
 
     const active = killZones.filter(kz => minutesSinceMidnight >= kz.start && minutesSinceMidnight < kz.end);
