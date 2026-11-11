@@ -477,10 +477,12 @@ class SMCPatternEngine:
         self,
         df: pd.DataFrame,
         swings: List[SwingPoint],
-        cluster_tolerance: float = 0.0012
+        cluster_tolerance: float = 0.0006
     ) -> List[LiquidityPool]:
         """
         Detects Buy-Side Liquidity (Equal Highs) and Sell-Side Liquidity (Equal Lows).
+        Uses a relative percentage tolerance (0.06%) so it scales dynamically across
+        crypto, gold, forex, and equities without fixed dollar amounts.
         """
         pools: List[LiquidityPool] = []
         highs = [s for s in swings if s.type == SwingType.HIGH]
@@ -490,20 +492,25 @@ class SMCPatternEngine:
         df_lows = df['low'].values
         times = df.index
 
-        # Cluster Buy-Side Liquidity (BSL)
+        # Cluster Buy-Side Liquidity (Equal Highs - EQH)
+        clustered_high_indices = set()
         for i in range(len(highs)):
+            if highs[i].index in clustered_high_indices:
+                continue
             base_p = highs[i].price
             cluster = [highs[i]]
             for j in range(i + 1, len(highs)):
-                if abs(highs[j].price - base_p) / base_p <= cluster_tolerance:
+                if abs(highs[j].price - base_p) / max(base_p, 1) <= cluster_tolerance:
                     cluster.append(highs[j])
 
             if len(cluster) >= 2:
+                for c in cluster:
+                    clustered_high_indices.add(c.index)
                 avg_p = float(np.mean([c.price for c in cluster]))
                 pool = LiquidityPool(
                     price=avg_p,
                     type='BSL',
-                    timestamp=cluster[-1].timestamp,
+                    timestamp=cluster[0].timestamp,
                     touch_count=len(cluster)
                 )
                 # Check if swept by subsequent prices
@@ -515,20 +522,25 @@ class SMCPatternEngine:
                         break
                 pools.append(pool)
 
-        # Cluster Sell-Side Liquidity (SSL)
+        # Cluster Sell-Side Liquidity (Equal Lows - EQL)
+        clustered_low_indices = set()
         for i in range(len(lows)):
+            if lows[i].index in clustered_low_indices:
+                continue
             base_p = lows[i].price
             cluster = [lows[i]]
             for j in range(i + 1, len(lows)):
-                if abs(lows[j].price - base_p) / base_p <= cluster_tolerance:
+                if abs(lows[j].price - base_p) / max(base_p, 1) <= cluster_tolerance:
                     cluster.append(lows[j])
 
             if len(cluster) >= 2:
+                for c in cluster:
+                    clustered_low_indices.add(c.index)
                 avg_p = float(np.mean([c.price for c in cluster]))
                 pool = LiquidityPool(
                     price=avg_p,
                     type='SSL',
-                    timestamp=cluster[-1].timestamp,
+                    timestamp=cluster[0].timestamp,
                     touch_count=len(cluster)
                 )
                 start_idx = cluster[-1].index
@@ -539,8 +551,10 @@ class SMCPatternEngine:
                         break
                 pools.append(pool)
 
-        # Also capture prominent unswept swing highs (Buy-side liquidity / Buy stops)
+        # Single major unswept swing highs (Buy-side liquidity / Buy stops - BSL)
         for h in highs:
+            if h.index in clustered_high_indices:
+                continue
             start_idx = h.index
             is_swept = False
             swept_t = None
@@ -550,7 +564,6 @@ class SMCPatternEngine:
                     swept_t = times[k]
                     break
             
-            # Avoid duplicating with clusters within cluster_tolerance
             already_covered = any(abs(p.price - h.price) / max(h.price, 1) <= cluster_tolerance for p in pools if p.type == 'BSL')
             if not already_covered:
                 pool = LiquidityPool(
@@ -563,8 +576,10 @@ class SMCPatternEngine:
                 pool.swept_time = swept_t
                 pools.append(pool)
 
-        # Also capture prominent unswept swing lows (Sell-side liquidity / Sell stops)
+        # Single major unswept swing lows (Sell-side liquidity / Sell stops - SSL)
         for l in lows:
+            if l.index in clustered_low_indices:
+                continue
             start_idx = l.index
             is_swept = False
             swept_t = None

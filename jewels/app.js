@@ -757,6 +757,7 @@ const JewelsApp = (() => {
     // Smart Liquidity Pool Selector:
     // Selects nearest Buy-Side Liquidity (above price) and Sell-Side Liquidity (below price),
     // strictly omitting lower timeframe pools when on higher timeframes.
+    // Uses percentage-based threshold (0.10%) to merge overlapping micro/macro levels universally across BTC, Gold, ETH, etc.
     function selectRelevantLiquidity(allPools, curPrice, maxAbove = 3, maxBelow = 3, maxHTF = 3) {
       if (!allPools || !allPools.length) return [];
 
@@ -780,13 +781,17 @@ const JewelsApp = (() => {
         }
       });
 
-      // Deduplicate pools that are within 0.15% price difference on same TF
+      // Relative percentage threshold for merging: 0.10% (0.0010)
+      // Scales dynamically for any asset: BTC (~$75), Gold (~$2.60), ETH (~$3), SOL (~$0.18)
+      const REL_TOLERANCE = 0.0010;
+
+      // Deduplicate pools that are within relative percentage difference on same TF
       function dedupePools(list) {
         const out = [];
         list.forEach(p => {
           const isDupe = out.some(ex => {
             const diffPct = Math.abs(p.price - ex.price) / Math.max(p.price, 1);
-            return diffPct < 0.0015 && ex.type === p.type && (ex.tf || '') === (p.tf || '');
+            return diffPct < REL_TOLERANCE && ex.type === p.type && (ex.tf || '') === (p.tf || '');
           });
           if (!isDupe) out.push(p);
         });
@@ -796,6 +801,7 @@ const JewelsApp = (() => {
       const cleanHTF = dedupePools(htf);
       const cleanCTF = dedupePools(ctf);
 
+      // Select active HTF pools (BSL above price, SSL below price)
       const htfBSL = cleanHTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
                              .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                              .slice(0, Math.ceil(maxHTF / 2));
@@ -803,14 +809,37 @@ const JewelsApp = (() => {
                              .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
                              .slice(0, Math.ceil(maxHTF / 2));
 
-      const ctfBSL = cleanCTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
-                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
-                             .slice(0, maxAbove);
-      const ctfSSL = cleanCTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
-                             .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
-                             .slice(0, maxBelow);
+      const selectedHTF = [...htfBSL, ...htfSSL];
 
-      return [...htfBSL, ...htfSSL, ...ctfBSL, ...ctfSSL];
+      // Cross-timeframe deduplication: If a CTF level is within REL_TOLERANCE of an HTF level,
+      // the Higher Timeframe anchor takes precedence, removing redundant stacked lines.
+      const candidateCTF_BSL = cleanCTF.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+                                        .filter(cp => !selectedHTF.some(hp => Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE && hp.type === cp.type))
+                                        .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                                        .slice(0, maxAbove);
+
+      const candidateCTF_SSL = cleanCTF.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+                                        .filter(cp => !selectedHTF.some(hp => Math.abs(cp.price - hp.price) / Math.max(cp.price, 1) < REL_TOLERANCE && hp.type === cp.type))
+                                        .sort((a, b) => Math.abs(curPrice - a.price) - Math.abs(curPrice - b.price))
+                                        .slice(0, maxBelow);
+
+      const activeList = [...selectedHTF, ...candidateCTF_BSL, ...candidateCTF_SSL];
+
+      // Ensure ultimate macro range extremes (highest unswept swing high and lowest unswept swing low) are present
+      const allActiveCandles = cleanHTF.concat(cleanCTF);
+      const macroHigh = allActiveCandles.filter(p => (p.type === 'buy_side' || p.price >= curPrice) && !p.swept)
+                                        .sort((a, b) => b.price - a.price)[0];
+      if (macroHigh && !activeList.some(p => Math.abs(p.price - macroHigh.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
+        activeList.push(macroHigh);
+      }
+
+      const macroLow = allActiveCandles.filter(p => (p.type === 'sell_side' || p.price <= curPrice) && !p.swept)
+                                       .sort((a, b) => a.price - b.price)[0];
+      if (macroLow && !activeList.some(p => Math.abs(p.price - macroLow.price) / Math.max(p.price, 1) < REL_TOLERANCE)) {
+        activeList.push(macroLow);
+      }
+
+      return activeList;
     }
 
     // 1. ORDER BLOCKS (OB) - Multi-Timeframe & Current TF with clear readable badges (e.g. "15m OB", "1H OB")
@@ -1043,13 +1072,12 @@ const JewelsApp = (() => {
           overlayCtx.lineTo(x2, y);
           overlayCtx.stroke();
 
-          // Small origin marker (tick) at start of liquidity pool
+          // Clean circular origin dot at the swing point
           overlayCtx.setLineDash([]);
-          overlayCtx.lineWidth = 1.5;
+          overlayCtx.fillStyle = color;
           overlayCtx.beginPath();
-          overlayCtx.moveTo(x1, y - 4);
-          overlayCtx.lineTo(x1, y + 4);
-          overlayCtx.stroke();
+          overlayCtx.arc(x1, y, 2.5, 0, Math.PI * 2);
+          overlayCtx.fill();
 
           overlayCtx.restore();
 
