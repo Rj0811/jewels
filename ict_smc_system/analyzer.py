@@ -53,6 +53,130 @@ def ts_to_sec(ts: Any) -> int:
         return 0
 
 
+def compute_rolling_stddev_bands(df: pd.DataFrame, period: int = 20) -> Optional[Dict[str, Any]]:
+    """Computes statistical rolling Standard Deviation bands (mean +/- 1σ, 2σ, 3σ)."""
+    if df is None or len(df) < period:
+        return None
+    closes = df['close']
+    means = closes.rolling(period).mean()
+    stds = closes.rolling(period).std(ddof=0)
+
+    series: Dict[str, List[Dict[str, Any]]] = {
+        "mean": [], "plus1": [], "plus2": [], "plus3": [],
+        "minus1": [], "minus2": [], "minus3": []
+    }
+    for ts, m, sd in zip(df.index, means.values, stds.values):
+        if np.isnan(m) or np.isnan(sd):
+            continue
+        t = ts_to_sec(ts)
+        m_f = float(m)
+        sd_f = float(sd)
+        series["mean"].append({"time": t, "value": m_f})
+        series["plus1"].append({"time": t, "value": m_f + sd_f})
+        series["plus2"].append({"time": t, "value": m_f + 2.0 * sd_f})
+        series["plus3"].append({"time": t, "value": m_f + 3.0 * sd_f})
+        series["minus1"].append({"time": t, "value": m_f - sd_f})
+        series["minus2"].append({"time": t, "value": m_f - 2.0 * sd_f})
+        series["minus3"].append({"time": t, "value": m_f - 3.0 * sd_f})
+
+    if not series["mean"]:
+        return None
+
+    return {
+        "current": {
+            "mean": series["mean"][-1]["value"],
+            "plus1": series["plus1"][-1]["value"],
+            "plus2": series["plus2"][-1]["value"],
+            "plus3": series["plus3"][-1]["value"],
+            "minus1": series["minus1"][-1]["value"],
+            "minus2": series["minus2"][-1]["value"],
+            "minus3": series["minus3"][-1]["value"],
+        },
+        "series": series
+    }
+
+
+def enrich_manipulation_sd(
+    manip: Optional[Dict[str, Any]],
+    current_price: float,
+    fvgs: List[Dict[str, Any]],
+    obs: List[Dict[str, Any]],
+    breakers: List[Dict[str, Any]],
+    liquidity: List[Dict[str, Any]],
+    msnr_levels: List[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """Tags SD projection targets with SMC/MSNR confluences and classifies current price zone."""
+    if not manip:
+        return None
+
+    lvls = manip["levels"]
+    is_bear = manip["direction"] == "bearish"
+    confluence: Dict[str, List[str]] = {}
+    level_tol = 0.0010  # 0.10% exact point proximity
+    box_tol = 0.0005    # 0.05% margin around zone boxes
+
+    for key in ("-1", "-1.5", "-2", "-2.5", "-4"):
+        target = lvls.get(key)
+        if not target or target <= 0:
+            confluence[key] = []
+            continue
+        tags: List[str] = []
+
+        for m in msnr_levels:
+            if not m.get("broken") and m.get("status") == "FRESH" and abs(target - m["price"]) / target <= level_tol:
+                lbl = f"{m.get('tf', '')} {m['type'].replace('_RESISTANCE', '-Res').replace('_SUPPORT', '-Sup')}".strip()
+                if lbl not in tags:
+                    tags.append(lbl)
+        for f in fvgs:
+            if not f.get("broken") and not f.get("mitigated"):
+                in_box = (f["low"] * (1 - box_tol) <= target <= f["high"] * (1 + box_tol))
+                if in_box and f"{f.get('tf', '')} FVG".strip() not in tags:
+                    tags.append(f"{f.get('tf', '')} FVG".strip())
+        for b in breakers:
+            if not b.get("broken") and not b.get("mitigated") and (b["low"] * (1 - box_tol) <= target <= b["high"] * (1 + box_tol)):
+                lbl = f"{b.get('tf', '')} BRK".strip()
+                if lbl not in tags:
+                    tags.append(lbl)
+        for ob in obs:
+            if not ob.get("broken") and not ob.get("mitigated") and (ob["low"] * (1 - box_tol) <= target <= ob["high"] * (1 + box_tol)):
+                lbl = f"{ob.get('tf', '')} OB".strip()
+                if lbl not in tags:
+                    tags.append(lbl)
+        for lp in liquidity:
+            if not lp.get("swept") and abs(target - lp["price"]) / target <= level_tol:
+                lbl = "BSL" if lp["type"] == "buy_side" else "SSL"
+                if lbl not in tags:
+                    tags.append(lbl)
+
+        confluence[key] = tags[:3]
+
+    ote_lo, ote_hi = manip.get("sniperOteZone", [0.0, 0.0])
+    if (is_bear and current_price > lvls["1.0"]) or (not is_bear and current_price < lvls["1.0"]):
+        zone = "Invalidated (>1.0 Leg)"
+    elif ote_lo <= current_price <= ote_hi:
+        zone = "AOX OTE Sniper Zone (61.8–78.6%)"
+    elif (is_bear and current_price >= lvls["0.0"]) or (not is_bear and current_price <= lvls["0.0"]):
+        zone = "Inside Leg (0.0 – 1.0)"
+    else:
+        bands = [
+            ("0.0 to -1.0 SD", lvls["0.0"], lvls["-1"]),
+            ("-1.0 to -1.5 SD", lvls["-1"], lvls["-1.5"]),
+            ("-1.5 to -2.0 SD", lvls["-1.5"], lvls["-2"]),
+            ("-2.0 to -2.5 SD (Sweet Spot)", lvls["-2"], lvls["-2.5"]),
+            ("-2.5 to -4.0 SD", lvls["-2.5"], lvls["-4"]),
+        ]
+        zone = "Beyond -4.0 SD (Exhausted)"
+        for label, b_start, b_end in bands:
+            if (is_bear and b_start >= current_price >= b_end) or (not is_bear and b_start <= current_price <= b_end):
+                zone = label
+                break
+
+    enriched = dict(manip)
+    enriched["confluence"] = confluence
+    enriched["currentZone"] = zone
+    return enriched
+
+
 class QuantAnalyzer:
     """
     Unified Quant Analysis Service.
@@ -240,7 +364,26 @@ class QuantAnalyzer:
                 "anchorTime": ts_to_sec(dr.anchor_time) if dr.anchor_time is not None else None
             }
 
-        # 9. Malaysian Support & Resistance (MSNR) Key Levels
+        # 9. Manipulation-Leg Standard Deviation (AOX / ICT STDV)
+        manip_sd = self.engine.detect_manipulation_sd(df, swings, mss_events=mss_events)
+        manip_sd_dict = None
+        if manip_sd:
+            manip_sd_dict = {
+                "direction": manip_sd.direction,
+                "legStartTime": ts_to_sec(manip_sd.leg_start_time),
+                "legEndTime": ts_to_sec(manip_sd.leg_end_time),
+                "mssTime": ts_to_sec(manip_sd.mss_time) if manip_sd.mss_time is not None else None,
+                "legHigh": float(manip_sd.leg_high),
+                "legLow": float(manip_sd.leg_low),
+                "legSize": float(manip_sd.leg_size),
+                "sweptLiquidity": bool(manip_sd.swept_liquidity),
+                "mssType": manip_sd.mss_type,
+                "levels": manip_sd.levels,
+                "hitLevels": manip_sd.hit_levels,
+                "sniperOteZone": [float(manip_sd.sniper_ote_zone[0]), float(manip_sd.sniper_ote_zone[1])]
+            }
+
+        # 10. Malaysian Support & Resistance (MSNR) Key Levels
         raw_msnr = self.msnr_engine.detect_msnr_levels(df, tf=tf_label)
         formatted_msnr = []
         for ml in raw_msnr:
@@ -265,6 +408,7 @@ class QuantAnalyzer:
             },
             "liquidityPools": liquidity_pools,
             "dealingRange": dealing_range_dict,
+            "manipulationSD": manip_sd_dict,
             "msnrLevels": formatted_msnr
         }
 
@@ -421,6 +565,18 @@ class QuantAnalyzer:
             "mtfKeyLevels": mtf_msnr
         }
 
+        # E. Standard Deviation (Statistical Bands + AOX/ICT Manipulation-Leg SD)
+        sd_bands = compute_rolling_stddev_bands(current_df, period=20)
+        manip_sd = enrich_manipulation_sd(
+            current_res.get("manipulationSD"),
+            current_price,
+            fvgs=current_res["fvg"] + mtf_fvg,
+            obs=current_res["orderBlocks"] + mtf_order_blocks,
+            breakers=current_res["breakerBlocks"] + mtf_breaker_blocks,
+            liquidity=current_res["liquidityPools"] + mtf_liquidity,
+            msnr_levels=all_active_msnr,
+        )
+
         return {
             "status": "ok",
             "engine": "python_ict_smc",
@@ -444,6 +600,10 @@ class QuantAnalyzer:
                 "premiumDiscount": pd_dict,
                 "killZones": kz_dict,
                 "mss": mss_dict
+            },
+            "stdDev": {
+                "bands": sd_bands,
+                "manipulation": manip_sd
             },
             "msnr": msnr_summary,
             "executionPlan": None  # Intentionally disabled as requested

@@ -33,7 +33,7 @@ const JewelsApp = (() => {
       sr: true,
       smc: true,
       ict: true,
-      sd: false,
+      sd: true,
       msnr: true
     },
     smcFilters: {
@@ -626,10 +626,8 @@ const JewelsApp = (() => {
       renderPremiumDiscount(analysis.ict.premiumDiscount);
     }
 
-    // 2. Standard Deviation bands (if toggled)
-    if (state.activeAnalysis.sd && analysis.stdDev?.bands) {
-      renderStdDevBands(analysis.stdDev.bands);
-    }
+    // 2. Standard Deviation chart overlay is rendered on canvas via AOX Manipulation-Leg SD in drawSMCOverlay
+    //    (statistical rolling ±1σ/±2σ values remain in the Std Deviation side panel card)
 
     // 3. MSNR regression channel (if toggled)
     if (state.activeAnalysis.msnr && analysis.msnr?.series) {
@@ -1396,6 +1394,137 @@ const JewelsApp = (() => {
       });
     }
 
+    // ═══════════════════════════════════════════════════════════
+    // AOX / ICT MANIPULATION-LEG STANDARD DEVIATION PROJECTIONS
+    // ═══════════════════════════════════════════════════════════
+    if (state.activeAnalysis.sd && analysis.stdDev?.manipulation) {
+      const msd = analysis.stdDev.manipulation;
+      const lvls = msd.levels || {};
+      const hits = msd.hitLevels || {};
+      const conf = msd.confluence || {};
+      const isBear = msd.direction === 'bearish';
+
+      const yLegHigh = getYCoordinate(msd.legHigh);
+      const yLegLow = getYCoordinate(msd.legLow);
+      let xStart = getXCoordinate(msd.legStartTime);
+      let xEnd = getXCoordinate(msd.legEndTime);
+      if (xStart === null) xStart = Math.max(20, plotWidth - 260);
+      if (xEnd === null) xEnd = Math.min(plotWidth - 80, xStart + 60);
+      if (xEnd <= xStart) xEnd = Math.min(plotWidth - 60, xStart + 36);
+
+      const xLegStart = Math.max(0, Math.min(plotWidth - 50, xStart));
+      const xLegEnd = Math.max(xLegStart + 12, Math.min(plotWidth - 30, xEnd));
+
+      overlayCtx.save();
+      overlayCtx.beginPath();
+      overlayCtx.rect(0, 0, plotWidth, height);
+      overlayCtx.clip();
+
+      // 1. Manipulation Leg Box & diagonal swing vector
+      if (yLegHigh !== null && yLegLow !== null) {
+        const boxTop = Math.min(yLegHigh, yLegLow);
+        const boxH = Math.max(Math.abs(yLegLow - yLegHigh), 4);
+        overlayCtx.fillStyle = 'rgba(232, 121, 249, 0.08)';
+        overlayCtx.fillRect(xLegStart, boxTop, xLegEnd - xLegStart, boxH);
+
+        overlayCtx.save();
+        overlayCtx.setLineDash([4, 3]);
+        overlayCtx.strokeStyle = 'rgba(232, 121, 249, 0.65)';
+        overlayCtx.lineWidth = 1.3;
+        overlayCtx.strokeRect(xLegStart, boxTop, xLegEnd - xLegStart, boxH);
+
+        // Diagonal manipulation leg arrow/line (origin -> sweep extreme)
+        const yVecStart = isBear ? yLegLow : yLegHigh;
+        const yVecEnd = isBear ? yLegHigh : yLegLow;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(xLegStart, yVecStart);
+        overlayCtx.lineTo(xLegEnd, yVecEnd);
+        overlayCtx.stroke();
+        overlayCtx.restore();
+
+        // Compact MANIP LEG tag above/below box
+        const tagY = Math.max(18, boxTop - 4);
+        const legTag = msd.sweptLiquidity ? `MANIP LEG (${msd.mssType} • SWEEP)` : `MANIP LEG (${msd.mssType})`;
+        overlayCtx.font = '700 9px Inter, system-ui, sans-serif';
+        overlayCtx.fillStyle = 'rgba(240, 171, 252, 0.9)';
+        overlayCtx.fillText(legTag, xLegStart + 2, tagY);
+      }
+
+      // 2. AOX OTE Sniper Entry Zone inside the Manipulation Leg (0.618 - 0.786)
+      if (Array.isArray(msd.sniperOteZone) && msd.sniperOteZone.length === 2) {
+        const yOteA = getYCoordinate(msd.sniperOteZone[0]);
+        const yOteB = getYCoordinate(msd.sniperOteZone[1]);
+        if (yOteA !== null && yOteB !== null) {
+          const oTop = Math.min(yOteA, yOteB);
+          const oH = Math.max(Math.abs(yOteB - yOteA), 3);
+          overlayCtx.fillStyle = 'rgba(232, 121, 249, 0.13)';
+          overlayCtx.fillRect(xLegEnd, oTop, Math.min(180, plotWidth - xLegEnd), oH);
+          overlayCtx.font = '600 9px Inter, system-ui, sans-serif';
+          overlayCtx.fillStyle = 'rgba(240, 171, 252, 0.85)';
+          overlayCtx.fillText('AOX OTE', xLegEnd + 6, oTop + Math.min(oH, 12));
+        }
+      }
+
+      // 3. Shaded -2.0 to -2.5 SD Sweet Spot / Exhaustion Zone
+      const ySd20 = getYCoordinate(lvls['-2']);
+      const ySd25 = getYCoordinate(lvls['-2.5']);
+      if (ySd20 !== null && ySd25 !== null) {
+        const ssTop = Math.min(ySd20, ySd25);
+        const ssH = Math.max(Math.abs(ySd25 - ySd20), 4);
+        overlayCtx.fillStyle = 'rgba(250, 204, 21, 0.10)';
+        overlayCtx.fillRect(xLegEnd, ssTop, plotWidth - xLegEnd, ssH);
+      }
+
+      // 4. SD Projection Ladder Lines (1.0 SL, 0.0 Break, -1.0, -1.5, -2.0, -2.5, -4.0)
+      const sdLines = [
+        { key: '1.0', label: '1.0 Leg SL', color: 'rgba(255, 82, 82, 0.5)', dash: [3, 3], width: 1, pill: null },
+        { key: '0.0', label: '0.0 Break', color: 'rgba(148, 163, 184, 0.45)', dash: [3, 3], width: 1, pill: null },
+        { key: '-1', label: '-1.0 SD', color: 'rgba(192, 132, 252, 0.72)', dash: [5, 3], width: 1.2, pill: 'rgba(126, 34, 206, 0.88)' },
+        { key: '-1.5', label: '-1.5 SD', color: 'rgba(167, 139, 250, 0.55)', dash: [3, 4], width: 1, pill: null },
+        { key: '-2', label: '-2.0 SD', color: 'rgba(250, 204, 21, 0.92)', dash: [], width: 1.6, pill: 'rgba(202, 138, 4, 0.95)' },
+        { key: '-2.5', label: '-2.5 SD', color: 'rgba(250, 204, 21, 0.85)', dash: [5, 3], width: 1.5, pill: 'rgba(161, 98, 7, 0.95)' },
+        { key: '-4', label: '-4.0 SD', color: 'rgba(251, 146, 60, 0.72)', dash: [4, 4], width: 1.2, pill: 'rgba(194, 65, 12, 0.88)' }
+      ];
+
+      const badgeRequests = [];
+      sdLines.forEach(cfg => {
+        const val = lvls[cfg.key];
+        if (val == null) return;
+        const y = getYCoordinate(val);
+        if (y === null || y < 8 || y > height - 8) return;
+
+        overlayCtx.save();
+        overlayCtx.setLineDash(cfg.dash);
+        overlayCtx.strokeStyle = cfg.color;
+        overlayCtx.lineWidth = cfg.width;
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(xLegEnd, y);
+        overlayCtx.lineTo(plotWidth, y);
+        overlayCtx.stroke();
+        overlayCtx.restore();
+
+        // Compact inline label on left start for helper lines (1.0, 0.0, -1.5)
+        if (!cfg.pill && plotWidth - xLegEnd > 80) {
+          overlayCtx.font = '600 9px Inter, system-ui, sans-serif';
+          overlayCtx.fillStyle = cfg.color;
+          overlayCtx.fillText(cfg.label, xLegEnd + 6, y - 3);
+        }
+
+        if (cfg.pill) {
+          const isHit = !!hits[cfg.key];
+          const tags = Array.isArray(conf[cfg.key]) && conf[cfg.key].length ? ` [${conf[cfg.key].join('+')}]` : '';
+          const txt = `${cfg.label}${isHit ? ' ✓' : ''}${tags}`;
+          badgeRequests.push({ txt, y, bg: cfg.pill });
+        }
+      });
+
+      overlayCtx.restore();
+
+      badgeRequests.forEach(b => {
+        drawZoneBadge(b.txt, plotWidth, b.y, 16, b.bg);
+      });
+    }
+
     /*
     // 5. EXECUTION PLAN (TradingView Position Tool: Green TP & Red SL Boxes)
     // [COMMENTED OUT FOR NOW]: Building core SMC/ICT system before trade execution
@@ -1522,35 +1651,6 @@ const JewelsApp = (() => {
     }
 
     state.chartSeries.pd = pdSeries;
-  }
-
-  function renderStdDevBands(bands) {
-    if (!bands?.series) return;
-    const sdSeries = [];
-    const bandConfig = [
-      { key: 'mean', color: 'rgba(179,136,255,0.8)', width: 2, style: 0, title: 'Mean' },
-      { key: 'plus1', color: 'rgba(179,136,255,0.4)', width: 1, style: 2, title: '+1σ' },
-      { key: 'plus2', color: 'rgba(179,136,255,0.3)', width: 1, style: 2, title: '+2σ' },
-      { key: 'minus1', color: 'rgba(179,136,255,0.4)', width: 1, style: 2, title: '-1σ' },
-      { key: 'minus2', color: 'rgba(179,136,255,0.3)', width: 1, style: 2, title: '-2σ' }
-    ];
-
-    bandConfig.forEach(cfg => {
-      const data = bands.series[cfg.key];
-      if (!data || !data.length) return;
-      const line = chart.addLineSeries({
-        color: cfg.color,
-        lineWidth: cfg.width,
-        lineStyle: cfg.style,
-        priceLineVisible: false,
-        lastValueVisible: cfg.key === 'mean',
-        crosshairMarkerVisible: false,
-        title: cfg.title
-      });
-      line.setData(data);
-      sdSeries.push(line);
-    });
-    state.chartSeries.sd = sdSeries;
   }
 
   function renderMSNRChannel(msnr) {
@@ -1747,14 +1847,60 @@ const JewelsApp = (() => {
       }
     }
 
-    // Std Dev
+    // Std Dev (AOX Manipulation-Leg SD + Statistical Rolling σ)
+    const manip = analysis.stdDev?.manipulation;
+    const manipBadge = document.getElementById('sdManipBadge');
+    if (manip && manip.levels) {
+      const lvls = manip.levels;
+      const hits = manip.hitLevels || {};
+      const conf = manip.confluence || {};
+      const isBull = manip.direction === 'bullish';
+      if (manipBadge) {
+        manipBadge.textContent = isBull ? 'BULL SD' : 'BEAR SD';
+        manipBadge.className = `card-badge ${isBull ? 'bullish' : 'bearish'}`;
+      }
+      const sweepTag = manip.sweptLiquidity ? ' • Sweep ✓' : '';
+      const dirEl = document.getElementById('sdManipDir');
+      if (dirEl) {
+        dirEl.textContent = `${manip.direction.toUpperCase()} (${manip.mssType}${sweepTag})`;
+        dirEl.className = `struct-value ${isBull ? 'up' : 'down'}`;
+      }
+      setText('sdManipZone', manip.currentZone || '—');
+      setText('sdManipLeg', `${formatPrice(lvls['1.0'])} – ${formatPrice(lvls['0.0'])}`);
+      if (Array.isArray(manip.sniperOteZone) && manip.sniperOteZone.length === 2) {
+        setText('sdManipOte', `${formatPrice(manip.sniperOteZone[0])} – ${formatPrice(manip.sniperOteZone[1])}`);
+      } else {
+        setText('sdManipOte', '—');
+      }
+      const fmtSD = (key) => {
+        if (lvls[key] == null) return '—';
+        const hitStr = hits[key] ? ' ✓' : '';
+        const cTags = Array.isArray(conf[key]) && conf[key].length ? ` [${conf[key].join(', ')}]` : '';
+        return `${formatPrice(lvls[key])}${hitStr}${cTags}`;
+      };
+      setText('sdProj1', fmtSD('-1'));
+      setText('sdProj15', fmtSD('-1.5'));
+      setText('sdProj2', fmtSD('-2'));
+      setText('sdProj25', fmtSD('-2.5'));
+      setText('sdProj4', fmtSD('-4'));
+    } else {
+      if (manipBadge) manipBadge.textContent = 'MANIP SD';
+      setText('sdManipDir', 'No valid manipulation leg');
+      setText('sdManipZone', '—');
+      setText('sdManipLeg', '—');
+      setText('sdManipOte', '—');
+      setText('sdProj1', '—');
+      setText('sdProj15', '—');
+      setText('sdProj2', '—');
+      setText('sdProj25', '—');
+      setText('sdProj4', '—');
+    }
+
     if (analysis.stdDev?.bands?.current) {
       const c = analysis.stdDev.bands.current;
-      setText('sdMean', formatPrice(c.mean));
-      setText('sdPlus1', formatPrice(c.plus1));
-      setText('sdPlus2', formatPrice(c.plus2));
-      setText('sdMinus1', formatPrice(c.minus1));
-      setText('sdMinus2', formatPrice(c.minus2));
+      setText('sdStatSummary', `${formatPrice(c.mean)} (${formatPrice(c.minus2)}–${formatPrice(c.plus2)})`);
+    } else {
+      setText('sdStatSummary', '—');
     }
 
     // MSNR (Malaysian Support & Resistance Key Levels)

@@ -893,6 +893,136 @@ const JewelsEngine = (() => {
     return { position: 'extreme_oversold', sigma: '-2σ-', signal: 'BUY' };
   }
 
+  /**
+   * Detect AOX / ICT Manipulation-Leg Standard Deviation Projections (-1, -1.5, -2, -2.5, -4).
+   */
+  function detectManipulationSD(candles, structure) {
+    if (!candles || candles.length < 15) return null;
+    const { swingHighs, swingLows } = detectSwings(candles, 3);
+    if (!swingHighs.length || !swingLows.length) return null;
+
+    const lastClose = candles[candles.length - 1].close;
+    const minSpan = lastClose * 0.0005;
+    const events = (structure?.events || []).slice().reverse();
+
+    const build = (dir, mLow, mHigh, startT, endT, extIdx, mssIdx, mssT, evLabel, swept) => {
+      const span = mHigh - mLow;
+      if (span <= minSpan) return null;
+      const checkFrom = (mssIdx != null && mssIdx >= 0) ? mssIdx + 1 : extIdx + 1;
+      const ratios = [1.0, 1.5, 2.0, 2.5, 4.0];
+      const levels = {};
+      const hitLevels = {};
+      let sniperOteZone;
+      let invalidated = false;
+      if (dir === 'bearish') {
+        levels['1.0'] = mHigh;
+        levels['0.5'] = mLow + 0.5 * span;
+        levels['0.0'] = mLow;
+        ratios.forEach(r => { levels[`-${r}`] = mLow - r * span; });
+        sniperOteZone = [mLow + 0.618 * span, mLow + 0.786 * span];
+        let postLow = lastClose;
+        for (let i = extIdx + 1; i < candles.length; i++) postLow = Math.min(postLow, candles[i].low);
+        ratios.forEach(r => { hitLevels[`-${r}`] = postLow <= levels[`-${r}`]; });
+        for (let i = checkFrom; i < candles.length; i++) {
+          if (candles[i].high > mHigh) { invalidated = true; break; }
+        }
+      } else {
+        levels['1.0'] = mLow;
+        levels['0.5'] = mHigh - 0.5 * span;
+        levels['0.0'] = mHigh;
+        ratios.forEach(r => { levels[`-${r}`] = mHigh + r * span; });
+        sniperOteZone = [mHigh - 0.786 * span, mHigh - 0.618 * span];
+        let postHigh = lastClose;
+        for (let i = extIdx + 1; i < candles.length; i++) postHigh = Math.max(postHigh, candles[i].high);
+        ratios.forEach(r => { hitLevels[`-${r}`] = postHigh >= levels[`-${r}`]; });
+        for (let i = checkFrom; i < candles.length; i++) {
+          if (candles[i].low < mLow) { invalidated = true; break; }
+        }
+      }
+      let currentZone = 'Inside Leg (0.0 – 1.0)';
+      const [oteLo, oteHi] = sniperOteZone;
+      if ((dir === 'bearish' && lastClose > levels['1.0']) || (dir === 'bullish' && lastClose < levels['1.0'])) {
+        currentZone = 'Invalidated (>1.0 Leg)';
+      } else if (lastClose >= oteLo && lastClose <= oteHi) {
+        currentZone = 'AOX OTE Sniper Zone (61.8–78.6%)';
+      } else if ((dir === 'bearish' && lastClose < levels['0.0']) || (dir === 'bullish' && lastClose > levels['0.0'])) {
+        const bands = [
+          ['0.0 to -1.0 SD', levels['0.0'], levels['-1']],
+          ['-1.0 to -1.5 SD', levels['-1'], levels['-1.5']],
+          ['-1.5 to -2.0 SD', levels['-1.5'], levels['-2']],
+          ['-2.0 to -2.5 SD (Sweet Spot)', levels['-2'], levels['-2.5']],
+          ['-2.5 to -4.0 SD', levels['-2.5'], levels['-4']]
+        ];
+        currentZone = 'Beyond -4.0 SD (Exhausted)';
+        for (const [label, b0, b1] of bands) {
+          if ((dir === 'bearish' && b0 >= lastClose && lastClose >= b1) || (dir === 'bullish' && b0 <= lastClose && lastClose <= b1)) {
+            currentZone = label;
+            break;
+          }
+        }
+      }
+      return {
+        sd: {
+          direction: dir,
+          legStartTime: startT,
+          legEndTime: endT,
+          mssTime: mssT,
+          legHigh: mHigh,
+          legLow: mLow,
+          legSize: span,
+          sweptLiquidity: swept,
+          mssType: evLabel,
+          levels,
+          hitLevels,
+          sniperOteZone,
+          confluence: {},
+          currentZone
+        },
+        invalidated
+      };
+    };
+
+    let fallback = null;
+    for (const ev of events) {
+      const evIdx = candles.findIndex(c => c.time >= ev.time);
+      if (evIdx <= 2) continue;
+      if (ev.direction === 'bearish') {
+        const peak = swingHighs.filter(h => h.index < evIdx).slice(-1)[0];
+        if (!peak) continue;
+        const origin = swingLows.filter(l => l.index < peak.index).slice(-1)[0];
+        if (!origin) continue;
+        const swept = swingHighs.some(h => h.index < origin.index && origin.index - h.index <= 40 && h.price < peak.price);
+        const res = build('bearish', origin.price, peak.price, origin.time, peak.time, peak.index, evIdx, ev.time, ev.type, swept);
+        if (res) {
+          if (!fallback) fallback = res.sd;
+          if (!res.invalidated) return res.sd;
+        }
+      } else {
+        const trough = swingLows.filter(l => l.index < evIdx).slice(-1)[0];
+        if (!trough) continue;
+        const origin = swingHighs.filter(h => h.index < trough.index).slice(-1)[0];
+        if (!origin) continue;
+        const swept = swingLows.some(l => l.index < origin.index && origin.index - l.index <= 40 && l.price > trough.price);
+        const res = build('bullish', trough.price, origin.price, origin.time, trough.time, trough.index, evIdx, ev.time, ev.type, swept);
+        if (res) {
+          if (!fallback) fallback = res.sd;
+          if (!res.invalidated) return res.sd;
+        }
+      }
+    }
+    if (fallback) return fallback;
+
+    const h = swingHighs[swingHighs.length - 1];
+    const l = swingLows[swingLows.length - 1];
+    if (h.index > l.index && h.price > l.price) {
+      return build('bearish', l.price, h.price, l.time, h.time, h.index, null, null, 'SWING', false)?.sd || null;
+    }
+    if (l.index > h.index && h.price > l.price) {
+      return build('bullish', l.price, h.price, h.time, l.time, l.index, null, null, 'SWING', false)?.sd || null;
+    }
+    return null;
+  }
+
 
   // ═══════════════════════════════════════════════════════════
   // 5. MSNR ANALYSIS (Mean, Standard deviation, Normal distribution, Regression)
@@ -1047,9 +1177,10 @@ const JewelsEngine = (() => {
     // const executionPlan = detectExecutionPlan(currentPrice, candles, mtfSMC, { ote, mss, premiumDiscount }, currentTF);
     const executionPlan = null;
 
-    // Standard Deviation
+    // Standard Deviation (Statistical Bands + AOX Manipulation-Leg SD)
     const stdDevBands = calculateStdDevBands(candles, sdPeriod);
     const stdDevPosition = getStdDevPosition(currentPrice, stdDevBands);
+    const manipulationSD = detectManipulationSD(candles, structure);
 
     // MSNR
     const msnr = calculateMSNR(candles, msnrPeriod);
@@ -1075,7 +1206,7 @@ const JewelsEngine = (() => {
       },
       executionPlan,
       ict: { ote, killZones, mss, premiumDiscount },
-      stdDev: { bands: stdDevBands, position: stdDevPosition },
+      stdDev: { bands: stdDevBands, position: stdDevPosition, manipulation: manipulationSD },
       msnr,
       signals
     };

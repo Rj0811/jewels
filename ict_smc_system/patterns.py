@@ -132,6 +132,23 @@ class DealingRange:
 
 
 @dataclass
+class ManipulationSD:
+    """AOX / ICT Manipulation-Leg Standard Deviation Projection."""
+    direction: str  # 'bullish' (downward manip -> upward SD) or 'bearish' (upward manip -> downward SD)
+    leg_start_time: pd.Timestamp
+    leg_end_time: pd.Timestamp
+    mss_time: Optional[pd.Timestamp]
+    leg_high: float
+    leg_low: float
+    leg_size: float
+    swept_liquidity: bool
+    mss_type: str  # 'CHoCH', 'BOS', or 'SWING'
+    levels: Dict[str, float]
+    hit_levels: Dict[str, bool]
+    sniper_ote_zone: Tuple[float, float]
+
+
+@dataclass
 class LiquidityPool:
     price: float
     type: str  # 'BSL' (Buy-Side Liquidity) or 'SSL' (Sell-Side Liquidity)
@@ -641,3 +658,176 @@ class SMCPatternEngine:
                 pools.append(pool)
 
         return pools
+
+    def detect_manipulation_sd(
+        self,
+        df: pd.DataFrame,
+        swings: List[SwingPoint],
+        mss_events: Optional[List[MSS]] = None
+    ) -> Optional[ManipulationSD]:
+        """
+        Detects the active ICT / AOX Manipulation Leg and computes Standard Deviation
+        projections (-1.0, -1.5, -2.0, -2.5, -4.0 SD) plus the AOX Sniper OTE zone.
+
+        - Bearish expansion: price manipulates UP (leg_low -> leg_high, sweeping BSL),
+          then shifts bearish (MSS/CHoCH). Negative SDs project BELOW leg_low:
+          level(-k) = leg_low - k * (leg_high - leg_low).
+        - Bullish expansion: price manipulates DOWN (leg_high -> leg_low, sweeping SSL),
+          then shifts bullish (MSS/CHoCH). Negative SDs project ABOVE leg_high:
+          level(-k) = leg_high + k * (leg_high - leg_low).
+        """
+        if df is None or len(df) < 5 or not swings:
+            return None
+
+        swing_highs = [s for s in swings if s.type == SwingType.HIGH]
+        swing_lows = [s for s in swings if s.type == SwingType.LOW]
+        if not swing_highs or not swing_lows:
+            return None
+
+        times = df.index
+        df_highs = df['high'].values
+        df_lows = df['low'].values
+        last_close = float(df['close'].iloc[-1])
+
+        atr_series = self.compute_atr(df).bfill()
+        curr_atr = float(atr_series.iloc[-1]) if len(atr_series) > 0 and not np.isnan(atr_series.iloc[-1]) else 0.0
+        min_span = max(curr_atr * 0.30, last_close * 0.0005)
+
+        def build_projection(
+            dir_str: str,
+            m_low: float,
+            m_high: float,
+            start_time: pd.Timestamp,
+            end_time: pd.Timestamp,
+            extreme_idx: int,
+            mss_idx: Optional[int],
+            mss_t: Optional[pd.Timestamp],
+            ev_label: str,
+            swept: bool
+        ) -> Optional[Tuple[ManipulationSD, bool]]:
+            span = m_high - m_low
+            if span <= min_span:
+                return None
+
+            check_from = (mss_idx + 1) if mss_idx is not None else (extreme_idx + 1)
+            sd_ratios = (1.0, 1.5, 2.0, 2.5, 4.0)
+            if dir_str == "bearish":
+                levels: Dict[str, float] = {
+                    "1.0": float(m_high),
+                    "0.5": float(m_low + 0.5 * span),
+                    "0.0": float(m_low),
+                }
+                for r in sd_ratios:
+                    levels[f"-{r:g}"] = float(m_low - r * span)
+                sniper_ote = (float(m_low + 0.618 * span), float(m_low + 0.786 * span))
+                post_low = float(np.min(df_lows[extreme_idx + 1:])) if extreme_idx + 1 < len(df_lows) else last_close
+                post_high = float(np.max(df_highs[check_from:])) if check_from < len(df_highs) else last_close
+                hit_levels = {f"-{r:g}": bool(post_low <= levels[f"-{r:g}"]) for r in sd_ratios}
+                invalidated = bool(post_high > m_high)
+            else:
+                levels = {
+                    "1.0": float(m_low),
+                    "0.5": float(m_high - 0.5 * span),
+                    "0.0": float(m_high),
+                }
+                for r in sd_ratios:
+                    levels[f"-{r:g}"] = float(m_high + r * span)
+                sniper_ote = (float(m_high - 0.786 * span), float(m_high - 0.618 * span))
+                post_high = float(np.max(df_highs[extreme_idx + 1:])) if extreme_idx + 1 < len(df_highs) else last_close
+                post_low = float(np.min(df_lows[check_from:])) if check_from < len(df_lows) else last_close
+                hit_levels = {f"-{r:g}": bool(post_high >= levels[f"-{r:g}"]) for r in sd_ratios}
+                invalidated = bool(post_low < m_low)
+
+            return ManipulationSD(
+                direction=dir_str,
+                leg_start_time=start_time,
+                leg_end_time=end_time,
+                mss_time=mss_t,
+                leg_high=float(m_high),
+                leg_low=float(m_low),
+                leg_size=float(span),
+                swept_liquidity=swept,
+                mss_type=ev_label,
+                levels=levels,
+                hit_levels=hit_levels,
+                sniper_ote_zone=sniper_ote
+            ), invalidated
+
+        # Label MSS events sequentially as CHoCH vs BOS so we prioritize active reversal/expansion legs
+        labeled_mss: List[Tuple[MSS, str]] = []
+        trend = "bullish"
+        for m in (mss_events or []):
+            is_bull = m.direction == Direction.BULLISH
+            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
+            trend = "bullish" if is_bull else "bearish"
+            labeled_mss.append((m, ev_type))
+
+        fallback_sd: Optional[ManipulationSD] = None
+
+        for m, ev_type in reversed(labeled_mss):
+            if m.direction == Direction.BEARISH:
+                candidates = [h for h in swing_highs if h.index < m.index and h.index >= max(0, m.broken_swing.index - 3)]
+                if not candidates:
+                    candidates = [h for h in swing_highs if h.index < m.index]
+                if not candidates:
+                    continue
+                peak = max(candidates, key=lambda h: h.price)
+                prior_lows = [l for l in swing_lows if l.index < peak.index]
+                origin = prior_lows[-1] if prior_lows else m.broken_swing
+                if origin.index >= m.index:
+                    continue
+                seg_highs = df_highs[origin.index : m.index + 1]
+                rel_peak = int(np.argmax(seg_highs))
+                peak_idx = origin.index + rel_peak
+                m_high = float(max(peak.price, float(df_highs[peak_idx])))
+                peak_time = times[peak_idx] if float(df_highs[peak_idx]) > peak.price else peak.timestamp
+                swept = any(h.price < m_high for h in swing_highs if h.index < origin.index and origin.index - h.index <= 40)
+                built = build_projection(
+                    "bearish", float(origin.price), m_high,
+                    origin.timestamp, peak_time, peak_idx,
+                    m.index, m.timestamp, ev_type, swept
+                )
+            else:
+                candidates = [l for l in swing_lows if l.index < m.index and l.index >= max(0, m.broken_swing.index - 3)]
+                if not candidates:
+                    candidates = [l for l in swing_lows if l.index < m.index]
+                if not candidates:
+                    continue
+                trough = min(candidates, key=lambda l: l.price)
+                prior_highs = [h for h in swing_highs if h.index < trough.index]
+                origin = prior_highs[-1] if prior_highs else m.broken_swing
+                if origin.index >= m.index:
+                    continue
+                seg_lows = df_lows[origin.index : m.index + 1]
+                rel_trough = int(np.argmin(seg_lows))
+                trough_idx = origin.index + rel_trough
+                m_low = float(min(trough.price, float(df_lows[trough_idx])))
+                trough_time = times[trough_idx] if float(df_lows[trough_idx]) < trough.price else trough.timestamp
+                swept = any(l.price > m_low for l in swing_lows if l.index < origin.index and origin.index - l.index <= 40)
+                built = build_projection(
+                    "bullish", m_low, float(origin.price),
+                    origin.timestamp, trough_time, trough_idx,
+                    m.index, m.timestamp, ev_type, swept
+                )
+
+            if built is not None:
+                sd, is_invalid = built
+                if fallback_sd is None:
+                    fallback_sd = sd
+                # Return the newest non-invalidated structural Manipulation Leg
+                if not is_invalid:
+                    return sd
+
+        if fallback_sd is not None:
+            return fallback_sd
+
+        # Swing fallback if no MSS exists
+        last_h = swing_highs[-1]
+        last_l = swing_lows[-1]
+        if last_h.index > last_l.index and last_h.price > last_l.price:
+            built = build_projection("bearish", float(last_l.price), float(last_h.price), last_l.timestamp, last_h.timestamp, last_h.index, None, None, "SWING", False)
+            return built[0] if built else None
+        if last_l.index > last_h.index and last_h.price > last_l.price:
+            built = build_projection("bullish", float(last_l.price), float(last_h.price), last_h.timestamp, last_l.timestamp, last_l.index, None, None, "SWING", False)
+            return built[0] if built else None
+        return None

@@ -129,7 +129,7 @@
             <button class="analysis-toggle active" data-analysis="sr" title="Support & Resistance">S/R</button>
             <button class="analysis-toggle active" data-analysis="smc" title="Smart Money Concepts">SMC</button>
             <button class="analysis-toggle active" data-analysis="ict" title="ICT Concepts">ICT</button>
-            <button class="analysis-toggle" data-analysis="sd" title="Standard Deviation">σ Dev</button>
+            <button class="analysis-toggle active" data-analysis="sd" title="Standard Deviation (AOX Manip Leg &amp; σ Bands)">σ Dev</button>
             <button class="analysis-toggle active" data-analysis="msnr" title="Malaysian Support & Resistance (MSNR Key Levels)">MSNR</button>
           </div>
           <!-- SMC Filter Bar -->
@@ -176,8 +176,9 @@
               <span class="legend-dot" style="background:#ff1744"></span> Liquidity
               <span class="legend-dot" style="background:#448aff"></span> Kill Zones
             </div>
-            <div class="legend-section" id="legendSD" style="display:none">
-              <span class="legend-dot" style="background:#b388ff"></span> Std Dev Bands
+            <div class="legend-section" id="legendSD">
+              <span class="legend-dot" style="background:#e879f9"></span> Manip Leg SD
+              <span class="legend-dot" style="background:#facc15"></span> -2..-2.5 Sweet Spot
             </div>
             <div class="legend-section" id="legendMSNR">
               <span class="legend-dot" style="background:#c084fc"></span> MSNR (A/V Levels)
@@ -332,32 +333,52 @@
             </div>
           </div>
 
-          <!-- Standard Deviation -->
+          <!-- Standard Deviation (AOX Manipulation Leg + Statistical σ) -->
           <div class="analysis-card">
             <div class="card-header">
-              <h3>Std Deviation</h3>
-              <span class="card-badge sd">σ</span>
+              <h3>Std Deviation (AOX)</h3>
+              <span class="card-badge sd" id="sdManipBadge">MANIP SD</span>
             </div>
             <div class="card-body">
               <div class="structure-row">
-                <span class="struct-label">Mean</span>
-                <span class="struct-value" id="sdMean">—</span>
+                <span class="struct-label">Manip Model</span>
+                <span class="struct-value" id="sdManipDir">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">+1σ</span>
-                <span class="struct-value" id="sdPlus1">—</span>
+                <span class="struct-label">Price Zone</span>
+                <span class="struct-value" id="sdManipZone">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">+2σ</span>
-                <span class="struct-value" id="sdPlus2">—</span>
+                <span class="struct-label">Leg (1.0 – 0.0)</span>
+                <span class="struct-value" id="sdManipLeg">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">-1σ</span>
-                <span class="struct-value" id="sdMinus1">—</span>
+                <span class="struct-label">AOX OTE Entry</span>
+                <span class="struct-value" id="sdManipOte">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">-2σ</span>
-                <span class="struct-value" id="sdMinus2">—</span>
+                <span class="struct-label">-1.0 SD Target</span>
+                <span class="struct-value" id="sdProj1">—</span>
+              </div>
+              <div class="structure-row">
+                <span class="struct-label">-1.5 SD Target</span>
+                <span class="struct-value" id="sdProj15">—</span>
+              </div>
+              <div class="structure-row">
+                <span class="struct-label">-2.0 SD Sweet</span>
+                <span class="struct-value" id="sdProj2">—</span>
+              </div>
+              <div class="structure-row">
+                <span class="struct-label">-2.5 SD Sweet</span>
+                <span class="struct-value" id="sdProj25">—</span>
+              </div>
+              <div class="structure-row">
+                <span class="struct-label">-4.0 SD Max</span>
+                <span class="struct-value" id="sdProj4">—</span>
+              </div>
+              <div class="structure-row">
+                <span class="struct-label">Rolling Mean / ±2σ</span>
+                <span class="struct-value" id="sdStatSummary">—</span>
               </div>
             </div>
           </div>
@@ -492,7 +513,7 @@
     </div>
   </div>
 
-  <script src="engine.js?v=20261111h"></script>
-  <script src="app.js?v=20261111i"></script>
+  <script src="engine.js?v=20261111j"></script>
+  <script src="app.js?v=20261111k"></script>
 </body>
 </html>
