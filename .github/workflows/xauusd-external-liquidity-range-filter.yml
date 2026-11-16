@@ -1,5 +1,8 @@
 name: XAUUSD external liquidity and range filter backtest
 
+permissions:
+  contents: write
+
 on:
   push:
     branches:
@@ -60,6 +63,13 @@ jobs:
           Path('reports/xauusd_external_liquidity_range_filter.json').write_text(json.dumps(p,indent=2)+'\n')
           print(Path('reports/xauusd_external_liquidity_range_filter.md').read_text())
           PY
+      - name: Commit generated research report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/xauusd_external_liquidity_range_filter.md reports/xauusd_external_liquidity_range_filter.json
+          git commit -m "Add external liquidity and range filter backtest results" || exit 0
+          git push
       - name: Upload replay artifacts
         uses: actions/upload-artifact@v4
         with:
