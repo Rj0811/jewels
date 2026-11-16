@@ -22,11 +22,17 @@ jobs:
           python-version: "3.11"
       - name: Run unit tests
         run: python -m unittest tests/test_sweep_scalp.py -v
+      - name: Install ML dependency
+        run: python -m pip install scikit-learn==1.7.2
       - name: Run selectivity comparison
         run: python scripts/run_xauusd_sweep_selectivity_research.py
+      - name: Train ML quality filter
+        run: python scripts/train_xauusd_sweep_ml_filter.py
       - name: Upload comparison
         uses: actions/upload-artifact@v4
         with:
           name: xauusd-sweep-selectivity-research
-          path: reports/xauusd_sweep_selectivity_research.json
+          path: |
+            reports/xauusd_sweep_selectivity_research.json
+            reports/xauusd_sweep_ml_filter.json
           retention-days: 90
