@@ -7,6 +7,7 @@ on:
     paths:
       - "broker_adapters/delta_exchange/**"
       - "tests/test_delta_exchange_adapter.py"
+      - "scripts/check_delta_demo_products.py"
       - ".github/workflows/delta-exchange-demo-adapter.yml"
   pull_request:
     branches:
