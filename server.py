@@ -13,6 +13,7 @@ import logging
 import urllib.parse
 import urllib.request
 import urllib.error
+import ipaddress
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -44,14 +45,14 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.wfile.write(encoded)
 
     def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def do_OPTIONS(self):
-        self.send_response(200)
-        self.end_headers()
+        self.send_error(405, "Cross-origin requests are not supported")
 
     def do_GET(self):
         if self.path == "/api/health":
@@ -102,17 +103,28 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 target_url = params.get("url", [None])[0]
                 if not target_url:
                     return self._send_json(400, {"status": "error", "message": "Missing target url"})
+                target = urllib.parse.urlparse(target_url)
+                allowed_hosts = {"api.india.delta.exchange", "api.delta.exchange", "cdn-ind.testnet.deltaex.org"}
+                if (target.scheme != "https" or target.hostname not in allowed_hosts
+                        or target.port not in (None, 443) or target.username or target.password
+                        or not target.path.startswith("/v2/") or target.query == ""):
+                    return self._send_json(403, {"status": "error", "message": "Proxy target is not an approved Delta public API URL"})
                 req = urllib.request.Request(
                     target_url,
-                    headers={
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JewelsTrading/1.0",
-                        "Accept": "application/json"
-                    }
+                    headers={"User-Agent": "JewelsPaperResearch/1.0", "Accept": "application/json"},
+                    method="GET"
                 )
-                with urllib.request.urlopen(req, timeout=12) as response:
-                    data = response.read()
+                class NoRedirect(urllib.request.HTTPRedirectHandler):
+                    def redirect_request(self, req, fp, code, msg, headers, newurl):
+                        return None
+                opener = urllib.request.build_opener(NoRedirect)
+                with opener.open(req, timeout=12) as response:
+                    data = response.read(8 * 1024 * 1024 + 1)
+                    if len(data) > 8 * 1024 * 1024:
+                        return self._send_json(502, {"status": "error", "message": "Upstream response too large"})
                     self.send_response(response.status)
                     self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
             except urllib.error.HTTPError as exc:
@@ -138,6 +150,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/analyze":
             try:
                 content_length = int(self.headers.get("Content-Length", 0))
+                if content_length < 0 or content_length > 8 * 1024 * 1024:
+                    return self._send_json(413, {"status": "error", "message": "Request body too large"})
                 payload = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length else {}
                 result = analyzer.run_full_analysis(
                     payload.get("candles", []),
@@ -183,10 +197,13 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
 
-def run_server(port: int = 3000):
-    server_address = ("", port)
+def run_server(host: str = "127.0.0.1", port: int = 3000):
+    # Loopback-only by default. Use a private reverse proxy such as Tailscale Serve.
+    server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, JewelsRequestHandler)
-    logger.info("JEWELS server running at http://localhost:%s/jewels/index.html", port)
+    httpd.daemon_threads = True
+    logger.info("JEWELS server bound to %s:%s", host, port)
+    logger.info("Dashboard: http://%s:%s/jewels/index.html", host, port)
     logger.info("Analysis API: http://localhost:%s/api/analyze", port)
     logger.info("Paper ledger: http://localhost:%s/api/paper-trading", port)
     logger.info("Paper trading only; broker order routing is not implemented.")
@@ -198,5 +215,6 @@ def run_server(port: int = 3000):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
-    run_server(port)
+    host = os.environ.get("JEWELS_HOST", "127.0.0.1")
+    port = int(os.environ.get("JEWELS_PORT", sys.argv[1] if len(sys.argv) > 1 else "3000"))
+    run_server(host, port)
