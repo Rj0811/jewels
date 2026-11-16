@@ -59,8 +59,8 @@ def fvg_trigger(m1, confirm, direction, times):
         b=m1[idx]
         hist=m1[max(0,idx-20):idx]; prev=m1[max(0,idx-5):idx]
         avg=sum(abs(x["close"]-x["open"]) for x in hist)/len(hist)
-        body=abs(b["close"]-b["open"])
-        if not avg or body<avg*1.15 or body<atr(m1[max(0,idx-15):idx+1])*0.4:continue
+        body=abs(b["close"]-b["open"]); atrv=atr(m1[max(0,idx-15):idx+1])
+        if not avg or body<avg*1.15 or body<atrv*0.4:continue
         if direction=="bearish":
             lo,hi=b["high"],m1[idx-2]["low"]
             valid=b["close"]<b["open"] and b["close"]<min(x["low"] for x in prev)
@@ -68,7 +68,9 @@ def fvg_trigger(m1, confirm, direction, times):
             lo,hi=m1[idx-2]["high"],b["low"]
             valid=b["close"]>b["open"] and b["close"]>max(x["high"] for x in prev)
         if valid and hi>lo and hi-lo>=0.03*atr(m1[max(0,idx-15):idx+1]):
-            return {"time":b["time"],"low":lo,"high":hi,"mid":(lo+hi)/2}
+            return {"time":b["time"],"low":lo,"high":hi,"mid":(lo+hi)/2,
+              "body_ratio":body/avg,"body_atr":body/max(atrv,1e-9),
+              "fvg_atr":(hi-lo)/max(atrv,1e-9)}
     return None
 
 
@@ -114,7 +116,9 @@ def find_setups(bars):
         if (direction=="bearish" and stop<=entry) or (direction=="bullish" and stop>=entry):continue
         setups.append({"direction":direction,"sweep_time":confirm-300,"sweep_level":level,
           "sweep_extreme":extreme,"trigger_time":trig["time"],"fvg_low":trig["low"],
-          "fvg_high":trig["high"],"retest_time":retest["time"],"entry_time":m1[nxt_idx]["time"],
+          "fvg_high":trig["high"],"displacement_body_ratio":trig["body_ratio"],
+          "displacement_atr":trig["body_atr"],"fvg_atr":trig["fvg_atr"],
+          "retest_time":retest["time"],"entry_time":m1[nxt_idx]["time"],
           "entry":entry,"stop":stop,"stop_distance":abs(stop-entry),"bias_15m":p15_bias,
           "counter_15m":p15_bias not in (direction,"neutral")})
         used_until=m1[nxt_idx]["time"]+TIME_STOP*60
@@ -170,13 +174,28 @@ def main():
         "stop":"beyond sweep extreme by max(0.15*ATR5, 0.25 points)","execution":"next 1m open after completed retest candle",
         "ambiguous_bar":"stop-first","time_stop_minutes":TIME_STOP,
         "cost_note":"0.63 points is a sensitivity assumption from the observed quote, not historical spread data."},
-      "results":{},"setups":setups}
+      "results":{},"filter_results":{},"setups":setups}
+    filters={
+      "baseline": lambda x: True,
+      "15m_aligned": lambda x: not x["counter_15m"] and x["bias_15m"]!="neutral",
+      "strong_displacement": lambda x: x["displacement_body_ratio"]>=1.5 and x["displacement_atr"]>=0.55,
+      "larger_fvg": lambda x: x["fvg_atr"]>=0.10,
+      "aligned_plus_strong": lambda x: not x["counter_15m"] and x["bias_15m"]!="neutral" and x["displacement_body_ratio"]>=1.5 and x["displacement_atr"]>=0.55,
+      "aligned_strong_large_fvg": lambda x: not x["counter_15m"] and x["bias_15m"]!="neutral" and x["displacement_body_ratio"]>=1.5 and x["displacement_atr"]>=0.55 and x["fvg_atr"]>=0.10,
+    }
     for target in (5,10):
       for cost in (0,SPREAD_POINTS):
         ts=evaluate(setups,m1,target,cost)
         dev=[x for x in ts if x["entry_time"]<split]; test=[x for x in ts if x["entry_time"]>=split]
         report["results"][f"target_{target}_spread_{cost}"]={"development_70pct":metrics(dev,devdays),
           "out_of_sample_30pct":metrics(test,testdays),"combined":metrics(ts,days),"trade_log":ts}
+        for fname,fn in filters.items():
+          chosen=[x for x in setups if fn(x)]
+          fts=evaluate(chosen,m1,target,cost)
+          fd=[x for x in fts if x["entry_time"]<split]; fo=[x for x in fts if x["entry_time"]>=split]
+          report["filter_results"][f"{fname}_target_{target}_spread_{cost}"]={
+            "development_70pct":metrics(fd,devdays),"out_of_sample_30pct":metrics(fo,testdays),
+            "combined":metrics(fts,days),"candidate_setups":len(chosen)}
     OUT.parent.mkdir(exist_ok=True);OUT.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     summary={k:v for k,v in report.items() if k not in ("setups",)}
     for v in summary["results"].values():v.pop("trade_log",None)
