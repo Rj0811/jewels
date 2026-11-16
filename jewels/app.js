@@ -50,7 +50,9 @@ const JewelsApp = (() => {
     wsPingInterval: null,
     isLoading: false,
     chartSeries: {},               // Track chart overlay series for cleanup
-    lastPrice: null
+    lastPrice: null,
+    lastScalpAnalysisCandleTime: null,
+    scalpAnalysis: null
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -405,7 +407,7 @@ const JewelsApp = (() => {
           type: 'subscribe',
           payload: {
             channels: [
-              { name: `candlestick_${res}`, symbols: [feedSym] },
+              ...Array.from(new Set(['1m', '5m', '15m', res])).map(tf => ({ name: `candlestick_${tf}`, symbols: [feedSym] })),
               { name: 'v2/ticker', symbols: [state.symbol] }
             ]
           }
@@ -490,7 +492,20 @@ const JewelsApp = (() => {
           close: parseFloat(rawClose),
           volume: parseFloat(candle.volume || candle.v || 0)
         };
-        updateLiveCandle(newCandle);
+        const channelText = String(data.type || data.channel || '');
+        const tfMatch = channelText.match(/candlestick_(1m|5m|15m)/);
+        const candleTf = tfMatch ? tfMatch[1] : null;
+        if (candleTf) {
+          const rows = state.candlesByTF[candleTf] || [];
+          const previousTime = rows.length ? rows[rows.length - 1].time : null;
+          if (previousTime === newCandle.time) rows[rows.length - 1] = newCandle;
+          else if (previousTime === null || newCandle.time > previousTime) rows.push(newCandle);
+          state.candlesByTF[candleTf] = rows.slice(-600);
+          if (candleTf === '1m' && previousTime !== null && newCandle.time > previousTime) {
+            runScalpAnalysis();
+          }
+        }
+        if (!candleTf || candleTf === state.activeTimeframe) updateLiveCandle(newCandle);
       }
     }
 
@@ -2069,6 +2084,11 @@ const JewelsApp = (() => {
       state.candlesByTF = {};
       state.candlesByTF[state.activeTimeframe] = state.candles;
       await fetchMTFData();
+      // Scalp workflow always consumes its own 15m / 5m / 1m history,
+      // independent of whichever timeframe is currently shown on the chart.
+      const scalpRows = await Promise.all(['15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
+      scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
+      await runScalpAnalysis();
 
       // Only prepare candle data for timeframes strictly higher than active chart
       const activeMins = parseTfMinutes(state.activeTimeframe);
@@ -2101,6 +2121,53 @@ const JewelsApp = (() => {
     }
 
     state.isLoading = false;
+  }
+
+  async function runScalpAnalysis() {
+    if (state.symbol !== ANALYSIS_SYMBOL) return;
+    const required = ['15m', '5m', '1m'];
+    if (required.some(tf => !Array.isArray(state.candlesByTF[tf]) || !state.candlesByTF[tf].length)) {
+      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for PAXGUSD 15m / 5m / 1m history' });
+      return;
+    }
+    try {
+      const response = await fetch('/api/scalp-analysis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol: ANALYSIS_SYMBOL, candlesByTF: {
+          '15m': state.candlesByTF['15m'].slice(-300),
+          '5m': state.candlesByTF['5m'].slice(-300),
+          '1m': state.candlesByTF['1m'].slice(-300)
+        } })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Scalp analysis request failed');
+      state.scalpAnalysis = result;
+      renderScalpAnalysis(result);
+      if (result.lastClosed1m) state.lastScalpAnalysisCandleTime = result.lastClosed1m;
+    } catch (error) {
+      renderScalpAnalysis({ status: 'UNAVAILABLE', stage: error.message });
+    }
+  }
+
+  function renderScalpAnalysis(result) {
+    const set = (id, value) => {
+      const element = document.getElementById(id);
+      if (element) element.textContent = value === undefined || value === null || value === '' ? '—' : String(value);
+    };
+    const status = result.status || 'DATA_INSUFFICIENT';
+    set('scalpStatus', status.replaceAll('_', ' '));
+    set('scalpStage', result.stage || 'Waiting for market data');
+    set('scalpBias', result.bias ? result.bias.toUpperCase() : '—');
+    set('scalpSweep', result.sweep ? `${result.direction.toUpperCase()} ${Number(result.sweep.level).toFixed(2)} · wick ${Number(result.sweep.extreme).toFixed(2)}` : 'Not confirmed');
+    set('scalpTrigger', result.trigger ? `FVG ${Number(result.trigger.low).toFixed(2)}–${Number(result.trigger.high).toFixed(2)}` : 'Not confirmed');
+    set('scalpEntry', result.entry);
+    set('scalpStop', result.stopLoss);
+    set('scalpTarget', result.takeProfit);
+    set('scalpRR', result.riskReward ? `1:${result.riskReward}` : '—');
+    set('scalpCounts', result.timeframes ? `Closed bars · 15m ${result.timeframes['15m'] || 0} / 5m ${result.timeframes['5m'] || 0} / 1m ${result.timeframes['1m'] || 0}` : '');
+    const badge = document.getElementById('scalpStatus');
+    if (badge) badge.dataset.state = status;
   }
 
   async function runAnalysis() {
