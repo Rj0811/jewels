@@ -275,7 +275,7 @@ const JewelsApp = (() => {
     const startTime = endTime - (spc * limit);
     const feedSym = forceRawSymbol ? symbol : getFeedSymbol(symbol);
 
-    const targetUrl = `${state.settings.apiUrl}/v3/history/candles?resolution=${mappedRes}&symbol=${encodeURIComponent(feedSym)}&start=${startTime}&end=${endTime}`;
+    const targetUrl = `${state.settings.apiUrl}/v2/history/candles?resolution=${mappedRes}&symbol=${encodeURIComponent(feedSym)}&start=${startTime}&end=${endTime}`;
     const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
 
     try {
@@ -357,7 +357,7 @@ const JewelsApp = (() => {
   async function fetchTicker() {
     if (state.symbol !== ANALYSIS_SYMBOL) throw new Error('Jewels v3 supports XAUUSD only.');
     try {
-      const targetUrl = `${state.settings.apiUrl}/v3/tickers/${state.symbol}`;
+      const targetUrl = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
       const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
       let resp = null;
       try {
@@ -512,7 +512,7 @@ const JewelsApp = (() => {
     // 2. Ticker feed (real-time mark/last price ticks — skip if already handled as candlestick)
     const isTicker = !isCandle && (
       data.type === 'ticker' ||
-      data.type === 'v3/ticker' ||
+      data.type === 'v2/ticker' ||
       data.channel === 'v2/ticker' ||
       data.channel === 'ticker' ||
       (data.symbol && (data.mark_price || data.last_price || data.close))
