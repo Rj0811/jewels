@@ -103,6 +103,17 @@
       setStatus('Waiting for at least 60 completed real bars on each required timeframe');
       return;
     }
+    const freshnessSeconds = { '1m': 180, '5m': 600, '15m': 1800, '1h': 7200 };
+    const stale = required.filter(tf => {
+      const rows = tf === '1m' ? candles : candlesByTF[tf];
+      const last = rows[rows.length - 1];
+      const barCloseTime = Number(last.time) + ({ '1m': 60, '5m': 300, '15m': 900, '1h': 3600 }[tf]);
+      return now - barCloseTime > freshnessSeconds[tf];
+    });
+    if (stale.length) {
+      setStatus(`Stale market data on ${stale.join(', ')}; paper update skipped`);
+      return;
+    }
 
     const newest = candles[candles.length - 1].time;
     const updateKey = `${analysisPayload.symbol}:${newest}`;
