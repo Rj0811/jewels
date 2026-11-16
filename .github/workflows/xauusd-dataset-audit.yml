@@ -1,0 +1,22 @@
+name: XAUUSD dataset integrity audit
+
+on:
+  push:
+    branches:
+      - xauusd-tickerlayer-dataset-2026-05-16-to-2026-11-15
+    paths:
+      - "data/xauusd/tickerlayer/**"
+      - "scripts/audit_xauusd_dataset.py"
+      - ".github/workflows/xauusd-dataset-audit.yml"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit all XAUUSD timeframes
+        run: python scripts/audit_xauusd_dataset.py
