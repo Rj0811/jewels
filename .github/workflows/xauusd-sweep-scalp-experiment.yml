@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - xauusd-sweep-scalp-experiment
+      - xauusd-sweep-selectivity-experiment
     paths:
       - "scripts/run_xauusd_sweep_scalp_backtest.py"
       - "data/xauusd/tickerlayer/**"
