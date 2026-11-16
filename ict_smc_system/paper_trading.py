@@ -80,7 +80,7 @@ def _fvg_trigger(m1: list[dict[str, float]], times: list[int],
     return None
 
 
-def find_paper_setups(bars: dict[str, list[dict[str, float]]]) -> list[dict[str, Any]]:
+def find_paper_setups(bars: dict[str, list[dict[str, float]]], start_after: int | None = None) -> list[dict[str, Any]]:
     """Find completed-bar setups; no incomplete higher-timeframe bar is used."""
     m1, m5, m15, h1 = (bars[key] for key in ("1m", "5m", "15m", "1h"))
     if min(len(m1), len(m5), len(m15), len(h1)) < 60:
@@ -142,11 +142,15 @@ def find_paper_setups(bars: dict[str, list[dict[str, float]]]) -> list[dict[str,
         stop = extreme + stop_buffer if direction == "bearish" else extreme - stop_buffer
         if (direction == "bearish" and stop <= entry) or (direction == "bullish" and stop >= entry):
             continue
+        entry_time = int(m1[entry_idx]["time"])
+        # Ignore pre-session historical setups without letting them block new paper signals.
+        if start_after is not None and entry_time <= start_after:
+            continue
         setups.append({
             "direction": direction, "sweep_time": int(sweep["time"]), "sweep_level": level,
             "sweep_extreme": extreme, "trigger_time": int(trigger["time"]),
             "fvg_low": trigger["low"], "fvg_high": trigger["high"],
-            "retest_time": int(retest["time"]), "entry_time": int(m1[entry_idx]["time"]),
+            "retest_time": int(retest["time"]), "entry_time": entry_time,
             "entry": entry, "stop": stop, "stop_distance": abs(stop - entry),
             "bias_15m": bias15, "counter_15m": bias15 not in (direction, "neutral")
         })
@@ -193,13 +197,13 @@ class PaperTradingLedger:
     def update(self, symbol: str, bars: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
         if not all(bars.get(tf) for tf in TF_SECONDS):
             return self.summary(reason="waiting_for_1m_5m_15m_1h_history")
-        setups = find_paper_setups(bars)
         ledger = self._read()
         m1 = bars["1m"]
         # Start forward-only paper tracking on the first observed completed 1m bar;
         # never backfill simulated trades from the chart history on startup.
         if "started_at" not in ledger:
             ledger["started_at"] = int(m1[-1]["time"])
+        setups = find_paper_setups(bars, start_after=ledger["started_at"])
         existing = {trade["trade_id"]: trade for trade in ledger["trades"]}
         for setup in setups:
             if setup["entry_time"] <= ledger["started_at"] or setup["entry_time"] > m1[-1]["time"]:
