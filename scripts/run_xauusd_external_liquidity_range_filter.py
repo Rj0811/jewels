@@ -102,18 +102,34 @@ def qualify_external(setup, bars):
     pdh_pdl = False
     if day:
         pdh, pdl, prior_day = day
+        current_day_prior = [b for b in m5 if
+            datetime.fromtimestamp(b["time"], timezone.utc).date() ==
+            datetime.fromtimestamp(setup["sweep_time"], timezone.utc).date()
+            and b["time"] < setup["sweep_time"]]
         if setup["direction"] == "bearish":
-            pdh_pdl = sweep["high"] > pdh and sweep["close"] < pdh
+            untouched = not any(b["high"] > pdh for b in current_day_prior)
+            pdh_pdl = untouched and sweep["high"] > pdh and sweep["close"] < pdh
         else:
-            pdh_pdl = sweep["low"] < pdl and sweep["close"] > pdl
+            untouched = not any(b["low"] < pdl for b in current_day_prior)
+            pdh_pdl = untouched and sweep["low"] < pdl and sweep["close"] > pdl
     sh, sl = confirmed_hourly_swings(h1, setup["sweep_time"])
     swing = False
     if setup["direction"] == "bearish":
-        prior = [level for _, level in sh]
-        swing = any(sweep["high"] > level and sweep["close"] < level for level in prior)
+        for confirmed_at, level in sh:
+            not_previously_taken = not any(
+                b["high"] > level for b in m5
+                if confirmed_at <= b["time"] < setup["sweep_time"])
+            if not_previously_taken and sweep["high"] > level and sweep["close"] < level:
+                swing = True
+                break
     else:
-        prior = [level for _, level in sl]
-        swing = any(sweep["low"] < level and sweep["close"] > level for level in prior)
+        for confirmed_at, level in sl:
+            not_previously_taken = not any(
+                b["low"] < level for b in m5
+                if confirmed_at <= b["time"] < setup["sweep_time"])
+            if not_previously_taken and sweep["low"] < level and sweep["close"] > level:
+                swing = True
+                break
     regime = regime_features(h1, setup["sweep_time"] + 300)
     return {
         **setup,
