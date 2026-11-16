@@ -5,7 +5,7 @@
 
 'use strict';
 
-const ANALYSIS_SYMBOL = 'PAXGUSD';
+const ANALYSIS_SYMBOL = 'XAUUSD';
 
 const JewelsApp = (() => {
 
@@ -14,7 +14,7 @@ const JewelsApp = (() => {
   // ═══════════════════════════════════════════════════════════
   const state = {
     symbol: ANALYSIS_SYMBOL,
-    priceSource: 'mark',           // 'mark' (Delta App default: MARK:PAXGUSD) or 'last' (PAXGUSD)
+    priceSource: 'mark',           // 'mark' (Delta App default: MARK:XAUUSD) or 'last' (XAUUSD)
     activeTimeframe: '15m',
     mtfTimeframes: ['15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
@@ -262,7 +262,7 @@ const JewelsApp = (() => {
   }
 
   async function fetchCandles(symbol, resolution, limit = 1000, forceRawSymbol = false) {
-    if (String(symbol).toUpperCase() !== ANALYSIS_SYMBOL) throw new Error('Jewels v2 supports PAXGUSD only.');
+    if (String(symbol).toUpperCase() !== ANALYSIS_SYMBOL) throw new Error('Jewels v3 supports XAUUSD only.');
     const endTime = Math.floor(Date.now() / 1000);
     // Estimate start time based on resolution
     const secondsPerCandle = {
@@ -275,7 +275,7 @@ const JewelsApp = (() => {
     const startTime = endTime - (spc * limit);
     const feedSym = forceRawSymbol ? symbol : getFeedSymbol(symbol);
 
-    const targetUrl = `${state.settings.apiUrl}/v2/history/candles?resolution=${mappedRes}&symbol=${encodeURIComponent(feedSym)}&start=${startTime}&end=${endTime}`;
+    const targetUrl = `${state.settings.apiUrl}/v3/history/candles?resolution=${mappedRes}&symbol=${encodeURIComponent(feedSym)}&start=${startTime}&end=${endTime}`;
     const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
 
     try {
@@ -355,9 +355,9 @@ const JewelsApp = (() => {
    * Fetch ticker data for live price, 24h high/low/volume.
    */
   async function fetchTicker() {
-    if (state.symbol !== ANALYSIS_SYMBOL) throw new Error('Jewels v2 supports PAXGUSD only.');
+    if (state.symbol !== ANALYSIS_SYMBOL) throw new Error('Jewels v3 supports XAUUSD only.');
     try {
-      const targetUrl = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
+      const targetUrl = `${state.settings.apiUrl}/v3/tickers/${state.symbol}`;
       const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
       let resp = null;
       try {
@@ -407,8 +407,8 @@ const JewelsApp = (() => {
           type: 'subscribe',
           payload: {
             channels: [
-              ...Array.from(new Set(['1m', '5m', '15m', res])).map(tf => ({ name: `candlestick_${tf}`, symbols: [feedSym] })),
-              { name: 'v2/ticker', symbols: [state.symbol] }
+              ...Array.from(new Set(['1m', '5m', '15m', '1h', res])).map(tf => ({ name: `candlestick_${tf}`, symbols: [feedSym] })),
+              { name: 'v3/ticker', symbols: [state.symbol] }
             ]
           }
         };
@@ -493,7 +493,7 @@ const JewelsApp = (() => {
           volume: parseFloat(candle.volume || candle.v || 0)
         };
         const channelText = `${data.type || ''} ${data.channel || ''}`;
-        const tfMatch = channelText.match(/candlestick_(1m|5m|15m)/);
+        const tfMatch = channelText.match(/candlestick_(1m|5m|15m|1h)/);
         const candleTf = tfMatch ? tfMatch[1] : null;
         if (candleTf) {
           const rows = state.candlesByTF[candleTf] || [];
@@ -512,8 +512,8 @@ const JewelsApp = (() => {
     // 2. Ticker feed (real-time mark/last price ticks — skip if already handled as candlestick)
     const isTicker = !isCandle && (
       data.type === 'ticker' ||
-      data.type === 'v2/ticker' ||
-      data.channel === 'v2/ticker' ||
+      data.type === 'v3/ticker' ||
+      data.channel === 'v3/ticker' ||
       data.channel === 'ticker' ||
       (data.symbol && (data.mark_price || data.last_price || data.close))
     );
@@ -2044,14 +2044,14 @@ const JewelsApp = (() => {
       if (!candles.length) {
         state.candles = [];
         state.candlesByTF = {};
-        const scalpRows = await Promise.all(['15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
+        const scalpRows = await Promise.all(['1h', '15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
         scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
         await runScalpAnalysis();
         if (candleSeries) candleSeries.setData([]);
         if (volumeSeries) volumeSeries.setData([]);
         document.getElementById('statusCandles').textContent = '0 candles';
-        document.getElementById('statusAnalysis').textContent = 'Analysis: Waiting for PAXGUSD feed';
-        showNotification('No PAXGUSD candles received for the selected chart timeframe. Synthetic/demo candles are disabled in v2.', 'warning');
+        document.getElementById('statusAnalysis').textContent = 'Analysis: Waiting for XAUUSD feed';
+        showNotification('No XAUUSD candles received for the selected chart timeframe. Synthetic/demo candles are disabled in v3.', 'warning');
         state.isLoading = false;
         return;
       }
@@ -2089,7 +2089,7 @@ const JewelsApp = (() => {
       await fetchMTFData();
       // Scalp workflow always consumes its own 15m / 5m / 1m history,
       // independent of whichever timeframe is currently shown on the chart.
-      const scalpRows = await Promise.all(['15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
+      const scalpRows = await Promise.all(['1h', '15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
       scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
       await runScalpAnalysis();
 
@@ -2097,7 +2097,7 @@ const JewelsApp = (() => {
       const activeMins = parseTfMinutes(state.activeTimeframe);
       state.mtfTimeframes.forEach(tf => {
         if (parseTfMinutes(tf) > activeMins) {
-          // v2 never substitutes synthetic candles for missing PAXGUSD market data.
+          // v3 never substitutes synthetic candles for missing XAUUSD market data.
         }
       });
 
@@ -2115,12 +2115,12 @@ const JewelsApp = (() => {
     } catch (err) {
       console.error('Data load error:', err);
       showNotification(`Error loading data: ${err.message}`, 'error');
-      // Do not analyse synthetic data: v2 is strictly PAXGUSD market-data only.
+      // Do not analyse synthetic data: v3 is strictly XAUUSD market-data only.
       state.candles = [];
       state.candlesByTF = {};
       if (candleSeries) candleSeries.setData([]);
       if (volumeSeries) volumeSeries.setData([]);
-      document.getElementById('statusAnalysis').textContent = 'Analysis: PAXGUSD feed unavailable';
+      document.getElementById('statusAnalysis').textContent = 'Analysis: XAUUSD feed unavailable';
     }
 
     state.isLoading = false;
@@ -2128,9 +2128,9 @@ const JewelsApp = (() => {
 
   async function runScalpAnalysis() {
     if (state.symbol !== ANALYSIS_SYMBOL) return;
-    const required = ['15m', '5m', '1m'];
+    const required = ['1h', '15m', '5m', '1m'];
     if (required.some(tf => !Array.isArray(state.candlesByTF[tf]) || !state.candlesByTF[tf].length)) {
-      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for PAXGUSD 15m / 5m / 1m history' });
+      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for XAUUSD 15m / 5m / 1m history' });
       return;
     }
     try {
@@ -2139,6 +2139,7 @@ const JewelsApp = (() => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol: ANALYSIS_SYMBOL, candlesByTF: {
           '15m': state.candlesByTF['15m'].slice(-300),
+          '1h': state.candlesByTF['1h'].slice(-300),
           '5m': state.candlesByTF['5m'].slice(-300),
           '1m': state.candlesByTF['1m'].slice(-300)
         } })
@@ -2167,8 +2168,9 @@ const JewelsApp = (() => {
     set('scalpEntry', result.entry);
     set('scalpStop', result.stopLoss);
     set('scalpTarget', result.takeProfit);
+    set('scalpPartial', result.partialTakeProfit);
     set('scalpRR', result.riskReward ? `1:${result.riskReward}` : '—');
-    set('scalpCounts', result.timeframes ? `Closed bars · 15m ${result.timeframes['15m'] || 0} / 5m ${result.timeframes['5m'] || 0} / 1m ${result.timeframes['1m'] || 0}` : '');
+    set('scalpCounts', result.timeframes ? `Closed bars · 1H ${result.timeframes['1h'] || 0} / 15m ${result.timeframes['15m'] || 0} / 5m ${result.timeframes['5m'] || 0} / 1m ${result.timeframes['1m'] || 0}` : '');
     const badge = document.getElementById('scalpStatus');
     if (badge) badge.dataset.state = status;
   }
@@ -2176,7 +2178,7 @@ const JewelsApp = (() => {
   async function runAnalysis() {
     if (state.symbol !== ANALYSIS_SYMBOL) {
       state.symbol = ANALYSIS_SYMBOL;
-      showNotification('Jewels v2 supports PAXGUSD only.', 'warning');
+      showNotification('Jewels v3 supports XAUUSD only.', 'warning');
       return;
     }
     if (!state.candles.length) return;
@@ -2246,7 +2248,7 @@ const JewelsApp = (() => {
       'ETHUSD': { base: 3200, vol: 0.0045 },
       'SOLUSD': { base: 180, vol: 0.006 },
       'XAUUSD': { base: 2685, vol: 0.0015 },
-      'PAXGUSD': { base: 2685, vol: 0.0015 },
+      'XAUUSD': { base: 2685, vol: 0.0015 },
       'XRPUSD': { base: 0.58, vol: 0.005 },
       'BNBUSD': { base: 585, vol: 0.004 },
       'LINKUSD': { base: 16.5, vol: 0.005 },
@@ -2479,7 +2481,7 @@ const JewelsApp = (() => {
       'ETHUSD': 'Ξ',
       'SOLUSD': '◎',
       'XAUUSD': '🪙',
-      'PAXGUSD': '🟡',
+      'XAUUSD': '🟡',
       'XRPUSD': '✕',
       'BNBUSD': '⬡',
       'LINKUSD': '⬡',
