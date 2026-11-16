@@ -144,6 +144,10 @@ def select(name, x):
     adx, er, atrr = x["regime_adx"], x["regime_efficiency"], x["regime_atr_ratio"]
     enough = adx is not None and er is not None and atrr is not None
     if name == "baseline": return True
+    if name == "baseline_adx_ge_18": return enough and adx >= 18
+    if name == "baseline_efficiency_ge_0_20": return enough and er >= 0.20
+    if name == "baseline_atr_ratio_ge_0_70": return enough and atrr >= 0.70
+    if name == "baseline_combined_trend_regime": return enough and adx >= 18 and er >= 0.20 and atrr >= 0.70
     if name == "previous_day_external": return x["external_pdh_pdl"]
     if name == "confirmed_1h_swing_external": return x["external_1h_swing"]
     if name == "any_external": return x["external_any"]
@@ -168,7 +172,9 @@ def main():
     devdays = max(1, (split-start)//86400+1)
     testdays = max(1, (end-split)//86400+1)
     variants = [
-        "baseline", "previous_day_external", "confirmed_1h_swing_external", "any_external",
+        "baseline", "baseline_adx_ge_18", "baseline_efficiency_ge_0_20",
+        "baseline_atr_ratio_ge_0_70", "baseline_combined_trend_regime",
+        "previous_day_external", "confirmed_1h_swing_external", "any_external",
         "external_adx_ge_18", "external_efficiency_ge_0_20",
         "external_atr_ratio_ge_0_70", "external_combined_trend_regime",
     ]
