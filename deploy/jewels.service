@@ -1,0 +1,36 @@
+[Unit]
+Description=Jewels XAUUSD Paper Trading Analysis Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jewels
+Group=jewels
+WorkingDirectory=/opt/jewels
+EnvironmentFile=/etc/jewels/jewels.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/jewels/.venv/bin/python /opt/jewels/server.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0027
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectKernelLogs=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadOnlyPaths=/opt/jewels
+ReadWritePaths=/var/lib/jewels
+
+[Install]
+WantedBy=multi-user.target
