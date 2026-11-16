@@ -56,9 +56,9 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             resp = {
                 "status": "ok",
-                "engine": "Python ict_smc_system Core v2.0",
-                "version": "v2",
-                "symbol": "PAXGUSD",
+                "engine": "Python ict_smc_system Core v3.0",
+                "version": "v3",
+                "symbol": "XAUUSD",
                 "message": "Unified Quant Engine Connected"
             }
             self.wfile.write(json.dumps(resp).encode("utf-8"))
@@ -127,8 +127,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                     return
                 body = self.rfile.read(content_length).decode("utf-8")
                 payload = json.loads(body) if body else {}
-                from ict_smc_system.scalp import analyze_paxg_scalp
-                result = analyze_paxg_scalp(
+                from ict_smc_system.scalp import analyze_xauusd_hybrid
+                result = analyze_xauusd_hybrid(
                     payload.get("candlesByTF", {}),
                     symbol=payload.get("symbol", ""),
                 )
@@ -156,11 +156,11 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 payload = json.loads(body) if body else {}
 
                 symbol = str(payload.get("symbol", "")).upper()
-                if symbol != "PAXGUSD":
+                if symbol != "XAUUSD":
                     self.send_response(400)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
-                    self.wfile.write(json.dumps({"status": "error", "message": "Jewels v2 analyses PAXGUSD only."}).encode("utf-8"))
+                    self.wfile.write(json.dumps({"status": "error", "message": "Jewels v3 analyses XAUUSD only."}).encode("utf-8"))
                     return
 
                 candles = payload.get("candles", [])
@@ -169,8 +169,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
 
                 # Run Python Quant Engine
                 result = analyzer.run_full_analysis(candles, candles_by_tf, current_tf)
-                result["symbol"] = "PAXGUSD"
-                result["version"] = "v2"
+                result["symbol"] = "XAUUSD"
+                result["version"] = "v3"
 
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
