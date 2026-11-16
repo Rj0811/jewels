@@ -2104,6 +2104,11 @@ const JewelsApp = (() => {
   }
 
   async function runAnalysis() {
+    if (state.symbol !== ANALYSIS_SYMBOL) {
+      state.symbol = ANALYSIS_SYMBOL;
+      showNotification('Jewels v2 supports PAXGUSD only.', 'warning');
+      return;
+    }
     if (!state.candles.length) return;
 
     let analysisResult = null;
@@ -2281,8 +2286,7 @@ const JewelsApp = (() => {
         state.symbol = ANALYSIS_SYMBOL;
         symbolSelect.value = ANALYSIS_SYMBOL;
         state.candlesByTF = {};
-        state.symbol = ANALYSIS_SYMBOL;
-    updateSymbolIcon(state.symbol);
+        updateSymbolIcon(state.symbol);
         loadData();
         // Reconnect WS for new symbol
         connectWebSocket();
