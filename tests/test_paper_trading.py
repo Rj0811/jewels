@@ -30,6 +30,7 @@ class PaperTradingLedgerTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as directory:
             ledger = PaperTradingLedger(Path(directory) / "trades.json", spread_points=0.5)
+            ledger._write({"schema_version": 1, "mode": "paper_only", "started_at": -1, "trades": []})
             with patch("ict_smc_system.paper_trading.find_paper_setups", return_value=[setup]):
                 first = ledger.update("XAUUSD", base_bars)
                 second = ledger.update("XAUUSD", base_bars)
