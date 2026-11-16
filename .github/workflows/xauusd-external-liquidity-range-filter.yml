@@ -1,0 +1,68 @@
+name: XAUUSD external liquidity and range filter backtest
+
+on:
+  push:
+    branches:
+      - xauusd-external-liquidity-range-filter
+  workflow_dispatch:
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run external liquidity and range filter replay
+        run: python scripts/run_xauusd_external_liquidity_range_filter.py > /tmp/backtest.json
+      - name: Write report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path('/tmp/backtest.json').read_text())
+          lines=[
+            '# XAUUSD External Liquidity + Range Filter Backtest',
+            '',
+            '**Research only. No strategy is approved for live execution.**',
+            '',
+            f"- Dataset: {p['dataset_window_utc'][0]} to {p['dataset_window_utc'][1]}",
+            f"- OOS starts: {p['oos_start_utc']}",
+            f"- Baseline candidates: {p['baseline_candidates']}",
+            f"- Previous-day external candidates: {p['external_pdh_pdl_candidates']}",
+            f"- Confirmed 1h swing candidates: {p['external_1h_swing_candidates']}",
+            f"- Any external candidates: {p['external_any_candidates']}",
+            '',
+            'All variants retain the same entry, stop, target, time-stop, single-position and stop-first OHLC assumptions.',
+            'Costs shown are 0 and 0.63 points; 0.63 is a sensitivity case, not historical spread data.',
+            '',
+            '## Out-of-sample results',
+            '',
+            '| Variant | Target | Cost | Trades | Win % | PF | Expectancy R | Max DD R | Trades/day |',
+            '|---|---:|---:|---:|---:|---:|---:|---:|---:|'
+          ]
+          for key,v in p['results'].items():
+            if '_spread_0.0' not in key: continue
+            name, target, cost = key.rsplit('_target_',1)[0], *key.rsplit('_target_',1)[1].split('_spread_')
+            m=v['out_of_sample_30pct']
+            lines.append(f"| {name} | {target} | {cost} | {m['trades']} | {m['win_rate_pct']:.2f} | {m['profit_factor']:.3f} | {m['expectancy_r']:.4f} | {m['max_drawdown_r']:.3f} | {m['trades_per_day']:.3f} |")
+          lines += ['', '## Cost sensitivity (0.63 points)', '', '| Variant | Target | Trades | PF | Expectancy R | Max DD R |', '|---|---:|---:|---:|---:|---:|']
+          for key,v in p['results'].items():
+            if '_spread_0.63' not in key: continue
+            name, target, cost = key.rsplit('_target_',1)[0], *key.rsplit('_target_',1)[1].split('_spread_')
+            m=v['out_of_sample_30pct']
+            lines.append(f"| {name} | {target} | {m['trades']} | {m['profit_factor']:.3f} | {m['expectancy_r']:.4f} | {m['max_drawdown_r']:.3f} |")
+          lines += ['', '## Definitions and caveats', '']
+          for k,v in p['definitions'].items(): lines.append(f"- **{k}:** {v}")
+          lines += ['', 'OHLC-only data cannot model historical bid/ask, commissions, swap, latency, or intrabar ordering beyond the conservative stop-first rule. Thresholds are exploratory and require independent forward validation.']
+          Path('reports/xauusd_external_liquidity_range_filter.md').write_text('\n'.join(lines)+'\n')
+          Path('reports/xauusd_external_liquidity_range_filter.json').write_text(json.dumps(p,indent=2)+'\n')
+          PY
+      - name: Upload replay artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-external-liquidity-range-filter
+          path: |
+            reports/xauusd_external_liquidity_range_filter.md
+            reports/xauusd_external_liquidity_range_filter.json
