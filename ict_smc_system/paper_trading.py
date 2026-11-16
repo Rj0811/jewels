@@ -195,12 +195,12 @@ class PaperTradingLedger:
             return self.summary(reason="waiting_for_1m_5m_15m_1h_history")
         setups = find_paper_setups(bars)
         ledger = self._read()
+        m1 = bars["1m"]
         # Start forward-only paper tracking on the first observed completed 1m bar;
         # never backfill simulated trades from the chart history on startup.
         if "started_at" not in ledger:
             ledger["started_at"] = int(m1[-1]["time"])
         existing = {trade["trade_id"]: trade for trade in ledger["trades"]}
-        m1 = bars["1m"]
         for setup in setups:
             if setup["entry_time"] <= ledger["started_at"] or setup["entry_time"] > m1[-1]["time"]:
                 continue
