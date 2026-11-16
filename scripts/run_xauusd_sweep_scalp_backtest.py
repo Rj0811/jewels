@@ -125,13 +125,14 @@ def find_setups(bars):
     return setups
 
 def evaluate(setups,m1,target,spread):
-    results=[]; next_free=0
+    results=[]; next_free=0; m1_times=[x["time"] for x in m1]
     for s in setups:
         if s["entry_time"]<next_free:continue
         long=s["direction"]=="bullish"; entry=s["entry"]; stop=s["stop"]
         tp=entry+target if long else entry-target
         outcome=None; exit_price=None; exit_time=None
-        path=[x for x in m1 if x["time"]>=s["entry_time"]][:TIME_STOP]
+        start_idx=bisect.bisect_left(m1_times,s["entry_time"])
+        path=m1[start_idx:start_idx+TIME_STOP]
         for b in path:
             sh=b["low"]<=stop if long else b["high"]>=stop
             th=b["high"]>=tp if long else b["low"]<=tp
