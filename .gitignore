@@ -8,3 +8,5 @@ node_modules/
 dist/
 build/
 
+# Local-only paper trading state; never commit simulated trade logs.
+data/paper_trading/
