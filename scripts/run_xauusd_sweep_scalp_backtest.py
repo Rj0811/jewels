@@ -197,6 +197,19 @@ def main():
           report["filter_results"][f"{fname}_target_{target}_spread_{cost}"]={
             "development_70pct":metrics(fd,devdays),"out_of_sample_30pct":metrics(fo,testdays),
             "combined":metrics(fts,days),"candidate_setups":len(chosen)}
+    forward_start=int(datetime(2026,11,16,tzinfo=timezone.utc).timestamp())
+    forward_setups=[x for x in setups if x["entry_time"]>=forward_start]
+    forward_end=m1[-1]["time"]
+    forward_days=max(1,(forward_end-forward_start)//86400+1)
+    report["forward_validation"]={"start_utc":"2026-11-16T00:00:00+00:00",
+      "last_bar_utc":datetime.fromtimestamp(forward_end,timezone.utc).isoformat(),
+      "candidate_setups":len(forward_setups),"results":{}}
+    for target in (5,10):
+      for cost in (0,SPREAD_POINTS):
+        for fname,fn in filters.items():
+          chosen=[x for x in forward_setups if fn(x)]
+          fts=evaluate(chosen,m1,target,cost)
+          report["forward_validation"]["results"][f"{fname}_target_{target}_spread_{cost}"]=metrics(fts,forward_days)
     OUT.parent.mkdir(exist_ok=True);OUT.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     summary={k:v for k,v in report.items() if k not in ("setups",)}
     for v in summary["results"].values():v.pop("trade_log",None)
