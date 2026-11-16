@@ -5,13 +5,15 @@
 
 'use strict';
 
+const ANALYSIS_SYMBOL = 'PAXGUSD';
+
 const JewelsApp = (() => {
 
   // ═══════════════════════════════════════════════════════════
   // STATE
   // ═══════════════════════════════════════════════════════════
   const state = {
-    symbol: 'PAXGUSD',
+    symbol: ANALYSIS_SYMBOL,
     priceSource: 'mark',           // 'mark' (Delta App default: MARK:PAXGUSD) or 'last' (PAXGUSD)
     activeTimeframe: '15m',
     mtfTimeframes: ['15m', '1h', '4h', '1d'],
@@ -258,6 +260,7 @@ const JewelsApp = (() => {
   }
 
   async function fetchCandles(symbol, resolution, limit = 1000, forceRawSymbol = false) {
+    if (String(symbol).toUpperCase() !== ANALYSIS_SYMBOL) throw new Error('Jewels v2 supports PAXGUSD only.');
     const endTime = Math.floor(Date.now() / 1000);
     // Estimate start time based on resolution
     const secondsPerCandle = {
@@ -350,6 +353,7 @@ const JewelsApp = (() => {
    * Fetch ticker data for live price, 24h high/low/volume.
    */
   async function fetchTicker() {
+    if (state.symbol !== ANALYSIS_SYMBOL) throw new Error('Jewels v2 supports PAXGUSD only.');
     try {
       const targetUrl = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
       const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
@@ -2015,6 +2019,7 @@ const JewelsApp = (() => {
   // ═══════════════════════════════════════════════════════════
 
   async function loadData() {
+    state.symbol = ANALYSIS_SYMBOL;
     state.isLoading = true;
     document.getElementById('statusAnalysis').textContent = 'Analysis: Loading…';
 
@@ -2022,12 +2027,17 @@ const JewelsApp = (() => {
       // 1. Fetch primary TF candles (1000 candles for full historical range coverage)
       const candles = await fetchCandles(state.symbol, state.activeTimeframe, 1000);
       if (!candles.length) {
-        // If API fails, generate demo data
-        showNotification('Using demo data — could not reach Delta Exchange API', 'warning');
-        state.candles = generateDemoData(500);
-      } else {
-        state.candles = candles;
+        state.candles = [];
+        state.candlesByTF = {};
+        if (candleSeries) candleSeries.setData([]);
+        if (volumeSeries) volumeSeries.setData([]);
+        document.getElementById('statusCandles').textContent = '0 candles';
+        document.getElementById('statusAnalysis').textContent = 'Analysis: Waiting for PAXGUSD feed';
+        showNotification('No PAXGUSD candles received from Delta Exchange. Synthetic/demo candles are disabled in v2.', 'warning');
+        state.isLoading = false;
+        return;
       }
+      state.candles = candles;
 
       // 2. Set candles on chart
       if (candleSeries) {
@@ -2064,9 +2074,7 @@ const JewelsApp = (() => {
       const activeMins = parseTfMinutes(state.activeTimeframe);
       state.mtfTimeframes.forEach(tf => {
         if (parseTfMinutes(tf) > activeMins) {
-          if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
-            state.candlesByTF[tf] = generateDemoData(300, tf);
-          }
+          // v2 never substitutes synthetic candles for missing PAXGUSD market data.
         }
       });
 
@@ -2084,18 +2092,12 @@ const JewelsApp = (() => {
     } catch (err) {
       console.error('Data load error:', err);
       showNotification(`Error loading data: ${err.message}`, 'error');
-      // Fallback to demo
-      state.candles = generateDemoData(500, state.activeTimeframe);
-      state.mtfTimeframes.forEach(tf => {
-        state.candlesByTF[tf] = generateDemoData(300, tf);
-      });
-      if (candleSeries) {
-        candleSeries.setData(state.candles.map(c => ({
-          time: c.time, open: c.open, high: c.high, low: c.low, close: c.close
-        })));
-      }
-      await runAnalysis();
-      document.getElementById('statusAnalysis').textContent = 'Analysis: Demo Mode';
+      // Do not analyse synthetic data: v2 is strictly PAXGUSD market-data only.
+      state.candles = [];
+      state.candlesByTF = {};
+      if (candleSeries) candleSeries.setData([]);
+      if (volumeSeries) volumeSeries.setData([]);
+      document.getElementById('statusAnalysis').textContent = 'Analysis: PAXGUSD feed unavailable';
     }
 
     state.isLoading = false;
@@ -2273,10 +2275,14 @@ const JewelsApp = (() => {
     // Symbol selector
     const symbolSelect = document.getElementById('symbolSelect');
     if (symbolSelect) {
+      symbolSelect.value = ANALYSIS_SYMBOL;
+      symbolSelect.disabled = true;
       symbolSelect.addEventListener('change', () => {
-        state.symbol = symbolSelect.value;
+        state.symbol = ANALYSIS_SYMBOL;
+        symbolSelect.value = ANALYSIS_SYMBOL;
         state.candlesByTF = {};
-        updateSymbolIcon(state.symbol);
+        state.symbol = ANALYSIS_SYMBOL;
+    updateSymbolIcon(state.symbol);
         loadData();
         // Reconnect WS for new symbol
         connectWebSocket();
