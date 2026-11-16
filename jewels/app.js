@@ -2162,7 +2162,7 @@ const JewelsApp = (() => {
     const status = result.status || 'DATA_INSUFFICIENT';
     set('scalpStatus', status.replaceAll('_', ' '));
     set('scalpStage', result.stage || 'Waiting for market data');
-    set('scalpBias', result.bias ? result.bias.toUpperCase() : '—');
+    set('scalpBias', result.bias1h ? `${result.bias1h.toUpperCase()} / ${String(result.bias15m || '—').toUpperCase()}` : '—');
     set('scalpSweep', result.sweep ? `${result.direction.toUpperCase()} ${Number(result.sweep.level).toFixed(2)} · wick ${Number(result.sweep.extreme).toFixed(2)}` : 'Not confirmed');
     set('scalpTrigger', result.trigger ? `FVG ${Number(result.trigger.low).toFixed(2)}–${Number(result.trigger.high).toFixed(2)}` : 'Not confirmed');
     set('scalpEntry', result.entry);
