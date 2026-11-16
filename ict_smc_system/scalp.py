@@ -1,6 +1,8 @@
-"""PAXGUSD-only, close-confirmed 15m/5m/1m scalp setup analysis.
+"""XAUUSD-only hybrid multi-timeframe scalp analysis (v3).
 
-This module reports analytical setup states only. It never places orders.
+All decisions use completed candles. A 5m liquidity sweep is not actionable
+until its candle has closed; each sweep expires after six 5m bars and can
+produce at most one setup. This module is analytical only and never places orders.
 """
 from __future__ import annotations
 
@@ -8,12 +10,16 @@ from typing import Any, Dict, List, Optional
 import math
 import time
 
-TIMEFRAMES = {"1m": 60, "5m": 300, "15m": 900}
+TIMEFRAMES = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
+SWEEP_LOOKBACK = 20
+SWEEP_EXPIRY_BARS = 6
+TRIGGER_LOOKBACK_1M = 15
+RISK_PERCENT = 0.5
 
 
 def _closed_candles(candles: List[Dict[str, Any]], timeframe: str, now: int) -> List[Dict[str, float]]:
     seconds = TIMEFRAMES[timeframe]
-    result = []
+    deduped: Dict[int, Dict[str, float]] = {}
     for candle in candles or []:
         try:
             stamp = int(float(candle.get("time", 0)))
@@ -26,168 +32,203 @@ def _closed_candles(candles: List[Dict[str, Any]], timeframe: str, now: int) -> 
                 continue
             if values["low"] > min(values["open"], values["close"], values["high"]):
                 continue
-            result.append({"time": stamp, **values})
+            deduped[stamp] = {"time": stamp, **values}
         except (TypeError, ValueError, KeyError, OverflowError):
             continue
-    result.sort(key=lambda item: item["time"])
-    deduped = {}
-    for candle in result:
-        deduped[candle["time"]] = candle
-    return list(deduped.values())
+    return [deduped[key] for key in sorted(deduped)]
 
 
-def _market_bias(candles: List[Dict[str, float]]) -> str:
-    if len(candles) < 20:
+def _ema(values: List[float], period: int) -> float:
+    alpha = 2.0 / (period + 1.0)
+    result = values[0]
+    for value in values[1:]:
+        result = alpha * value + (1.0 - alpha) * result
+    return result
+
+
+def _atr(candles: List[Dict[str, float]], period: int = 14) -> Optional[float]:
+    if len(candles) < period + 1:
+        return None
+    trs = []
+    for i in range(1, len(candles)):
+        bar, prev = candles[i], candles[i - 1]
+        trs.append(max(bar["high"] - bar["low"], abs(bar["high"] - prev["close"]), abs(bar["low"] - prev["close"])))
+    return sum(trs[-period:]) / period
+
+
+def _directional_bias(candles: List[Dict[str, float]]) -> str:
+    if len(candles) < 55:
         return "neutral"
     closes = [c["close"] for c in candles]
-    ema = closes[0]
-    alpha = 2.0 / 21.0
-    for close in closes[1:]:
-        ema = alpha * close + (1.0 - alpha) * ema
-    recent_high = max(c["high"] for c in candles[-6:-1])
-    recent_low = min(c["low"] for c in candles[-6:-1])
+    ema20 = _ema(closes[-60:], 20)
+    ema50 = _ema(closes[-60:], 50)
+    prior_ema20 = _ema(closes[-61:-1], 20) if len(closes) >= 61 else ema20
     last = candles[-1]
-    if last["close"] > ema and last["close"] > recent_high:
+    rising = ema20 > prior_ema20
+    falling = ema20 < prior_ema20
+    if last["close"] > ema20 > ema50 and rising:
         return "bullish"
-    if last["close"] < ema and last["close"] < recent_low:
+    if last["close"] < ema20 < ema50 and falling:
         return "bearish"
     return "neutral"
 
 
-def _find_liquidity_sweep(candles: List[Dict[str, float]], direction: str, lookback: int = 20) -> Optional[Dict[str, float]]:
-    if len(candles) < lookback + 1:
+def _fifteen_minute_alignment(candles: List[Dict[str, float]], direction: str) -> bool:
+    if len(candles) < 25:
+        return False
+    closes = [c["close"] for c in candles]
+    ema20 = _ema(closes[-40:], 20)
+    last = candles[-1]
+    recent_high = max(c["high"] for c in candles[-5:-1])
+    recent_low = min(c["low"] for c in candles[-5:-1])
+    if direction == "bullish":
+        return last["close"] > ema20 and last["close"] > recent_high
+    return last["close"] < ema20 and last["close"] < recent_low
+
+
+def _latest_confirmed_sweep(candles: List[Dict[str, float]], direction: str, decision_time: int) -> Optional[Dict[str, float]]:
+    """Return latest sweep only if it closed before decision_time and has not expired."""
+    eligible = [c for c in candles if c["time"] + TIMEFRAMES["5m"] <= decision_time]
+    if len(eligible) < SWEEP_LOOKBACK + 1:
         return None
-    # Most recent valid sweep is used; levels are computed only from bars before the sweep.
-    for index in range(len(candles) - 1, lookback - 1, -1):
-        prior = candles[index - lookback:index]
-        bar = candles[index]
+    for index in range(len(eligible) - 1, SWEEP_LOOKBACK - 1, -1):
+        bar = eligible[index]
+        age = len(eligible) - 1 - index
+        if age >= SWEEP_EXPIRY_BARS:
+            break
+        prior = eligible[index - SWEEP_LOOKBACK:index]
         if direction == "bullish":
             level = min(c["low"] for c in prior)
             if bar["low"] < level and bar["close"] > level:
-                return {"time": bar["time"], "level": level, "extreme": bar["low"], "close": bar["close"]}
+                return {"time": bar["time"], "confirmedAt": bar["time"] + 300,
+                        "level": level, "extreme": bar["low"], "close": bar["close"],
+                        "ageBars": age}
         else:
             level = max(c["high"] for c in prior)
             if bar["high"] > level and bar["close"] < level:
-                return {"time": bar["time"], "level": level, "extreme": bar["high"], "close": bar["close"]}
+                return {"time": bar["time"], "confirmedAt": bar["time"] + 300,
+                        "level": level, "extreme": bar["high"], "close": bar["close"],
+                        "ageBars": age}
     return None
 
 
-def _find_displacement_fvg(candles: List[Dict[str, float]], direction: str, after_time: int) -> Optional[Dict[str, float]]:
+def _find_displacement_fvg(candles: List[Dict[str, float]], direction: str,
+                           after_time: int, atr_1m: Optional[float]) -> Optional[Dict[str, float]]:
     eligible = [c for c in candles if c["time"] > after_time]
     if len(eligible) < 4:
         return None
-    all_candles = candles
-    first_index = max(2, len(all_candles) - 14)
-    for index in range(len(all_candles) - 1, first_index - 1, -1):
-        bar = all_candles[index]
+    start_time = eligible[-TRIGGER_LOOKBACK_1M]["time"] if len(eligible) > TRIGGER_LOOKBACK_1M else eligible[0]["time"]
+    for index in range(len(candles) - 1, 1, -1):
+        bar = candles[index]
+        if bar["time"] < start_time:
+            break
         if bar["time"] <= after_time:
             break
-        history = all_candles[max(0, index - 20):index]
-        if len(history) < 5:
+        history = candles[max(0, index - 20):index]
+        prior = candles[max(0, index - 5):index]
+        if len(history) < 10 or len(prior) < 5:
             continue
         avg_body = sum(abs(c["close"] - c["open"]) for c in history) / len(history)
         body = abs(bar["close"] - bar["open"])
         if avg_body <= 0 or body < avg_body * 1.5:
             continue
-        prior = all_candles[max(0, index - 5):index]
-        if len(prior) < 5:
+        if atr_1m and body < atr_1m * 0.8:
             continue
         if direction == "bullish":
-            gap_low, gap_high = all_candles[index - 2]["high"], bar["low"]
-            structure_break = bar["close"] > max(c["high"] for c in prior)
-            displacement = bar["close"] > bar["open"]
+            gap_low, gap_high = candles[index - 2]["high"], bar["low"]
+            valid = bar["close"] > bar["open"] and bar["close"] > max(c["high"] for c in prior)
         else:
-            gap_low, gap_high = bar["high"], all_candles[index - 2]["low"]
-            structure_break = bar["close"] < min(c["low"] for c in prior)
-            displacement = bar["close"] < bar["open"]
-        if displacement and structure_break and gap_high > gap_low:
-            return {
-                "time": bar["time"],
-                "low": float(gap_low),
-                "high": float(gap_high),
-                "mid": float((gap_low + gap_high) / 2.0),
-                "displacementClose": float(bar["close"]),
-            }
+            gap_low, gap_high = bar["high"], candles[index - 2]["low"]
+            valid = bar["close"] < bar["open"] and bar["close"] < min(c["low"] for c in prior)
+        gap_size = gap_high - gap_low
+        if valid and gap_size > 0 and (not atr_1m or gap_size >= atr_1m * 0.08):
+            return {"time": bar["time"], "low": float(gap_low), "high": float(gap_high),
+                    "mid": float((gap_low + gap_high) / 2.0),
+                    "displacementClose": float(bar["close"]), "size": float(gap_size)}
     return None
 
 
-def analyze_paxg_scalp(candles_by_tf: Dict[str, List[Dict[str, Any]]], symbol: str = "PAXGUSD", now: Optional[int] = None) -> Dict[str, Any]:
-    """Analyse completed 15m bias -> 5m sweep -> 1m displacement/FVG retest."""
-    if str(symbol).upper() != "PAXGUSD":
-        raise ValueError("Jewels v2 scalp analysis supports PAXGUSD only.")
+def analyze_xauusd_hybrid(candles_by_tf: Dict[str, List[Dict[str, Any]]],
+                          symbol: str = "XAUUSD", now: Optional[int] = None) -> Dict[str, Any]:
+    if str(symbol).upper() != "XAUUSD":
+        raise ValueError("Jewels v3 hybrid analysis supports XAUUSD only.")
     now = int(now if now is not None else time.time())
-    closed = {
-        tf: _closed_candles((candles_by_tf or {}).get(tf, []), tf, now)
-        for tf in TIMEFRAMES
-    }
+    closed = {tf: _closed_candles((candles_by_tf or {}).get(tf, []), tf, now) for tf in TIMEFRAMES}
     counts = {tf: len(rows) for tf, rows in closed.items()}
     base = {
-        "symbol": "PAXGUSD",
-        "version": "v2",
-        "timeframes": counts,
-        "closedCandleOnly": True,
-        "bias": "neutral",
-        "direction": None,
-        "status": "DATA_INSUFFICIENT",
-        "stage": "Waiting for completed 15m, 5m and 1m candles",
-        "sweep": None,
-        "trigger": None,
-        "entry": None,
-        "stopLoss": None,
-        "takeProfit": None,
-        "riskReward": None,
-        "lastClosed1m": closed["1m"][-1]["time"] if closed["1m"] else None,
-        "disclaimer": "Analytical setup only. Not an order or a profitability guarantee.",
+        "symbol": "XAUUSD", "version": "v3", "style": "hybrid",
+        "riskPercent": RISK_PERCENT, "timeframes": counts, "closedCandleOnly": True,
+        "bias1h": "neutral", "bias15m": "neutral", "direction": None,
+        "status": "DATA_INSUFFICIENT", "stage": "Waiting for completed 1H, 15m, 5m and 1m candles",
+        "sweep": None, "trigger": None, "entry": None, "stopLoss": None,
+        "partialTakeProfit": None, "takeProfit": None, "riskReward": None,
+        "setupExpiresAt": None, "disclaimer": "Analysis only. Moderate test risk is 0.5% per trade; not an order or a profitability guarantee."
     }
-    if counts["15m"] < 20 or counts["5m"] < 21 or counts["1m"] < 30:
+    if counts["1h"] < 55 or counts["15m"] < 25 or counts["5m"] < 21 or counts["1m"] < 40:
         return base
 
-    bias = _market_bias(closed["15m"])
-    base["bias"] = bias
-    if bias == "neutral":
-        base.update(status="NO_TRADE", stage="15m bias is not directional")
+    decision_time = now
+    bias_1h = _directional_bias(closed["1h"])
+    base["bias1h"] = bias_1h
+    if bias_1h == "neutral":
+        base.update(status="NO_TRADE", stage="1H regime is neutral or ranging")
         return base
+    if not _fifteen_minute_alignment(closed["15m"], bias_1h):
+        base["bias15m"] = "unaligned"
+        base.update(status="NO_TRADE", stage="15m structure does not confirm the 1H regime")
+        return base
+    base["bias15m"] = bias_1h
+    base["direction"] = bias_1h
 
-    sweep = _find_liquidity_sweep(closed["5m"], bias)
+    sweep = _latest_confirmed_sweep(closed["5m"], bias_1h, decision_time)
     if not sweep:
-        base.update(status="WAITING_FOR_SWEEP", stage=f"Waiting for a confirmed {bias} 5m liquidity sweep")
+        base.update(status="WAITING_FOR_SWEEP", stage=f"Waiting for a fresh, closed {bias_1h} 5m liquidity sweep")
         return base
-
-    base["direction"] = bias
     base["sweep"] = sweep
-    trigger = _find_displacement_fvg(closed["1m"], bias, int(sweep["time"]))
-    if not trigger:
-        base.update(status="WAITING_FOR_1M_CONFIRMATION", stage="5m sweep confirmed; waiting for 1m displacement and FVG retest")
-        return base
+    base["setupExpiresAt"] = sweep["confirmedAt"] + SWEEP_EXPIRY_BARS * 300
 
-    later = [c for c in closed["1m"] if c["time"] > trigger["time"]]
+    one_minute_after_confirmation = [c for c in closed["1m"] if c["time"] >= sweep["confirmedAt"]]
+    atr1 = _atr(closed["1m"])
+    trigger = _find_displacement_fvg(one_minute_after_confirmation, bias_1h,
+                                     sweep["confirmedAt"] - 60, atr1)
+    if not trigger:
+        base.update(status="WAITING_FOR_1M_CONFIRMATION", stage="5m sweep closed; waiting for fresh 1m displacement/FVG")
+        return base
+    if trigger["time"] >= base["setupExpiresAt"]:
+        base.update(status="NO_TRADE", stage="Sweep expired before 1m displacement")
+        return base
+    base["trigger"] = trigger
+
     retest = None
-    for candle in later:
+    for candle in one_minute_after_confirmation:
+        if candle["time"] <= trigger["time"] or candle["time"] + 60 > now:
+            continue
         overlaps = candle["low"] <= trigger["high"] and candle["high"] >= trigger["low"]
-        holds = candle["close"] >= trigger["mid"] if bias == "bullish" else candle["close"] <= trigger["mid"]
-        if overlaps and holds:
+        candle_range = max(candle["high"] - candle["low"], 1e-9)
+        close_location = (candle["close"] - candle["low"]) / candle_range
+        rejection = (candle["close"] > candle["open"] and close_location >= 0.65) if bias_1h == "bullish" else (candle["close"] < candle["open"] and close_location <= 0.35)
+        if overlaps and rejection:
             retest = candle
             break
     if not retest:
-        base["trigger"] = trigger
-        base.update(status="WAITING_FOR_FVG_RETEST", stage="1m displacement/FVG found; waiting for a close-confirmed retest")
+        base.update(status="WAITING_FOR_FVG_RETEST", stage="Waiting for a close-confirmed directional FVG rejection")
         return base
 
+    atr5 = _atr(closed["5m"])
     entry = trigger["mid"]
-    sweep_range = max(abs(float(sweep["level"]) - float(sweep["extreme"])), entry * 0.0001)
-    stop = float(sweep["extreme"]) - sweep_range * 0.10 if bias == "bullish" else float(sweep["extreme"]) + sweep_range * 0.10
-    risk = entry - stop if bias == "bullish" else stop - entry
+    buffer = max((atr5 or 0.0) * 0.15, entry * 0.00005)
+    stop = float(sweep["extreme"]) - buffer if bias_1h == "bullish" else float(sweep["extreme"]) + buffer
+    risk = entry - stop if bias_1h == "bullish" else stop - entry
     if risk <= 0:
-        base.update(status="NO_TRADE", stage="Invalid risk geometry; no setup")
+        base.update(status="NO_TRADE", stage="Invalid stop geometry")
         return base
-    target = entry + 2.0 * risk if bias == "bullish" else entry - 2.0 * risk
-    base.update(
-        status="SETUP_CONFIRMED",
-        stage="15m bias + 5m sweep + 1m displacement/FVG retest confirmed",
-        trigger={**trigger, "retestTime": retest["time"]},
-        entry=round(entry, 4),
-        stopLoss=round(stop, 4),
-        takeProfit=round(target, 4),
-        riskReward=2.0,
-    )
+    partial = entry + risk if bias_1h == "bullish" else entry - risk
+    target = entry + 2.0 * risk if bias_1h == "bullish" else entry - 2.0 * risk
+    base.update(status="SETUP_CONFIRMED",
+                stage="1H regime + 15m structure + closed 5m sweep + 1m displacement/FVG rejection confirmed",
+                trigger={**trigger, "retestTime": retest["time"], "retestClose": retest["close"]},
+                entry=round(entry, 2), stopLoss=round(stop, 2),
+                partialTakeProfit=round(partial, 2), takeProfit=round(target, 2),
+                riskReward=2.0, breakEvenAfterPartial=True,
+                setupExpiresAt=base["setupExpiresAt"])
     return base
