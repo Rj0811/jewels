@@ -188,6 +188,25 @@
 
         <!-- ANALYSIS PANEL -->
         <div class="panel-content active" id="panelAnalysis">
+          <div class="analysis-card scalp-v2-card" id="cardScalpV2">
+            <div class="card-header">
+              <h3>⚡ PAXGUSD Scalp Workflow</h3>
+              <span class="card-badge" id="scalpStatus" data-state="DATA_INSUFFICIENT">DATA INSUFFICIENT</span>
+            </div>
+            <div class="card-body">
+              <div class="scalp-flow">15m Bias <span>→</span> 5m Liquidity Sweep <span>→</span> 1m Trigger</div>
+              <div class="structure-row"><span class="struct-label">15m Bias</span><span class="struct-value" id="scalpBias">—</span></div>
+              <div class="structure-row"><span class="struct-label">5m Sweep</span><span class="struct-value" id="scalpSweep">—</span></div>
+              <div class="structure-row"><span class="struct-label">1m Displacement / FVG</span><span class="struct-value" id="scalpTrigger">—</span></div>
+              <div class="structure-row"><span class="struct-label">Entry (FVG midpoint)</span><span class="struct-value up" id="scalpEntry">—</span></div>
+              <div class="structure-row"><span class="struct-label">Invalidation</span><span class="struct-value down" id="scalpStop">—</span></div>
+              <div class="structure-row"><span class="struct-label">2R Target</span><span class="struct-value up" id="scalpTarget">—</span></div>
+              <div class="structure-row"><span class="struct-label">Planned R:R</span><span class="struct-value" id="scalpRR">—</span></div>
+              <p class="scalp-stage" id="scalpStage">Waiting for completed PAXGUSD candles</p>
+              <p class="scalp-counts" id="scalpCounts">Close-confirmed candles only</p>
+              <p class="scalp-disclaimer">Analysis only — no orders are placed. Setup confirmation is not a guarantee of outcome.</p>
+            </div>
+          </div>
           <!-- Institutional Execution Model Card (SL / TP) [COMMENTED OUT FOR NOW]
           <div class="analysis-card execution-card" id="cardExecutionPlan">
             <div class="card-header">
