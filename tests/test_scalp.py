@@ -16,15 +16,15 @@ class TestXauusdHybrid(unittest.TestCase):
             analyze_xauusd_hybrid({}, symbol="PAXGUSD", now=9_999_999)
 
     def test_forming_5m_sweep_is_not_confirmed_before_close(self):
-        rows = self.bars(21, 300, 1_000_000)
+        rows = self.bars(11, 300, 1_000_000)
         rows[-1].update(low=98.0, close=100.5)
-        self.assertIsNone(_latest_confirmed_sweep(rows, "bullish", 1_006_100))
-        self.assertIsNotNone(_latest_confirmed_sweep(rows, "bullish", 1_006_300))
+        self.assertIsNone(_latest_confirmed_sweep(rows, "bullish", 1_003_100))
+        self.assertIsNotNone(_latest_confirmed_sweep(rows, "bullish", 1_003_300))
 
-    def test_sweep_expires_after_six_closed_bars(self):
-        rows = self.bars(27, 300, 1_000_000)
-        rows[20].update(low=98.0, close=100.5)
-        self.assertIsNone(_latest_confirmed_sweep(rows, "bullish", 1_008_100))
+    def test_sweep_expires_after_eight_closed_bars(self):
+        rows = self.bars(19, 300, 1_000_000)
+        rows[10].update(low=98.0, close=100.5)
+        self.assertIsNone(_latest_confirmed_sweep(rows, "bullish", 1_005_700))
 
     def test_forming_candles_are_excluded(self):
         now = 2_000_100
