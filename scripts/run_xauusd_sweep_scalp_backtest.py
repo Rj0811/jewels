@@ -34,8 +34,9 @@ def ema(xs,n):
     for x in xs[1:]: v=a*x+(1-a)*v
     return v
 
-def bias_at(hourly, now):
-    rows=[x for x in hourly if x["time"]+3600<=now]
+def bias_at(hourly, now, hourly_times=None):
+    if hourly_times is None: hourly_times=[x["time"] for x in hourly]
+    rows=hourly[:bisect.bisect_right(hourly_times, now-3600)]
     if len(rows)<55:return "neutral"
     c=[x["close"] for x in rows[-60:]]
     e20,e50=ema(c,20),ema(c,50)
@@ -74,11 +75,11 @@ def fvg_trigger(m1, confirm, direction, times):
 
 def find_setups(bars):
     m1,m5,m15,h1=(bars[k] for k in ("1m","5m","15m","1h"))
-    setups=[]; used_until=0; m1_times=[x["time"] for x in m1]
+    setups=[]; used_until=0; m1_times=[x["time"] for x in m1]; h1_times=[x["time"] for x in h1]
     for i,b in enumerate(m5):
         confirm=b["time"]+300
         if confirm<=used_until or i<10:continue
-        direction=bias_at(h1,confirm)
+        direction=bias_at(h1,confirm,h1_times)
         if direction=="neutral":continue
         prev=m5[i-10:i]
         if direction=="bearish":
