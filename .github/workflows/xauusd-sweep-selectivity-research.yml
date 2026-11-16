@@ -6,6 +6,7 @@ on:
     paths:
       - "scripts/run_xauusd_sweep_scalp_backtest.py"
       - "scripts/run_xauusd_sweep_selectivity_research.py"
+      - "scripts/train_xauusd_sweep_ml_filter.py"
       - "data/xauusd/tickerlayer/**"
       - ".github/workflows/xauusd-sweep-selectivity-research.yml"
   workflow_dispatch:
