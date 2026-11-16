@@ -1,0 +1,35 @@
+name: XAUUSD six-month v3 backtest
+
+on:
+  push:
+    branches:
+      - xauusd-tickerlayer-dataset-2026-05-16-to-2026-11-15
+    paths:
+      - "scripts/run_xauusd_v3_backtest.py"
+      - "ict_smc_system/scalp.py"
+      - "data/xauusd/tickerlayer/**"
+      - ".github/workflows/xauusd-six-month-backtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run six-month chronological backtest
+        run: python scripts/run_xauusd_v3_backtest.py
+      - name: Upload backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-v3-six-month-backtest
+          path: |
+            reports/xauusd_v3_six_month_backtest.md
+            reports/xauusd_v3_six_month_backtest.json
+          retention-days: 90
