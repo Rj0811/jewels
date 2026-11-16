@@ -58,6 +58,7 @@ jobs:
           lines += ['', 'OHLC-only data cannot model historical bid/ask, commissions, swap, latency, or intrabar ordering beyond the conservative stop-first rule. Thresholds are exploratory and require independent forward validation.']
           Path('reports/xauusd_external_liquidity_range_filter.md').write_text('\n'.join(lines)+'\n')
           Path('reports/xauusd_external_liquidity_range_filter.json').write_text(json.dumps(p,indent=2)+'\n')
+          print(Path('reports/xauusd_external_liquidity_range_filter.md').read_text())
           PY
       - name: Upload replay artifacts
         uses: actions/upload-artifact@v4
