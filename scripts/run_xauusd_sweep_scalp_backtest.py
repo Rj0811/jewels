@@ -52,7 +52,7 @@ def atr(rows,n=14):
         tr.append(max(b["high"]-b["low"],abs(b["high"]-p["close"]),abs(b["low"]-p["close"])))
     return sum(tr[-n:])/n
 
-def fvg_trigger(m1, confirm, direction, times):
+def fvg_trigger(m1, confirm, direction, times, displacement_mult=1.15, atr_mult=0.4, fvg_atr_min=0.03):
     left=bisect.bisect_left(times, confirm)
     right=bisect.bisect_right(times, confirm+15*60-60)
     for idx in range(max(left,20),right):
@@ -60,20 +60,20 @@ def fvg_trigger(m1, confirm, direction, times):
         hist=m1[max(0,idx-20):idx]; prev=m1[max(0,idx-5):idx]
         avg=sum(abs(x["close"]-x["open"]) for x in hist)/len(hist)
         body=abs(b["close"]-b["open"])
-        if not avg or body<avg*1.15 or body<atr(m1[max(0,idx-15):idx+1])*0.4:continue
+        if not avg or body<avg*displacement_mult or body<atr(m1[max(0,idx-15):idx+1])*atr_mult:continue
         if direction=="bearish":
             lo,hi=b["high"],m1[idx-2]["low"]
             valid=b["close"]<b["open"] and b["close"]<min(x["low"] for x in prev)
         else:
             lo,hi=m1[idx-2]["high"],b["low"]
             valid=b["close"]>b["open"] and b["close"]>max(x["high"] for x in prev)
-        if valid and hi>lo and hi-lo>=0.03*atr(m1[max(0,idx-15):idx+1]):
+        if valid and hi>lo and hi-lo>=fvg_atr_min*atr(m1[max(0,idx-15):idx+1]):
             return {"time":b["time"],"low":lo,"high":hi,"mid":(lo+hi)/2}
     return None
 
 
 
-def find_setups(bars):
+def find_setups(bars, displacement_mult=1.15, atr_mult=0.4, fvg_atr_min=0.03, require_15m_alignment=False, min_sweep_atr=0.0):
     m1,m5,m15,h1=(bars[k] for k in ("1m","5m","15m","1h"))
     setups=[]; used_until=0; m1_times=[x["time"] for x in m1]; h1_times=[x["time"] for x in h1]
     for i,b in enumerate(m5):
@@ -87,7 +87,10 @@ def find_setups(bars):
         else:
             level=min(x["low"] for x in prev); swept=b["low"]<level and b["close"]>level; extreme=b["low"]
         if not swept:continue
-        trig=fvg_trigger(m1,confirm,direction,m1_times)
+        atr5=atr(m5[max(0,i-14):i+1])
+        sweep_depth=(b['high']-level) if direction=='bearish' else (level-b['low'])
+        if min_sweep_atr and (not atr5 or sweep_depth/atr5<min_sweep_atr):continue
+        trig=fvg_trigger(m1,confirm,direction,m1_times,displacement_mult,atr_mult,fvg_atr_min)
         if not trig:continue
         retest=None
         left=bisect.bisect_right(m1_times,trig["time"])
@@ -108,6 +111,7 @@ def find_setups(bars):
         if len(p15)>=25:
             cs=[x["close"] for x in p15[-40:]]; e=ema(cs,20)
             p15_bias="bullish" if cs[-1]>e else "bearish" if cs[-1]<e else "neutral"
+        if require_15m_alignment and p15_bias not in (direction,"neutral"):continue
         buffer=max(0.15*atr([x for x in m5 if x["time"]+300<=confirm][-15:]),0.25)
         stop=extreme+buffer if direction=="bearish" else extreme-buffer
         entry=m1[nxt_idx]["open"]
