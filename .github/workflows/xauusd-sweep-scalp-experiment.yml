@@ -4,6 +4,7 @@ on:
     branches:
       - xauusd-sweep-scalp-experiment
       - xauusd-sweep-selectivity-experiment
+      - xauusd-forward-validation
     paths:
       - "scripts/run_xauusd_sweep_scalp_backtest.py"
       - "data/xauusd/tickerlayer/**"
