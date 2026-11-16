@@ -205,7 +205,10 @@ class PaperTradingLedger:
             ledger["started_at"] = int(m1[-1]["time"])
         setups = find_paper_setups(bars, start_after=ledger["started_at"])
         existing = {trade["trade_id"]: trade for trade in ledger["trades"]}
+        has_open_trade = any(trade["status"] == "OPEN" for trade in existing.values())
         for setup in setups:
+            if has_open_trade:
+                break  # One simulated position at a time; do not stack entries.
             if setup["entry_time"] <= ledger["started_at"] or setup["entry_time"] > m1[-1]["time"]:
                 continue
             trade_id = f"{symbol}:{setup['entry_time']}:{setup['direction']}"
@@ -222,6 +225,7 @@ class PaperTradingLedger:
                 "simulation": True, "broker_order_sent": False
             }
             existing[trade_id] = trade
+            has_open_trade = True
 
         # Re-evaluate all entries against the available post-entry OHLC path.
         for trade in existing.values():
