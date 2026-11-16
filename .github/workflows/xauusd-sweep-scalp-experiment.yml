@@ -1,0 +1,31 @@
+name: XAUUSD sweep scalp experiment
+on:
+  push:
+    branches:
+      - xauusd-sweep-scalp-experiment
+    paths:
+      - "scripts/run_xauusd_sweep_scalp_backtest.py"
+      - "data/xauusd/tickerlayer/**"
+      - ".github/workflows/xauusd-sweep-scalp-experiment.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run unit tests
+        run: python -m unittest tests/test_sweep_scalp.py -v
+      - name: Run historical replay
+        run: python scripts/run_xauusd_sweep_scalp_backtest.py
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-sweep-scalp-experiment
+          path: reports/xauusd_sweep_scalp_backtest.json
+          retention-days: 90
