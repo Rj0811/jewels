@@ -1,0 +1,50 @@
+{
+  "symbol": "XAUUSD",
+  "strategy": "v3 hybrid unchanged signal rules; next available 1m open after retest close",
+  "data_start_utc": "2026-05-17T22:01:00Z",
+  "data_end_utc": "2026-11-15T23:59:00Z",
+  "split_cutoff_utc": "2026-09-22T01:21:00Z",
+  "bars": {
+    "1m": 178125,
+    "5m": 35767,
+    "15m": 12003,
+    "1h": 3085
+  },
+  "development_70pct": {
+    "trades": 38,
+    "win_rate_pct": 52.63,
+    "profit_factor": 1.462,
+    "net_r": 8.319,
+    "expectancy_r": 0.2189,
+    "max_drawdown_r": 4.5,
+    "avg_trades_per_calendar_day": 0.297
+  },
+  "out_of_sample_30pct": {
+    "trades": 23,
+    "win_rate_pct": 52.17,
+    "profit_factor": 1.128,
+    "net_r": 1.409,
+    "expectancy_r": 0.0613,
+    "max_drawdown_r": 3,
+    "avg_trades_per_calendar_day": 0.418
+  },
+  "combined": {
+    "trades": 61,
+    "win_rate_pct": 52.46,
+    "profit_factor": 1.335,
+    "net_r": 9.728,
+    "expectancy_r": 0.1595,
+    "max_drawdown_r": 4.5,
+    "avg_trades_per_calendar_day": 0.333
+  },
+  "risk_percent_per_trade_assumption": 0.5,
+  "spread_costs": "excluded",
+  "exit_model": "50% at +1R; remainder stop to breakeven; remainder 50% at +2R; 240-bar time stop",
+  "limitations": [
+    "Gross only; excludes spread, commissions, swap and slippage.",
+    "OHLC intrabar ordering ambiguous; stop-first assumption.",
+    "Missing minute intervals not filled.",
+    "Structural audit passed; complete market-candle coverage not proven.",
+    "23 out-of-sample trades is a small sample; no edge guarantee."
+  ]
+}
