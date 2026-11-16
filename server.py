@@ -4,6 +4,8 @@ Serves the Jewels Web Dashboard and provides a high-performance REST API
 backed directly by the Python ict_smc_system quant engine.
 """
 
+import csv
+import io
 import os
 import sys
 import json
@@ -13,32 +15,35 @@ import urllib.request
 import urllib.error
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-# Ensure project root is in sys.path
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from ict_smc_system.analyzer import QuantAnalyzer
+from ict_smc_system.paper_trading import PaperTradingLedger
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("JewelsServer")
 
-# Initialize Python Quant Analyzer Singleton
 analyzer = QuantAnalyzer()
+paper_ledger = PaperTradingLedger()
 
 
 class JewelsRequestHandler(SimpleHTTPRequestHandler):
-    """
-    HTTP Request Handler combining static web file serving
-    and live quantitative pattern recognition API endpoints.
-    """
+    """Static dashboard, analysis API, and explicitly opt-in paper ledger."""
 
     def __init__(self, *args, **kwargs):
-        # Set directory to project root
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
+    def _send_json(self, status_code, payload):
+        encoded = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
     def end_headers(self):
-        # Add CORS and anti-caching headers for development
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -49,32 +54,54 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        # Health check endpoint
         if self.path == "/api/health":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            resp = {
+            return self._send_json(200, {
                 "status": "ok",
                 "engine": "Python ict_smc_system Core v1.0",
+                "paper_trading": "local_simulation_only",
+                "broker_orders_enabled": False,
                 "message": "Unified Quant Engine Connected"
-            }
-            self.wfile.write(json.dumps(resp).encode("utf-8"))
+            })
+
+        if self.path == "/api/paper-trading":
+            try:
+                return self._send_json(200, paper_ledger.summary())
+            except Exception as exc:
+                logger.error("Paper ledger read failed: %s", exc, exc_info=True)
+                return self._send_json(500, {"status": "error", "message": str(exc)})
+
+        if self.path == "/api/paper-trading.csv":
+            try:
+                ledger = paper_ledger._read()
+                output = io.StringIO()
+                fields = [
+                    "trade_id", "symbol", "direction", "status", "entry_time",
+                    "entry", "stop", "target", "exit_time", "exit_price",
+                    "exit_reason", "gross_points", "spread_assumption_points",
+                    "net_points", "r_multiple_net", "bias_15m", "counter_15m"
+                ]
+                writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(ledger["trades"])
+                body = output.getvalue().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="xauusd-paper-trades.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                logger.error("Paper ledger export failed: %s", exc, exc_info=True)
+                return self._send_json(500, {"status": "error", "message": str(exc)})
             return
 
-        # Delta Exchange Proxy Endpoint to bypass browser CORS
         if self.path.startswith("/api/proxy"):
             try:
                 parsed_url = urllib.parse.urlparse(self.path)
                 params = urllib.parse.parse_qs(parsed_url.query)
                 target_url = params.get("url", [None])[0]
                 if not target_url:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Missing target url"}')
-                    return
-
+                    return self._send_json(400, {"status": "error", "message": "Missing target url"})
                 req = urllib.request.Request(
                     target_url,
                     headers={
@@ -88,69 +115,81 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
                     self.wfile.write(data)
-            except urllib.error.HTTPError as e:
-                logger.error(f"Proxy HTTPError {e.code}: {e.reason}")
-                err_data = e.read()
-                self.send_response(e.code)
+            except urllib.error.HTTPError as exc:
+                logger.error("Proxy HTTPError %s: %s", exc.code, exc.reason)
+                err_data = exc.read()
+                self.send_response(exc.code)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(err_data if err_data else json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
-            except Exception as e:
-                logger.error(f"Proxy error: {e}")
-                self.send_response(502)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+                self.wfile.write(err_data or json.dumps({"status": "error", "message": str(exc)}).encode("utf-8"))
+            except Exception as exc:
+                logger.error("Proxy error: %s", exc)
+                return self._send_json(502, {"status": "error", "message": str(exc)})
             return
 
-        # Redirect root to jewels dashboard
         if self.path in ("/", ""):
             self.send_response(302)
             self.send_header("Location", "/jewels/index.html")
             self.end_headers()
             return
-
-        # Fallback to standard static file server
         super().do_GET()
 
     def do_POST(self):
         if self.path == "/api/analyze":
             try:
                 content_length = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_length).decode("utf-8")
-                payload = json.loads(body) if body else {}
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length else {}
+                result = analyzer.run_full_analysis(
+                    payload.get("candles", []),
+                    payload.get("candlesByTF", {}),
+                    payload.get("currentTF", "15m")
+                )
+                return self._send_json(200, result)
+            except Exception as exc:
+                logger.error("Analysis error: %s", exc, exc_info=True)
+                return self._send_json(500, {"status": "error", "message": str(exc)})
 
-                candles = payload.get("candles", [])
-                candles_by_tf = payload.get("candlesByTF", {})
-                current_tf = payload.get("currentTF", "15m")
-
-                # Run Python Quant Engine
-                result = analyzer.run_full_analysis(candles, candles_by_tf, current_tf)
-
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps(result).encode("utf-8"))
-
-            except Exception as e:
-                logger.error(f"Analysis error: {e}", exc_info=True)
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                err_resp = {"status": "error", "message": str(e)}
-                self.wfile.write(json.dumps(err_resp).encode("utf-8"))
+        if self.path == "/api/paper-trading":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length else {}
+                if payload.get("paper_only") is not True:
+                    return self._send_json(400, {
+                        "status": "error",
+                        "message": "Set paper_only=true to confirm this is a simulation request."
+                    })
+                symbol = str(payload.get("symbol", "")).upper()
+                if symbol != "XAUUSD":
+                    return self._send_json(400, {
+                        "status": "error",
+                        "message": "Paper strategy is restricted to the XAUUSD symbol."
+                    })
+                bars = dict(payload.get("candlesByTF") or {})
+                current_tf = str(payload.get("currentTF", "1m")).lower()
+                if current_tf == "1m" and payload.get("candles"):
+                    bars["1m"] = payload["candles"]
+                if not all(bars.get(tf) for tf in ("1m", "5m", "15m", "1h")):
+                    return self._send_json(400, {
+                        "status": "error",
+                        "message": "Supply completed 1m, 5m, 15m and 1h candles. No synthetic/fallback bars should be sent."
+                    })
+                summary = paper_ledger.update(symbol, bars)
+                return self._send_json(200, summary)
+            except Exception as exc:
+                logger.error("Paper trading update failed: %s", exc, exc_info=True)
+                return self._send_json(500, {"status": "error", "message": str(exc)})
             return
 
-        # Unknown POST endpoint
-        self.send_response(404)
-        self.end_headers()
+        self.send_error(404)
 
 
 def run_server(port: int = 3000):
     server_address = ("", port)
     httpd = ThreadingHTTPServer(server_address, JewelsRequestHandler)
-    logger.info(f"JEWELS Unified Quant Server running at http://localhost:{port}/jewels/index.html")
-    logger.info(f"API Endpoint active at http://localhost:{port}/api/analyze")
+    logger.info("JEWELS server running at http://localhost:%s/jewels/index.html", port)
+    logger.info("Analysis API: http://localhost:%s/api/analyze", port)
+    logger.info("Paper ledger: http://localhost:%s/api/paper-trading", port)
+    logger.info("Paper trading only; broker order routing is not implemented.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -161,4 +200,3 @@ def run_server(port: int = 3000):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
     run_server(port)
-
