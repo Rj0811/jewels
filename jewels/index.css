@@ -1141,8 +1141,8 @@ body.panel-collapsed #sidePanelToggleTab svg {
   .tf-mtf-selector { display: none; }
 }
 
-/* PAXGUSD v2 close-confirmed scalp workflow */
-.scalp-v2-card { border-color: rgba(0, 229, 255, 0.22); }
+/* XAUUSD v3 hybrid workflow */
+.scalp-v3-card { border-color: rgba(0, 229, 255, 0.22); }
 .scalp-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 2px 0 12px; color: var(--text-secondary); font-size: 10px; font-weight: 700; letter-spacing: .25px; }
 .scalp-flow span { color: var(--gem-cyan); }
 #scalpStatus[data-state="SETUP_CONFIRMED"] { color: #00e676; }
