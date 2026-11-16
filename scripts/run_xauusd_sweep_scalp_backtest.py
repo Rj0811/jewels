@@ -166,12 +166,20 @@ def main():
     setups=find_setups(bars); m1=bars["1m"]
     start,end=m1[0]["time"],m1[-1]["time"]; split=m1[int(len(m1)*0.7)]["time"]
     days=max(1,(end-start)//86400+1); devdays=max(1,(split-start)//86400+1); testdays=max(1,(end-split)//86400+1)
+    quote_file=ROOT.parent/"forward_validation"/"quotes_2026-11.csv"
+    quote_spreads=[]
+    if quote_file.exists():
+        with quote_file.open(newline="",encoding="utf-8") as qf:
+            quote_spreads=[float(r["spread_points"]) for r in csv.DictReader(qf) if r.get("spread_points")]
+    observed_median=statistics.median(quote_spreads) if quote_spreads else None
+    costs=sorted(set([0,SPREAD_POINTS]+([round(observed_median,4)] if observed_median is not None else [])))
     report={"strategy":"Sweep Scalp experimental; 1H context, 15m soft filter, 5m sweep, 1m MSS/displacement/FVG/retest",
       "window_utc":[datetime.fromtimestamp(start,timezone.utc).isoformat(),datetime.fromtimestamp(end,timezone.utc).isoformat()],
       "split_70_30_utc":datetime.fromtimestamp(split,timezone.utc).isoformat(),
       "bar_counts":{k:len(v) for k,v in bars.items()},"candidate_setups":len(setups),
       "counter_15m_candidates":sum(x["counter_15m"] for x in setups),
-      "assumptions":{"fixed_targets_points":[5,10],"spread_sensitivity_points":[0,SPREAD_POINTS],
+      "assumptions":{"fixed_targets_points":[5,10],"spread_sensitivity_points":costs,
+        "quote_observations":len(quote_spreads),"observed_quote_spread_median_points":observed_median,
         "stop":"beyond sweep extreme by max(0.15*ATR5, 0.25 points)","execution":"next 1m open after completed retest candle",
         "ambiguous_bar":"stop-first","time_stop_minutes":TIME_STOP,
         "cost_note":"0.63 points is a sensitivity assumption from the observed quote, not historical spread data."},
@@ -185,7 +193,7 @@ def main():
       "aligned_strong_large_fvg": lambda x: not x["counter_15m"] and x["bias_15m"]!="neutral" and x["displacement_body_ratio"]>=1.5 and x["displacement_atr"]>=0.55 and x["fvg_atr"]>=0.10,
     }
     for target in (5,10):
-      for cost in (0,SPREAD_POINTS):
+      for cost in costs:
         ts=evaluate(setups,m1,target,cost)
         dev=[x for x in ts if x["entry_time"]<split]; test=[x for x in ts if x["entry_time"]>=split]
         report["results"][f"target_{target}_spread_{cost}"]={"development_70pct":metrics(dev,devdays),
@@ -203,7 +211,8 @@ def main():
     forward_days=max(1,(forward_end-forward_start)//86400+1)
     report["forward_validation"]={"start_utc":"2026-11-16T00:00:00+00:00",
       "last_bar_utc":datetime.fromtimestamp(forward_end,timezone.utc).isoformat(),
-      "candidate_setups":len(forward_setups),"results":{}}
+      "candidate_setups":len(forward_setups),"quote_observations":len(quote_spreads),
+      "observed_quote_spread_median_points":observed_median,"results":{}}
     for target in (5,10):
       for cost in (0,SPREAD_POINTS):
         for fname,fn in filters.items():
