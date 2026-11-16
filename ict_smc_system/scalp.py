@@ -1,7 +1,7 @@
 """XAUUSD-only hybrid multi-timeframe scalp analysis (v3).
 
 All decisions use completed candles. A 5m liquidity sweep is not actionable
-until its candle has closed; each sweep expires after six 5m bars and can
+until its candle has closed; each sweep expires after eight 5m bars and can
 produce at most one setup. This module is analytical only and never places orders.
 """
 from __future__ import annotations
@@ -62,7 +62,6 @@ def _directional_bias(candles: List[Dict[str, float]]) -> str:
     closes = [c["close"] for c in candles]
     ema20 = _ema(closes[-60:], 20)
     ema50 = _ema(closes[-60:], 50)
-    prior_ema20 = _ema(closes[-61:-1], 20) if len(closes) >= 61 else ema20
     last = candles[-1]
     if last["close"] > ema20 > ema50:
         return "bullish"
