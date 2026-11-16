@@ -116,6 +116,39 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/scalp-analysis":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                if content_length <= 0 or content_length > 2_000_000:
+                    self.send_response(413)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Invalid scalp analysis payload size."}')
+                    return
+                body = self.rfile.read(content_length).decode("utf-8")
+                payload = json.loads(body) if body else {}
+                from ict_smc_system.scalp import analyze_paxg_scalp
+                result = analyze_paxg_scalp(
+                    payload.get("candlesByTF", {}),
+                    symbol=payload.get("symbol", ""),
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode("utf-8"))
+            except ValueError as e:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+            except Exception as e:
+                logger.error(f"Scalp analysis error: {e}", exc_info=True)
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+            return
+
         if self.path == "/api/analyze":
             try:
                 content_length = int(self.headers.get("Content-Length", 0))
