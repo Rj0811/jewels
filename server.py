@@ -13,7 +13,6 @@ import logging
 import urllib.parse
 import urllib.request
 import urllib.error
-import ipaddress
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -166,6 +165,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/paper-trading":
             try:
                 content_length = int(self.headers.get("Content-Length", 0))
+                if content_length < 0 or content_length > 8 * 1024 * 1024:
+                    return self._send_json(413, {"status": "error", "message": "Request body too large"})
                 payload = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length else {}
                 if payload.get("paper_only") is not True:
                     return self._send_json(400, {
