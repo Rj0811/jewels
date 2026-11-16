@@ -52,15 +52,15 @@ def make_features(s, bars):
       s["stop_distance"]/a5,(e20-e50)/a1h,align,
       math.sin(2*math.pi*hour/24),math.cos(2*math.pi*hour/24)]
 
-def stats(trades):
-    return base.metrics(trades, max(1,(max((x["entry_time"] for x in trades),default=0)-min((x["entry_time"] for x in trades),default=0))//86400+1))
+def stats(trades, days):
+    return base.metrics(trades, days)
 
-def model_metrics(trades, probs, threshold):
+def model_metrics(trades, probs, threshold, days):
     chosen=[t for t,p in zip(trades,probs) if p>=threshold]
     y=[1 if t["net_points"]>0 else 0 for t in trades]
     return {"threshold":round(float(threshold),3),"selected":len(chosen),
       "coverage_pct":round(100*len(chosen)/len(trades),1) if trades else 0,
-      "selected_metrics":stats(chosen),
+      "selected_metrics":stats(chosen,days),
       "brier_score":round(float(brier_score_loss(y,probs)),4) if len(set(y))>1 else None,
       "roc_auc":round(float(roc_auc_score(y,probs)),4) if len(set(y))>1 else None}
 
@@ -97,8 +97,8 @@ def main():
     final=fit(dev_idx)
     oosp=final.predict_proba(X[oos_idx])[:,1]
     oost=[usable[i] for i in oos_idx]
-    allp=final.predict_proba(X[dev_idx])[:,1]
-    devt=[usable[i] for i in dev_idx]
+    oosdays=max(1,(bars["1m"][-1]["time"]-split)//86400+1)
+    valdays=max(1,(usable[val_idx[-1]]["entry_time"]-usable[val_idx[0]]["entry_time"])//86400+1)
     result={"model":"StandardScaler + L2 LogisticRegression (C=0.3)",
       "task":"Probability that a deterministic 5-point sweep candidate has positive net P&L after 0.63-point assumed spread",
       "features":FEATURE_NAMES,"candidate_count":len(setups),"usable_labeled_trades":len(usable),
@@ -107,9 +107,9 @@ def main():
       "folds":{"inner_train":len(train_idx),"inner_validation":len(val_idx),"development_refit":len(dev_idx),"untouched_oos":len(oos_idx)},
       "threshold_selection":"Choose threshold maximizing validation sum of net R, among thresholds selecting >=8 validation trades. No OOS tuning.",
       "selected_threshold":selected,
-      "baseline_oos_all_candidates":stats(oost),
-      "development_model":model_metrics(devt,allp,selected),
-      "oos_model":model_metrics(oost,oosp,selected),
+      "baseline_oos_all_candidates":stats(oost,oosdays),
+      "inner_validation_model":model_metrics([usable[i] for i in val_idx],valp,selected,valdays),
+      "oos_model":model_metrics(oost,oosp,selected,oosdays),
       "limitations":["Only about 215 candidate trades exist; effective training sample is small.",
         "Single chronological holdout; results are exploratory, not evidence of robust generalization.",
         "OHLC-only labels and assumed spread; no historical bid/ask, commissions, swaps or slippage.",
