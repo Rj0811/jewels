@@ -51,8 +51,9 @@ XAUUSD.
 
 - `GET /api/paper-trading` returns the current ledger and summary.
 - `GET /api/paper-trading.csv` exports the trade history.
-- The JSON ledger retains open and closed hypothetical trades, entries, stops, targets,
-  exits, costs assumed, and net points/R.
+- The ledger starts forward-only from the first observed completed 1m bar; it does not
+  backfill simulated trades from the chart's historical candles. It retains open and
+  closed hypothetical trades, entries, stops, targets, exits, assumed costs, and net points/R.
 
 The service is intentionally opt-in and is not yet auto-triggered by the dashboard.
 No broker orders are possible through these endpoints. A paper record is not proof
