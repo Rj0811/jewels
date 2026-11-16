@@ -156,6 +156,7 @@ def analyze_xauusd_hybrid(candles_by_tf: Dict[str, List[Dict[str, Any]]],
     base = {
         "symbol": "XAUUSD", "version": "v3", "style": "hybrid",
         "riskPercent": RISK_PERCENT, "timeframes": counts, "closedCandleOnly": True,
+        "lastClosed1m": closed["1m"][-1]["time"] if closed["1m"] else None,
         "bias1h": "neutral", "bias15m": "neutral", "direction": None,
         "status": "DATA_INSUFFICIENT", "stage": "Waiting for completed 1H, 15m, 5m and 1m candles",
         "sweep": None, "trigger": None, "entry": None, "stopLoss": None,
