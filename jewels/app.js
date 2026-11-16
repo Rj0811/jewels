@@ -408,7 +408,7 @@ const JewelsApp = (() => {
           payload: {
             channels: [
               ...Array.from(new Set(['1m', '5m', '15m', '1h', res])).map(tf => ({ name: `candlestick_${tf}`, symbols: [feedSym] })),
-              { name: 'v3/ticker', symbols: [state.symbol] }
+              { name: 'v2/ticker', symbols: [state.symbol] }
             ]
           }
         };
@@ -513,7 +513,7 @@ const JewelsApp = (() => {
     const isTicker = !isCandle && (
       data.type === 'ticker' ||
       data.type === 'v3/ticker' ||
-      data.channel === 'v3/ticker' ||
+      data.channel === 'v2/ticker' ||
       data.channel === 'ticker' ||
       (data.symbol && (data.mark_price || data.last_price || data.close))
     );
@@ -2130,7 +2130,7 @@ const JewelsApp = (() => {
     if (state.symbol !== ANALYSIS_SYMBOL) return;
     const required = ['1h', '15m', '5m', '1m'];
     if (required.some(tf => !Array.isArray(state.candlesByTF[tf]) || !state.candlesByTF[tf].length)) {
-      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for XAUUSD 15m / 5m / 1m history' });
+      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for XAUUSD 1H / 15m / 5m / 1m history' });
       return;
     }
     try {
