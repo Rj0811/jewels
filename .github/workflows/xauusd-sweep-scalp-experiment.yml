@@ -8,6 +8,7 @@ on:
     paths:
       - "scripts/run_xauusd_sweep_scalp_backtest.py"
       - "data/xauusd/tickerlayer/**"
+      - "data/xauusd/forward_validation/**"
       - ".github/workflows/xauusd-sweep-scalp-experiment.yml"
   workflow_dispatch:
 permissions:
