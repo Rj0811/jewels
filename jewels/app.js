@@ -492,7 +492,7 @@ const JewelsApp = (() => {
           close: parseFloat(rawClose),
           volume: parseFloat(candle.volume || candle.v || 0)
         };
-        const channelText = String(data.type || data.channel || '');
+        const channelText = `${data.type || ''} ${data.channel || ''}`;
         const tfMatch = channelText.match(/candlestick_(1m|5m|15m)/);
         const candleTf = tfMatch ? tfMatch[1] : null;
         if (candleTf) {
@@ -2044,11 +2044,14 @@ const JewelsApp = (() => {
       if (!candles.length) {
         state.candles = [];
         state.candlesByTF = {};
+        const scalpRows = await Promise.all(['15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
+        scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
+        await runScalpAnalysis();
         if (candleSeries) candleSeries.setData([]);
         if (volumeSeries) volumeSeries.setData([]);
         document.getElementById('statusCandles').textContent = '0 candles';
         document.getElementById('statusAnalysis').textContent = 'Analysis: Waiting for PAXGUSD feed';
-        showNotification('No PAXGUSD candles received from Delta Exchange. Synthetic/demo candles are disabled in v2.', 'warning');
+        showNotification('No PAXGUSD candles received for the selected chart timeframe. Synthetic/demo candles are disabled in v2.', 'warning');
         state.isLoading = false;
         return;
       }
