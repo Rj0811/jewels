@@ -114,16 +114,17 @@ def _latest_confirmed_sweep(candles: List[Dict[str, float]], direction: str, dec
 
 def _find_displacement_fvg(candles: List[Dict[str, float]], direction: str,
                            after_time: int, atr_1m: Optional[float]) -> Optional[Dict[str, float]]:
-    eligible = [c for c in candles if c["time"] > after_time]
-    if len(eligible) < 4:
-        return None
-    start_time = eligible[-TRIGGER_LOOKBACK_1M]["time"] if len(eligible) > TRIGGER_LOOKBACK_1M else eligible[0]["time"]
-    for index in range(len(candles) - 1, 1, -1):
+    """Lock the first valid displacement after the confirmed sweep.
+
+    The trigger must form within 15 one-minute bars after sweep confirmation.
+    Returning the earliest valid trigger prevents a later displacement from
+    continually replacing the FVG while the strategy waits for its retest.
+    """
+    eligible_indices = [i for i, candle in enumerate(candles)
+                        if candle["time"] > after_time
+                        and candle["time"] <= after_time + TRIGGER_LOOKBACK_1M * 60]
+    for index in eligible_indices:
         bar = candles[index]
-        if bar["time"] < start_time:
-            break
-        if bar["time"] <= after_time:
-            break
         history = candles[max(0, index - 20):index]
         prior = candles[max(0, index - 5):index]
         if len(history) < 10 or len(prior) < 5:
