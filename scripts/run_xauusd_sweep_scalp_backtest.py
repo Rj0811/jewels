@@ -214,7 +214,7 @@ def main():
       "candidate_setups":len(forward_setups),"quote_observations":len(quote_spreads),
       "observed_quote_spread_median_points":observed_median,"results":{}}
     for target in (5,10):
-      for cost in (0,SPREAD_POINTS):
+      for cost in costs:
         for fname,fn in filters.items():
           chosen=[x for x in forward_setups if fn(x)]
           fts=evaluate(chosen,m1,target,cost)
