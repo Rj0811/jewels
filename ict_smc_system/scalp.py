@@ -11,8 +11,8 @@ import math
 import time
 
 TIMEFRAMES = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
-SWEEP_LOOKBACK = 20
-SWEEP_EXPIRY_BARS = 6
+SWEEP_LOOKBACK = 10
+SWEEP_EXPIRY_BARS = 8
 TRIGGER_LOOKBACK_1M = 15
 RISK_PERCENT = 0.5
 
@@ -64,11 +64,9 @@ def _directional_bias(candles: List[Dict[str, float]]) -> str:
     ema50 = _ema(closes[-60:], 50)
     prior_ema20 = _ema(closes[-61:-1], 20) if len(closes) >= 61 else ema20
     last = candles[-1]
-    rising = ema20 > prior_ema20
-    falling = ema20 < prior_ema20
-    if last["close"] > ema20 > ema50 and rising:
+    if last["close"] > ema20 > ema50:
         return "bullish"
-    if last["close"] < ema20 < ema50 and falling:
+    if last["close"] < ema20 < ema50:
         return "bearish"
     return "neutral"
 
@@ -79,11 +77,10 @@ def _fifteen_minute_alignment(candles: List[Dict[str, float]], direction: str) -
     closes = [c["close"] for c in candles]
     ema20 = _ema(closes[-40:], 20)
     last = candles[-1]
-    recent_high = max(c["high"] for c in candles[-5:-1])
-    recent_low = min(c["low"] for c in candles[-5:-1])
+    prior_ema20 = _ema(closes[-41:-1], 20)
     if direction == "bullish":
-        return last["close"] > ema20 and last["close"] > recent_high
-    return last["close"] < ema20 and last["close"] < recent_low
+        return last["close"] > ema20 and ema20 > prior_ema20
+    return last["close"] < ema20 and ema20 < prior_ema20
 
 
 def _latest_confirmed_sweep(candles: List[Dict[str, float]], direction: str, decision_time: int) -> Optional[Dict[str, float]]:
@@ -131,9 +128,9 @@ def _find_displacement_fvg(candles: List[Dict[str, float]], direction: str,
             continue
         avg_body = sum(abs(c["close"] - c["open"]) for c in history) / len(history)
         body = abs(bar["close"] - bar["open"])
-        if avg_body <= 0 or body < avg_body * 1.5:
+        if avg_body <= 0 or body < avg_body * 1.25:
             continue
-        if atr_1m and body < atr_1m * 0.8:
+        if atr_1m and body < atr_1m * 0.5:
             continue
         if direction == "bullish":
             gap_low, gap_high = candles[index - 2]["high"], bar["low"]
@@ -142,7 +139,7 @@ def _find_displacement_fvg(candles: List[Dict[str, float]], direction: str,
             gap_low, gap_high = bar["high"], candles[index - 2]["low"]
             valid = bar["close"] < bar["open"] and bar["close"] < min(c["low"] for c in prior)
         gap_size = gap_high - gap_low
-        if valid and gap_size > 0 and (not atr_1m or gap_size >= atr_1m * 0.08):
+        if valid and gap_size > 0 and (not atr_1m or gap_size >= atr_1m * 0.03):
             return {"time": bar["time"], "low": float(gap_low), "high": float(gap_high),
                     "mid": float((gap_low + gap_high) / 2.0),
                     "displacementClose": float(bar["close"]), "size": float(gap_size)}
@@ -204,15 +201,21 @@ def analyze_xauusd_hybrid(candles_by_tf: Dict[str, List[Dict[str, Any]]],
     for candle in one_minute_after_confirmation:
         if candle["time"] <= trigger["time"] or candle["time"] + 60 > now:
             continue
+        if candle["time"] >= base["setupExpiresAt"]:
+            continue
         overlaps = candle["low"] <= trigger["high"] and candle["high"] >= trigger["low"]
         candle_range = max(candle["high"] - candle["low"], 1e-9)
         close_location = (candle["close"] - candle["low"]) / candle_range
-        rejection = (candle["close"] > candle["open"] and close_location >= 0.65) if bias_1h == "bullish" else (candle["close"] < candle["open"] and close_location <= 0.35)
-        if overlaps and rejection:
+        holds_mid = candle["close"] >= trigger["mid"] if bias_1h == "bullish" else candle["close"] <= trigger["mid"]
+        rejection = (candle["close"] > candle["open"] and close_location >= 0.55) if bias_1h == "bullish" else (candle["close"] < candle["open"] and close_location <= 0.45)
+        if overlaps and holds_mid and rejection:
             retest = candle
             break
     if not retest:
-        base.update(status="WAITING_FOR_FVG_RETEST", stage="Waiting for a close-confirmed directional FVG rejection")
+        if now >= base["setupExpiresAt"]:
+            base.update(status="NO_TRADE", stage="Sweep setup expired without a valid FVG retest")
+        else:
+            base.update(status="WAITING_FOR_FVG_RETEST", stage="Waiting for a close-confirmed directional FVG rejection")
         return base
 
     atr5 = _atr(closed["5m"])
