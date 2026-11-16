@@ -195,10 +195,14 @@ class PaperTradingLedger:
             return self.summary(reason="waiting_for_1m_5m_15m_1h_history")
         setups = find_paper_setups(bars)
         ledger = self._read()
+        # Start forward-only paper tracking on the first observed completed 1m bar;
+        # never backfill simulated trades from the chart history on startup.
+        if "started_at" not in ledger:
+            ledger["started_at"] = int(m1[-1]["time"])
         existing = {trade["trade_id"]: trade for trade in ledger["trades"]}
         m1 = bars["1m"]
         for setup in setups:
-            if setup["entry_time"] > m1[-1]["time"]:
+            if setup["entry_time"] <= ledger["started_at"] or setup["entry_time"] > m1[-1]["time"]:
                 continue
             trade_id = f"{symbol}:{setup['entry_time']}:{setup['direction']}"
             if trade_id in existing:
@@ -220,7 +224,7 @@ class PaperTradingLedger:
             if trade["status"] != "OPEN":
                 continue
             is_long = trade["direction"] == "bullish"
-            path = [c for c in m1 if c["time"] >= trade["entry_time"] + 60]
+            path = [c for c in m1 if c["time"] >= trade["entry_time"]]
             for candle in path:
                 stop_hit = candle["low"] <= trade["stop"] if is_long else candle["high"] >= trade["stop"]
                 target_hit = candle["high"] >= trade["target"] if is_long else candle["low"] <= trade["target"]
