@@ -56,7 +56,9 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             resp = {
                 "status": "ok",
-                "engine": "Python ict_smc_system Core v1.0",
+                "engine": "Python ict_smc_system Core v2.0",
+                "version": "v2",
+                "symbol": "PAXGUSD",
                 "message": "Unified Quant Engine Connected"
             }
             self.wfile.write(json.dumps(resp).encode("utf-8"))
@@ -120,12 +122,22 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length).decode("utf-8")
                 payload = json.loads(body) if body else {}
 
+                symbol = str(payload.get("symbol", "")).upper()
+                if symbol != "PAXGUSD":
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"status": "error", "message": "Jewels v2 analyses PAXGUSD only."}).encode("utf-8"))
+                    return
+
                 candles = payload.get("candles", [])
                 candles_by_tf = payload.get("candlesByTF", {})
                 current_tf = payload.get("currentTF", "15m")
 
                 # Run Python Quant Engine
                 result = analyzer.run_full_analysis(candles, candles_by_tf, current_tf)
+                result["symbol"] = "PAXGUSD"
+                result["version"] = "v2"
 
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
