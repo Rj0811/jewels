@@ -115,6 +115,15 @@ def main():
     trades_df.to_csv(output_trades_path)
     print(f"\n✓ Saved Signals DataFrame to: {output_signals_path}")
     print(f"✓ Saved Trade Log to: {output_trades_path}")
+
+    # 6. Telegram Bot Integration Status
+    from ict_smc_system import telegram_notifier
+    tg_stat = telegram_notifier.get_status()
+    if tg_stat['enabled']:
+        print(f"\n✓ Telegram Alerts Stream: ACTIVE (Connected to Chat ID {tg_stat['chatId']})")
+    else:
+        print(f"\nℹ Telegram Alerts Stream: STANDBY (Configure token & chat ID in Jewels UI or .env to stream executions)")
+
     print("\nSystem execution completed successfully! 💎")
 
 

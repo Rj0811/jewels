@@ -8,4 +8,9 @@ node_modules/
 dist/
 build/
 logs/
+telegram_config.json
+.env
+.env.local
+
+
 

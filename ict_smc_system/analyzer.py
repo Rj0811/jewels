@@ -21,6 +21,7 @@ from .patterns import (
     LiquidityPool
 )
 from .msnr import MSNREngine, MSNRStatus
+from .data_engine import DailyNarrativeEngine
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -265,7 +266,7 @@ def build_execution_plan(
         if not is_htf:
             continue
         lvl_type = m.get("type", "")
-        is_res = lvl_type in ("A_RESISTANCE", "SBR")
+        is_res = (m.get("direction") == "bearish") if m.get("direction") in ("bearish", "bullish") else (lvl_type in ("A_RESISTANCE", "SBR"))
         direction = "bearish" if is_res else "bullish"
         p = float(m["price"])
         wp = float(m.get("wickPrice", p))
@@ -722,6 +723,7 @@ class QuantAnalyzer:
                 "price": float(ml.price),
                 "wickPrice": float(ml.wick_price),
                 "type": ml.level_type.value,
+                "direction": getattr(ml, "direction", "neutral"),
                 "status": ml.status.value,
                 "time": ts_to_sec(ml.timestamp),
                 "testCount": int(ml.test_count),
@@ -838,8 +840,17 @@ class QuantAnalyzer:
             }
 
         # Live ICT Kill Zone status (UTC institutional session windows)
-        now_utc = datetime.datetime.now(datetime.timezone.utc)
-        mins_utc = now_utc.hour * 60 + now_utc.minute
+        # Anchored strictly to candle bar timestamp to support historical analysis and backtesting
+        if len(current_df) > 0 and isinstance(current_df.index[-1], (pd.Timestamp, datetime.datetime)):
+            ref_dt = current_df.index[-1]
+            if getattr(ref_dt, "tzinfo", None) is None:
+                ref_dt = ref_dt.tz_localize("UTC")
+            else:
+                ref_dt = ref_dt.tz_convert("UTC")
+            mins_utc = ref_dt.hour * 60 + ref_dt.minute
+        else:
+            now_utc = datetime.datetime.now(datetime.timezone.utc)
+            mins_utc = now_utc.hour * 60 + now_utc.minute
         kz_windows = [
             ("Asian Kill Zone", 0, 240),        # 00:00 - 04:00 UTC
             ("London Open", 420, 600),          # 07:00 - 10:00 UTC
@@ -871,17 +882,29 @@ class QuantAnalyzer:
         tested_count = sum(1 for m in current_msnr if m["status"] == "TESTED" and not m.get("broken", False))
         rbs_count = sum(1 for m in current_msnr if m["type"] == "RBS" and not m.get("broken", False))
         sbr_count = sum(1 for m in current_msnr if m["type"] == "SBR" and not m.get("broken", False))
+        qml_count = sum(1 for m in current_msnr if m["type"] == "QML" and not m.get("broken", False))
 
-        res_types = ("A_RESISTANCE", "SBR")
-        sup_types = ("V_SUPPORT", "RBS")
+        def is_resistance_lvl(m: Dict[str, Any]) -> bool:
+            if m.get("direction") == "bearish":
+                return True
+            if m.get("direction") == "bullish":
+                return False
+            return m.get("type") in ("A_RESISTANCE", "SBR")
 
-        fresh_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types and m["status"] == "FRESH"]
-        unbroken_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types]
+        def is_support_lvl(m: Dict[str, Any]) -> bool:
+            if m.get("direction") == "bullish":
+                return True
+            if m.get("direction") == "bearish":
+                return False
+            return m.get("type") in ("V_SUPPORT", "RBS")
+
+        fresh_res = [m for m in all_active_msnr if m["price"] >= current_price and is_resistance_lvl(m) and m["status"] == "FRESH"]
+        unbroken_res = [m for m in all_active_msnr if m["price"] >= current_price and is_resistance_lvl(m)]
         res_candidates = fresh_res if fresh_res else unbroken_res
         nearest_res = min(res_candidates, key=lambda m: m["price"] - current_price) if res_candidates else None
 
-        fresh_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types and m["status"] == "FRESH"]
-        unbroken_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types]
+        fresh_sup = [m for m in all_active_msnr if m["price"] <= current_price and is_support_lvl(m) and m["status"] == "FRESH"]
+        unbroken_sup = [m for m in all_active_msnr if m["price"] <= current_price and is_support_lvl(m)]
         sup_candidates = fresh_sup if fresh_sup else unbroken_sup
         nearest_sup = min(sup_candidates, key=lambda m: current_price - m["price"]) if sup_candidates else None
 
@@ -890,6 +913,7 @@ class QuantAnalyzer:
             "testedCount": tested_count,
             "rbsCount": rbs_count,
             "sbrCount": sbr_count,
+            "qmlCount": qml_count,
             "nearestResistance": nearest_res,
             "nearestSupport": nearest_sup,
             "keyLevels": current_msnr,
@@ -928,6 +952,27 @@ class QuantAnalyzer:
             trend=current_res.get("structure", {}).get("trend", "neutral"),
         )
 
+        # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
+        narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
+        narrative_dict = None
+        if narrative_obj:
+            narrative_dict = {
+                "pdh": narrative_obj.pdh,
+                "pdl": narrative_obj.pdl,
+                "pdClose": narrative_obj.pd_close,
+                "pwh": narrative_obj.pwh,
+                "pwl": narrative_obj.pwl,
+                "midnightOpen": narrative_obj.midnight_open,
+                "ny830Open": narrative_obj.ny_830_open,
+                "asianHigh": narrative_obj.asian_high,
+                "asianLow": narrative_obj.asian_low,
+                "asianEq": narrative_obj.asian_eq,
+                "asianSD": narrative_obj.asian_sd_levels,
+                "cbdrHigh": narrative_obj.cbdr_high,
+                "cbdrLow": narrative_obj.cbdr_low,
+                "drawOnLiquidity": narrative_obj.draw_on_liquidity
+            }
+
         return {
             "status": "ok",
             "engine": "python_ict_smc",
@@ -957,6 +1002,7 @@ class QuantAnalyzer:
                 "manipulation": manip_sd
             },
             "msnr": msnr_summary,
+            "dailyNarrative": narrative_dict,
             "executionPlan": execution_plan
         }
 

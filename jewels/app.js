@@ -2513,11 +2513,17 @@ const JewelsApp = (() => {
       });
     });
 
-    // Settings modal
+    // Settings modal & Telegram shortcuts
     document.getElementById('btnSettings')?.addEventListener('click', () => {
       document.getElementById('settingsModal')?.classList.remove('hidden');
       populateSettings();
     });
+    document.getElementById('btnTelegram')?.addEventListener('click', () => {
+      document.getElementById('settingsModal')?.classList.remove('hidden');
+      populateSettings();
+      document.getElementById('settingTgBotToken')?.focus();
+    });
+    document.getElementById('btnTestTelegram')?.addEventListener('click', testTelegramConnection);
     document.getElementById('modalClose')?.addEventListener('click', () => {
       document.getElementById('settingsModal')?.classList.add('hidden');
     });
@@ -2616,6 +2622,22 @@ const JewelsApp = (() => {
     if (el) el.textContent = iconMap[symbol] || '●';
   }
 
+  function updateTelegramStatusBadges(info) {
+    const topBadge = document.getElementById('tgTopBadge');
+    const modalBadge = document.getElementById('tgStatusBadge');
+    const isAct = info && info.enabled;
+    const isCfg = info && info.configured;
+
+    if (topBadge) {
+      topBadge.textContent = isAct ? 'Live' : (isCfg ? 'Ready' : 'Bot');
+      topBadge.style.color = isAct ? '#4ade80' : (isCfg ? '#38bdf8' : '#94a3b8');
+    }
+    if (modalBadge) {
+      modalBadge.textContent = isAct ? '● Live Alerts' : (isCfg ? '● Configured' : '○ Standby');
+      modalBadge.style.color = isAct ? '#4ade80' : (isCfg ? '#38bdf8' : '#94a3b8');
+    }
+  }
+
   function populateSettings() {
     setText_input('settingApiUrl', state.settings.apiUrl);
     setText_input('settingApiKey', state.settings.apiKey);
@@ -2626,6 +2648,53 @@ const JewelsApp = (() => {
     setText_input('settingMSNRPeriod', state.settings.msnrPeriod);
     const styleSelect = document.getElementById('settingChartStyle');
     if (styleSelect) styleSelect.value = state.settings.chartStyle;
+
+    fetch('/api/telegram/status')
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'ok') {
+          if (d.hasChatId) setText_input('settingTgChatId', d.chatId);
+          if (d.hasToken) setText_input('settingTgBotToken', d.maskedToken);
+          updateTelegramStatusBadges(d);
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function testTelegramConnection() {
+    const statusEl = document.getElementById('tgTestStatus');
+    if (statusEl) {
+      statusEl.textContent = 'Sending ping…';
+      statusEl.style.color = '#38bdf8';
+    }
+    const tgToken = document.getElementById('settingTgBotToken')?.value?.trim();
+    const tgChat = document.getElementById('settingTgChatId')?.value?.trim();
+    if (tgToken && tgChat && !tgToken.includes('...')) {
+      await fetch('/api/telegram/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bot_token: tgToken, chat_id: tgChat, enabled: true })
+      }).catch(() => {});
+    }
+    try {
+      const res = await fetch('/api/telegram/test', { method: 'POST' });
+      const json = await res.json();
+      if (statusEl) {
+        if (json.status === 'ok') {
+          statusEl.textContent = '✓ Delivered to Telegram!';
+          statusEl.style.color = '#4ade80';
+          updateTelegramStatusBadges({ enabled: true, configured: true });
+        } else {
+          statusEl.textContent = '✗ ' + (json.message || 'Failed');
+          statusEl.style.color = '#f87171';
+        }
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = '✗ Network error';
+        statusEl.style.color = '#f87171';
+      }
+    }
   }
 
   function saveSettings() {
@@ -2637,6 +2706,19 @@ const JewelsApp = (() => {
     state.settings.sdPeriod = parseInt(document.getElementById('settingSDPeriod')?.value) || 20;
     state.settings.msnrPeriod = parseInt(document.getElementById('settingMSNRPeriod')?.value) || 50;
     state.settings.chartStyle = document.getElementById('settingChartStyle')?.value || 'candlestick';
+
+    const tgToken = document.getElementById('settingTgBotToken')?.value?.trim();
+    const tgChat = document.getElementById('settingTgChatId')?.value?.trim();
+    if (tgToken && tgChat && !tgToken.includes('...')) {
+      fetch('/api/telegram/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bot_token: tgToken, chat_id: tgChat, enabled: true })
+      })
+      .then(r => r.json())
+      .then(d => updateTelegramStatusBadges(d))
+      .catch(() => {});
+    }
 
     // Persist to localStorage
     try {
@@ -2680,6 +2762,12 @@ const JewelsApp = (() => {
           b.classList.toggle('active', !!state.smcFilters[k]);
         });
       }
+      fetch('/api/telegram/status')
+        .then(r => r.json())
+        .then(d => {
+          if (d.status === 'ok') updateTelegramStatusBadges(d);
+        })
+        .catch(() => {});
     } catch (e) {}
   }
 

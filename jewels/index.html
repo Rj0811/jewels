@@ -75,6 +75,10 @@
           <span class="conn-dot"></span>
           <span class="conn-text">Disconnected</span>
         </div>
+        <button class="btn-icon" id="btnTelegram" title="Telegram Execution Bot" style="color:#38bdf8;font-size:14px;display:flex;align-items:center;gap:3px;padding:3px 7px;border:1px solid #334155;border-radius:6px;background:rgba(30,41,59,0.5);cursor:pointer;">
+          <span>✈️</span>
+          <span id="tgTopBadge" style="font-size:11px;font-weight:600;color:#94a3b8;">Bot</span>
+        </button>
         <button class="btn-icon" id="btnToggleSidePanel" title="Toggle Side Panel (Alt+S)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
         </button>
@@ -506,7 +510,28 @@
           <label>WebSocket URL</label>
           <input type="text" id="settingWsUrl" value="wss://socket.india.delta.exchange" placeholder="wss://socket.india.delta.exchange" />
         </div>
-        <hr/>
+        <hr style="border:none;border-top:1px solid #334155;margin:12px 0;"/>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h3 style="margin:0;color:#38bdf8;font-size:13px;display:flex;align-items:center;gap:6px;">
+            ✈️ Telegram Execution Bot
+          </h3>
+          <span id="tgStatusBadge" style="font-size:11px;font-weight:600;color:#94a3b8;">○ Standby</span>
+        </div>
+        <div class="setting-group">
+          <label>Telegram Bot Token</label>
+          <input type="password" id="settingTgBotToken" placeholder="e.g. 7123456789:AAH..." />
+        </div>
+        <div class="setting-group">
+          <label>Telegram Chat ID (Personal or Channel)</label>
+          <input type="text" id="settingTgChatId" placeholder="e.g. 123456789 or @channel" />
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin:6px 0 12px;">
+          <button type="button" id="btnTestTelegram" style="padding:5px 12px;font-size:11px;font-weight:600;background:#1e293b;border:1px solid #475569;color:#38bdf8;border-radius:5px;cursor:pointer;">
+            Ping Test Alert
+          </button>
+          <span id="tgTestStatus" style="font-size:11px;color:#94a3b8;"></span>
+        </div>
+        <hr style="border:none;border-top:1px solid #334155;margin:12px 0;"/>
         <div class="setting-group">
           <label>S/R Lookback Period</label>
           <input type="number" id="settingSRLookback" value="100" min="20" max="500" />

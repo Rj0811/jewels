@@ -23,9 +23,14 @@ class TradeRecord:
     stop_loss: float
     take_profit: float
     planned_rr: float
+    initial_sl: float = 0.0
+    tp1_hit: bool = False
+    tp1_price: Optional[float] = None
+    tp1_time: Optional[pd.Timestamp] = None
+    be_moved: bool = False
     exit_time: Optional[pd.Timestamp] = None
     exit_price: Optional[float] = None
-    exit_reason: Optional[str] = None  # 'TAKE_PROFIT', 'STOP_LOSS', 'OPEN'
+    exit_reason: Optional[str] = None  # 'TAKE_PROFIT', 'STOP_LOSS', 'PARTIAL_TP1_THEN_BREAKEVEN', 'OPEN'
     pnl_points: Optional[float] = None
     pnl_pct: Optional[float] = None
     r_multiple: Optional[float] = None
@@ -35,18 +40,27 @@ class TradeRecord:
 
 class SMCBacktester:
     """
-    Simulates execution of ICT / SMC trades on OHLCV data.
+    Simulates execution of ICT / SMC trades on OHLCV data with
+    institutional Multi-Stage Take Profit & Breakeven scaling.
     """
 
     def __init__(
         self,
         initial_capital: float = 100_000.0,
         risk_per_trade_pct: float = 0.01,  # 1% risk per trade
-        slippage_pct: float = 0.0001
+        slippage_pct: float = 0.0001,
+        enable_partial_tp: bool = True,
+        tp1_ratio: float = 0.5,
+        tp1_r_target: float = 2.0,
+        move_be_after_tp1: bool = True
     ):
         self.initial_capital = initial_capital
         self.risk_per_trade_pct = risk_per_trade_pct
         self.slippage_pct = slippage_pct
+        self.enable_partial_tp = enable_partial_tp
+        self.tp1_ratio = tp1_ratio
+        self.tp1_r_target = tp1_r_target
+        self.move_be_after_tp1 = move_be_after_tp1
 
     def run_backtest(
         self,
@@ -94,52 +108,96 @@ class SMCBacktester:
                 entry = open_trade.entry_price
 
                 if open_trade.signal_type == 'BUY':
-                    # Check SL first (conservative execution assumption)
-                    if curr_l <= sl:
+                    init_risk = abs(entry - open_trade.initial_sl)
+                    tp1_target = entry + (init_risk * self.tp1_r_target)
+
+                    # Check TP1 milestone (take partial profit and secure Breakeven)
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_h >= tp1_target:
+                        open_trade.tp1_hit = True
+                        open_trade.tp1_price = tp1_target
+                        open_trade.tp1_time = t
+                        if self.move_be_after_tp1:
+                            open_trade.stop_loss = entry * (1.0 + self.slippage_pct)
+                            open_trade.be_moved = True
+
+                    # Check Stop Loss
+                    if curr_l <= open_trade.stop_loss:
                         open_trade.exit_time = t
-                        open_trade.exit_price = sl * (1.0 - self.slippage_pct)
-                        open_trade.exit_reason = 'STOP_LOSS'
+                        open_trade.exit_price = open_trade.stop_loss * (1.0 - self.slippage_pct)
                         open_trade.pnl_points = open_trade.exit_price - entry
                         open_trade.pnl_pct = (open_trade.exit_price - entry) / entry
-                        risk_points = abs(entry - sl)
-                        open_trade.r_multiple = -1.0 if risk_points > 0 else 0.0
+                        if open_trade.tp1_hit:
+                            # 50% secured at TP1 R, remaining 50% closed at BE
+                            open_trade.r_multiple = round(self.tp1_ratio * self.tp1_r_target, 2)
+                            open_trade.exit_reason = 'PARTIAL_TP1_THEN_BREAKEVEN'
+                        else:
+                            open_trade.r_multiple = -1.0
+                            open_trade.exit_reason = 'STOP_LOSS'
                         open_trade.is_closed = True
                         trades.append(open_trade)
                         open_trade = None
 
+                    # Check Full Take Profit Target
                     elif curr_h >= tp:
                         open_trade.exit_time = t
                         open_trade.exit_price = tp * (1.0 - self.slippage_pct)
-                        open_trade.exit_reason = 'TAKE_PROFIT'
                         open_trade.pnl_points = open_trade.exit_price - entry
                         open_trade.pnl_pct = (open_trade.exit_price - entry) / entry
-                        risk_points = abs(entry - sl)
-                        open_trade.r_multiple = open_trade.planned_rr
+                        if open_trade.tp1_hit:
+                            open_trade.r_multiple = round(
+                                self.tp1_ratio * self.tp1_r_target + (1.0 - self.tp1_ratio) * open_trade.planned_rr, 2
+                            )
+                            open_trade.exit_reason = 'FULL_TAKE_PROFIT'
+                        else:
+                            open_trade.r_multiple = open_trade.planned_rr
+                            open_trade.exit_reason = 'TAKE_PROFIT'
                         open_trade.is_closed = True
                         trades.append(open_trade)
                         open_trade = None
 
                 elif open_trade.signal_type == 'SELL':
-                    if curr_h >= sl:
+                    init_risk = abs(open_trade.initial_sl - entry)
+                    tp1_target = entry - (init_risk * self.tp1_r_target)
+
+                    # Check TP1 milestone
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_l <= tp1_target:
+                        open_trade.tp1_hit = True
+                        open_trade.tp1_price = tp1_target
+                        open_trade.tp1_time = t
+                        if self.move_be_after_tp1:
+                            open_trade.stop_loss = entry * (1.0 - self.slippage_pct)
+                            open_trade.be_moved = True
+
+                    # Check Stop Loss
+                    if curr_h >= open_trade.stop_loss:
                         open_trade.exit_time = t
-                        open_trade.exit_price = sl * (1.0 + self.slippage_pct)
-                        open_trade.exit_reason = 'STOP_LOSS'
+                        open_trade.exit_price = open_trade.stop_loss * (1.0 + self.slippage_pct)
                         open_trade.pnl_points = entry - open_trade.exit_price
                         open_trade.pnl_pct = (entry - open_trade.exit_price) / entry
-                        risk_points = abs(sl - entry)
-                        open_trade.r_multiple = -1.0 if risk_points > 0 else 0.0
+                        if open_trade.tp1_hit:
+                            open_trade.r_multiple = round(self.tp1_ratio * self.tp1_r_target, 2)
+                            open_trade.exit_reason = 'PARTIAL_TP1_THEN_BREAKEVEN'
+                        else:
+                            open_trade.r_multiple = -1.0
+                            open_trade.exit_reason = 'STOP_LOSS'
                         open_trade.is_closed = True
                         trades.append(open_trade)
                         open_trade = None
 
+                    # Check Full Take Profit Target
                     elif curr_l <= tp:
                         open_trade.exit_time = t
                         open_trade.exit_price = tp * (1.0 + self.slippage_pct)
-                        open_trade.exit_reason = 'TAKE_PROFIT'
                         open_trade.pnl_points = entry - open_trade.exit_price
                         open_trade.pnl_pct = (entry - open_trade.exit_price) / entry
-                        risk_points = abs(sl - entry)
-                        open_trade.r_multiple = open_trade.planned_rr
+                        if open_trade.tp1_hit:
+                            open_trade.r_multiple = round(
+                                self.tp1_ratio * self.tp1_r_target + (1.0 - self.tp1_ratio) * open_trade.planned_rr, 2
+                            )
+                            open_trade.exit_reason = 'FULL_TAKE_PROFIT'
+                        else:
+                            open_trade.r_multiple = open_trade.planned_rr
+                            open_trade.exit_reason = 'TAKE_PROFIT'
                         open_trade.is_closed = True
                         trades.append(open_trade)
                         open_trade = None
@@ -162,7 +220,8 @@ class SMCBacktester:
                     entry_price=adj_entry,
                     stop_loss=sl,
                     take_profit=tp,
-                    planned_rr=rr
+                    planned_rr=rr,
+                    initial_sl=sl
                 )
                 trade_counter += 1
 

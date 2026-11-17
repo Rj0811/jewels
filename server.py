@@ -20,6 +20,7 @@ if BASE_DIR not in sys.path:
 
 from ict_smc_system.analyzer import QuantAnalyzer
 from ict_smc_system.trade_logger import TradeLogger
+from ict_smc_system.telegram_bot import telegram_notifier
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("JewelsServer")
@@ -121,6 +122,29 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
             self.wfile.write(json.dumps(resp).encode("utf-8"))
             return
 
+        # Telegram Bot Status API
+        if self.path == "/api/telegram/status":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            resp = {"status": "ok", **telegram_notifier.get_status()}
+            self.wfile.write(json.dumps(resp).encode("utf-8"))
+            return
+
+        # Telegram Auto-Detect Chat ID from /start update
+        if self.path == "/api/telegram/detect_chat":
+            detected = telegram_notifier.detect_chat_id_from_updates()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            if detected:
+                chat_id, user_label = detected
+                resp = {"status": "ok", "chatId": chat_id, "user": user_label}
+            else:
+                resp = {"status": "none", "message": "No messages received yet. Send /start to the bot first."}
+            self.wfile.write(json.dumps(resp).encode("utf-8"))
+            return
+
         # Redirect root to jewels dashboard
         if self.path in ("/", ""):
             self.send_response(302)
@@ -138,6 +162,57 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             resp = {"status": "ok", **trade_logger.clear()}
             self.wfile.write(json.dumps(resp).encode("utf-8"))
+            return
+
+        # Telegram Configuration Endpoint
+        if self.path == "/api/telegram/config":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length).decode("utf-8")
+                payload = json.loads(body) if body else {}
+                bot_token = payload.get("bot_token", "")
+                chat_id = payload.get("chat_id", "")
+                enabled = payload.get("enabled", True)
+                ok = telegram_notifier.save_config(bot_token, chat_id, enabled)
+                self.send_response(200 if ok else 500)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                resp = {"status": "ok" if ok else "error", **telegram_notifier.get_status()}
+                self.wfile.write(json.dumps(resp).encode("utf-8"))
+            except Exception as e:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+            return
+
+        # Telegram Test Message Ping
+        if self.path == "/api/telegram/test":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else "{}"
+                payload = json.loads(body) if body else {}
+                custom_msg = payload.get("message")
+
+                test_text = custom_msg or (
+                    "💎 <b>JEWELS PRO — TELEGRAM TEST ALERT</b>\n"
+                    "══════════════════════════════════\n"
+                    "✓ <b>Institutional Execution Bot Connected!</b>\n"
+                    "🕒 <b>Status:</b> Live Execution Stream Active\n"
+                    "📊 <b>Engine:</b> Python ICT / SMC / MSNR Quant Core\n"
+                    "══════════════════════════════════"
+                )
+                success, msg = telegram_notifier.send_message_sync(test_text)
+                self.send_response(200 if success else 400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                resp = {"status": "ok" if success else "error", "message": msg, "delivered": success}
+                self.wfile.write(json.dumps(resp).encode("utf-8"))
+            except Exception as e:
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
             return
 
         if self.path == "/api/analyze":

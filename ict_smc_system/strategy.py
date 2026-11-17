@@ -10,11 +10,12 @@ Implements:
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 import pandas as pd
 
-from .data_engine import DataEngine
+from .data_engine import DataEngine, DailyNarrativeEngine, DailyNarrative
+from .msnr import MSNREngine, MSNRStatus, MSNRType, MSNRLevel
 from .patterns import (
     DealingRange,
     Direction,
@@ -25,6 +26,7 @@ from .patterns import (
     SMCPatternEngine,
     SwingPoint,
     SwingType,
+    ManipulationSD,
 )
 
 
@@ -55,7 +57,8 @@ class MTFICTStrategy:
         ltf_timeframe: str = "5m",
         min_risk_reward: float = 2.0,
         max_risk_reward: float = 5.0,
-        pattern_engine: Optional[SMCPatternEngine] = None
+        pattern_engine: Optional[SMCPatternEngine] = None,
+        msnr_engine: Optional[MSNREngine] = None
     ):
         self.htf_timeframe = htf_timeframe
         self.ltf_timeframe = ltf_timeframe
@@ -67,6 +70,7 @@ class MTFICTStrategy:
             displacement_threshold=1.2,
             fvg_min_gap_pct=0.00015
         )
+        self.msnr_engine = msnr_engine or MSNREngine(swing_window=2, rel_tolerance=0.0010)
 
     def determine_macro_bias(
         self,
@@ -107,18 +111,19 @@ class MTFICTStrategy:
         self,
         htf_obs: List[OrderBlock],
         htf_fvgs: List[FVG],
+        htf_msnr: List[MSNRLevel],
+        manip_sd: Optional[ManipulationSD],
         current_time: pd.Timestamp
     ) -> List[Dict]:
         """
-        Collects all HTF Order Blocks and FVGs that were formed prior to current_time
-        and remain unmitigated up to current_time.
+        Collects all HTF Order Blocks, FVGs, MSNR Levels, and SD Sweet Spots that were formed
+        prior to current_time and remain unmitigated up to current_time.
         """
         pois = []
 
-        # Order Blocks
+        # 1. Order Blocks
         for ob in htf_obs:
             if ob.candle_time <= current_time:
-                # Check if mitigated strictly before current_time
                 if not ob.mitigated or (ob.mitigated_time and ob.mitigated_time >= current_time):
                     pois.append({
                         'type': 'OB',
@@ -129,7 +134,7 @@ class MTFICTStrategy:
                         'created_time': ob.candle_time
                     })
 
-        # FVGs
+        # 2. FVGs
         for fvg in htf_fvgs:
             if fvg.created_time <= current_time:
                 if not fvg.mitigated or (fvg.mitigated_time and fvg.mitigated_time >= current_time):
@@ -141,6 +146,41 @@ class MTFICTStrategy:
                         'bottom': fvg.bottom,
                         'created_time': fvg.created_time
                     })
+
+        # 3. MSNR Key Levels (Fresh V-Support, A-Resistance, QML, RBS, SBR)
+        for ml in htf_msnr:
+            if ml.timestamp <= current_time and ml.status != MSNRStatus.BROKEN:
+                p = float(ml.price)
+                wp = float(ml.wick_price)
+                lo = min(p, wp)
+                hi = max(p, wp)
+                if abs(hi - lo) / max(p, 1.0) < 0.0006:
+                    lo = p * 0.9994
+                    hi = p * 1.0006
+                dir_enum = Direction.BEARISH if ml.direction == "bearish" else Direction.BULLISH
+                pois.append({
+                    'type': f'MSNR_{ml.level_type.value}',
+                    'id': f'MSNR_{ml.level_type.value}_{ml.index}',
+                    'direction': dir_enum,
+                    'top': hi,
+                    'bottom': lo,
+                    'created_time': ml.timestamp
+                })
+
+        # 4. Standard Deviation Sweet Spot (-2.0 to -2.5 SD)
+        if manip_sd and manip_sd.levels:
+            lvls = manip_sd.levels
+            sd_lo = min(lvls["-2"], lvls["-2.5"])
+            sd_hi = max(lvls["-2"], lvls["-2.5"])
+            rev_dir = Direction.BULLISH if manip_sd.direction == "bearish" else Direction.BEARISH
+            pois.append({
+                'type': 'SD_SWEET_SPOT',
+                'id': f'SD_REV_{manip_sd.direction.upper()}',
+                'direction': rev_dir,
+                'top': sd_hi,
+                'bottom': sd_lo,
+                'created_time': manip_sd.leg_start_time
+            })
 
         return pois
 
@@ -162,12 +202,15 @@ class MTFICTStrategy:
         htf_mss = self.engine.detect_mss(htf_clean, htf_swings)
         htf_obs = self.engine.detect_order_blocks(htf_clean, htf_mss, htf_fvgs)
         htf_pools = self.engine.detect_liquidity_pools(htf_clean, htf_swings)
+        htf_msnr = self.msnr_engine.detect_msnr_levels(htf_clean, tf=self.htf_timeframe)
+        htf_sd = self.engine.detect_manipulation_sd(htf_clean, htf_swings, mss_events=htf_mss)
 
         # 2. Run LTF analysis
         ltf_swings = self.engine.detect_swings(ltf_clean)
         ltf_fvgs = self.engine.detect_fvgs(ltf_clean)
         ltf_mss = self.engine.detect_mss(ltf_clean, ltf_swings)
         ltf_obs = self.engine.detect_order_blocks(ltf_clean, ltf_mss, ltf_fvgs)
+        ltf_atr = self.engine.compute_atr(ltf_clean).bfill()
 
         # Pre-index LTF MSS and Swings by timestamp for fast point-in-time lookup
         ltf_mss_by_time = {m.timestamp: m for m in ltf_mss}
@@ -223,8 +266,8 @@ class MTFICTStrategy:
                 zone = "EQUILIBRIUM"
                 htf_zone_col[i] = zone
 
-            # Find active unmitigated HTF POIs
-            active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, t)
+            # Find active unmitigated HTF POIs (OBs, FVGs, MSNR Levels, SD Sweet Spot)
+            active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
 
             # Check if current candle taps an HTF POI
             tapped_poi = None
@@ -270,12 +313,20 @@ class MTFICTStrategy:
                 # ── LONG TRIGGER ──
                 # Macro bias must be BULLISH, price engaged with HTF Discount POI, and LTF MSS is BULLISH
                 if m.direction == Direction.BULLISH and active_long_poi is not None:
-                    # Invalidation SL: Below the local swing low of the displacement move
-                    recent_ltf_lows = [s for s in ltf_swings if s.type == SwingType.LOW and s.index <= i]
-                    sl = recent_ltf_lows[-1].price if recent_ltf_lows else active_long_poi['bottom']
-                    # Buffer SL slightly below swing
-                    sl = sl * 0.9995
+                    # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep low + ATR buffer
+                    curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
+                    min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
+                    max_stop = min(max(min_stop * 1.5, curr_atr * 2.0), curr_c * 0.012)
 
+                    micro_low = float(ltf_clean['low'].iloc[max(0, i - 6):i + 1].min())
+                    candidate_sl = micro_low - (curr_atr * 0.25)
+                    risk = curr_c - candidate_sl
+                    if risk < min_stop:
+                        candidate_sl = curr_c - min_stop
+                    elif risk > max_stop:
+                        candidate_sl = curr_c - max_stop
+
+                    sl = candidate_sl
                     entry = curr_c
                     risk = entry - sl
 
@@ -323,11 +374,20 @@ class MTFICTStrategy:
                 # ── SHORT TRIGGER ──
                 # Macro bias must be BEARISH, price engaged with HTF Premium POI, and LTF MSS is BEARISH
                 elif m.direction == Direction.BEARISH and active_short_poi is not None:
-                    recent_ltf_highs = [s for s in ltf_swings if s.type == SwingType.HIGH and s.index <= i]
-                    sl = recent_ltf_highs[-1].price if recent_ltf_highs else active_short_poi['top']
-                    # Buffer SL slightly above swing
-                    sl = sl * 1.0005
+                    # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
+                    curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
+                    min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
+                    max_stop = min(max(min_stop * 1.5, curr_atr * 2.0), curr_c * 0.012)
 
+                    micro_high = float(ltf_clean['high'].iloc[max(0, i - 6):i + 1].max())
+                    candidate_sl = micro_high + (curr_atr * 0.25)
+                    risk = candidate_sl - curr_c
+                    if risk < min_stop:
+                        candidate_sl = curr_c + min_stop
+                    elif risk > max_stop:
+                        candidate_sl = curr_c + max_stop
+
+                    sl = candidate_sl
                     entry = curr_c
                     risk = sl - entry
 

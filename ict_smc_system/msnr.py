@@ -41,6 +41,7 @@ class MSNRLevel:
     broken_time: Optional[pd.Timestamp] = None
     tf: str = "15m"
     is_htf: bool = False
+    direction: str = "neutral"  # "bearish" (resistance/QML-res), "bullish" (support/QML-sup)
 
 
 class MSNREngine:
@@ -68,6 +69,8 @@ class MSNREngine:
         times = df.index
 
         levels: List[MSNRLevel] = []
+        peaks: List[Dict[str, Any]] = []
+        valleys: List[Dict[str, Any]] = []
 
         # 1. Detect A-Shape (Resistance) and V-Shape (Support) junctions
         dep_pct = 0.0020  # Minimum 0.20% departure required to confirm a genuine swing
@@ -118,6 +121,8 @@ class MSNREngine:
                     if not departed:
                         continue
 
+                    peaks.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i]})
+
                     status = MSNRStatus.BROKEN if broken else (MSNRStatus.FRESH if test_count == 0 else MSNRStatus.TESTED)
                     l_type = MSNRType.A_SHAPE
                     final_tests = test_count
@@ -156,7 +161,8 @@ class MSNREngine:
                         index=i,
                         test_count=final_tests,
                         broken_time=broken_t,
-                        tf=tf
+                        tf=tf,
+                        direction="bullish" if l_type == MSNRType.RBS else "bearish"
                     ))
 
             # V-Shape Support: Red candle followed immediately by Green candle at a valley
@@ -226,6 +232,8 @@ class MSNREngine:
                         max_zone = body_line * 0.0012
                         final_wick = min(body_line + max_zone, max(body_line, float(highs[break_idx])))
 
+                    valleys.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i]})
+
                     levels.append(MSNRLevel(
                         price=float(body_line),
                         wick_price=float(final_wick),
@@ -235,8 +243,114 @@ class MSNREngine:
                         index=i,
                         test_count=final_tests,
                         broken_time=broken_t,
-                        tf=tf
+                        tf=tf,
+                        direction="bearish" if l_type == MSNRType.SBR else "bullish"
                     ))
+
+        # 2. Detect Institutional QML (Quasimodo Over-Under Reversals)
+        # Bearish QML: High (H1) -> Low (L1) -> Higher High (H2 sweeps H1) -> Lower Low (L2 breaks L1)
+        # Retest level: H1 body line; Invalidation wick: H2 wick
+        for p1 in peaks:
+            sub_valleys = [v for v in valleys if v['index'] > p1['index'] and v['index'] - p1['index'] <= 40]
+            for v1 in sub_valleys:
+                sub_peaks = [p for p in peaks if p['index'] > v1['index'] and p['wick'] > p1['wick'] and p['index'] - v1['index'] <= 40]
+                for p2 in sub_peaks:
+                    l2_break_idx = None
+                    l2_break_time = None
+                    for k in range(p2['index'] + 1, min(n, p2['index'] + 60)):
+                        if closes[k] < v1['body'] or lows[k] < v1['wick']:
+                            l2_break_idx = k
+                            l2_break_time = times[k]
+                            break
+                    if l2_break_idx is None:
+                        continue
+
+                    qml_body = p1['body']
+                    qml_wick = p2['wick']
+                    test_count = 0
+                    broken = False
+                    broken_t = None
+                    in_zone = False
+
+                    for m in range(l2_break_idx + 1, n):
+                        touching = highs[m] >= qml_body * (1 - self.rel_tolerance)
+                        if touching and not in_zone:
+                            test_count += 1
+                            in_zone = True
+                        elif highs[m] < qml_body * (1 - self.rel_tolerance * 1.5):
+                            in_zone = False
+
+                        if closes[m] > qml_wick:
+                            broken = True
+                            broken_t = times[m]
+                            break
+
+                    status = MSNRStatus.BROKEN if broken else (MSNRStatus.FRESH if test_count == 0 else MSNRStatus.TESTED)
+                    levels.append(MSNRLevel(
+                        price=float(qml_body),
+                        wick_price=float(qml_wick),
+                        level_type=MSNRType.QML,
+                        status=status,
+                        timestamp=p1['time'],
+                        index=p1['index'],
+                        test_count=test_count,
+                        broken_time=broken_t,
+                        tf=tf,
+                        direction="bearish"
+                    ))
+                    break
+
+        # Bullish QML: Low (L1) -> High (H1) -> Lower Low (L2 sweeps L1) -> Higher High (H2 breaks H1)
+        # Retest level: L1 body line; Invalidation wick: L2 wick
+        for v1 in valleys:
+            sub_peaks = [p for p in peaks if p['index'] > v1['index'] and p['index'] - v1['index'] <= 40]
+            for p1 in sub_peaks:
+                sub_valleys = [v for v in valleys if v['index'] > p1['index'] and v['wick'] < v1['wick'] and v['index'] - p1['index'] <= 40]
+                for v2 in sub_valleys:
+                    h2_break_idx = None
+                    h2_break_time = None
+                    for k in range(v2['index'] + 1, min(n, v2['index'] + 60)):
+                        if closes[k] > p1['body'] or highs[k] > p1['wick']:
+                            h2_break_idx = k
+                            h2_break_time = times[k]
+                            break
+                    if h2_break_idx is None:
+                        continue
+
+                    qml_body = v1['body']
+                    qml_wick = v2['wick']
+                    test_count = 0
+                    broken = False
+                    broken_t = None
+                    in_zone = False
+
+                    for m in range(h2_break_idx + 1, n):
+                        touching = lows[m] <= qml_body * (1 + self.rel_tolerance)
+                        if touching and not in_zone:
+                            test_count += 1
+                            in_zone = True
+                        elif lows[m] > qml_body * (1 + self.rel_tolerance * 1.5):
+                            in_zone = False
+
+                        if closes[m] < qml_wick:
+                            broken = True
+                            broken_t = times[m]
+                            break
+
+                    status = MSNRStatus.BROKEN if broken else (MSNRStatus.FRESH if test_count == 0 else MSNRStatus.TESTED)
+                    levels.append(MSNRLevel(
+                        price=float(qml_body),
+                        wick_price=float(qml_wick),
+                        level_type=MSNRType.QML,
+                        status=status,
+                        timestamp=v1['time'],
+                        index=v1['index'],
+                        test_count=test_count,
+                        broken_time=broken_t,
+                        tf=tf,
+                        direction="bullish"
+                    ))
+                    break
 
         # Deduplicate clustered levels of same type within relative tolerance
         return self._deduplicate_levels(levels)
@@ -248,7 +362,7 @@ class MSNREngine:
         def level_priority(l: MSNRLevel):
             is_unbroken = 1 if l.status != MSNRStatus.BROKEN else 0
             is_fresh = 1 if l.status == MSNRStatus.FRESH else 0
-            is_res = l.level_type in (MSNRType.A_SHAPE, MSNRType.SBR)
+            is_res = l.level_type in (MSNRType.A_SHAPE, MSNRType.SBR) or l.direction == "bearish"
             extreme_score = l.wick_price if is_res else -l.wick_price
             return (is_unbroken, is_fresh, extreme_score, l.index)
 
@@ -259,6 +373,7 @@ class MSNREngine:
             is_dupe = any(
                 abs(lvl.price - u.price) / max(lvl.price, 1) < self.rel_tolerance
                 and lvl.level_type == u.level_type
+                and lvl.direction == u.direction
                 for u in unique
             )
             if not is_dupe:

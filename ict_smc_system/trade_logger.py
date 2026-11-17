@@ -11,6 +11,8 @@ import datetime
 import threading
 from typing import Dict, List, Any, Optional
 
+from .telegram_bot import telegram_notifier
+
 
 class TradeLogger:
     """Thread-safe JSON trade journal with automatic TP/SL outcome tracking."""
@@ -101,47 +103,74 @@ class TradeLogger:
             exit_p = None
             close_sec = now_sec
 
+            init_risk = abs(entry - sl)
+            tp1_target = (entry + init_risk * 2.0) if direction == "LONG" else (entry - init_risk * 2.0)
+            tp1_hit = tr.get("tp1Hit", False)
+            tp1_just_triggered = False
+
             for c in post_candles:
                 h = float(c.get("high", current_price))
                 l = float(c.get("low", current_price))
                 ct = self._to_sec(c.get("time")) or now_sec
 
                 if direction == "LONG":
-                    if l <= sl:
-                        outcome, exit_p, close_sec = "SL_HIT", sl, ct
+                    if not tp1_hit and h >= tp1_target:
+                        tp1_hit = True
+                        tr["tp1Hit"] = True
+                        tr["stopLoss"] = entry  # Move to Breakeven
+                        tp1_just_triggered = True
+                        changed = True
+                    if l <= float(tr.get("stopLoss", sl)):
+                        outcome, exit_p, close_sec = "SL_HIT", float(tr.get("stopLoss", sl)), ct
                         break
                     if h >= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
                         break
                 else:
-                    if h >= sl:
-                        outcome, exit_p, close_sec = "SL_HIT", sl, ct
+                    if not tp1_hit and l <= tp1_target:
+                        tp1_hit = True
+                        tr["tp1Hit"] = True
+                        tr["stopLoss"] = entry  # Move to Breakeven
+                        tp1_just_triggered = True
+                        changed = True
+                    if h >= float(tr.get("stopLoss", sl)):
+                        outcome, exit_p, close_sec = "SL_HIT", float(tr.get("stopLoss", sl)), ct
                         break
                     if l <= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
                         break
 
             if outcome is None and current_price > 0:
+                cur_sl = float(tr.get("stopLoss", sl))
                 if direction == "LONG":
-                    if current_price <= sl:
-                        outcome, exit_p = "SL_HIT", sl
+                    if current_price <= cur_sl:
+                        outcome, exit_p = "SL_HIT", cur_sl
                     elif current_price >= tp:
                         outcome, exit_p = "TP_HIT", tp
                 else:
-                    if current_price >= sl:
-                        outcome, exit_p = "SL_HIT", sl
+                    if current_price >= cur_sl:
+                        outcome, exit_p = "SL_HIT", cur_sl
                     elif current_price <= tp:
                         outcome, exit_p = "TP_HIT", tp
 
+            if tp1_just_triggered and not outcome:
+                telegram_notifier.notify_tp1_secured(tr, tp1_target)
+
             if outcome:
-                tr["status"] = outcome
-                tr["exitPrice"] = round(float(exit_p), 4)
-                tr["pnlR"] = round(-1.0 if outcome == "SL_HIT" else abs(rr_num), 2)
+                if outcome == "SL_HIT" and tp1_hit:
+                    tr["status"] = "PARTIAL_TP1_BE"
+                    tr["exitPrice"] = round(float(exit_p), 4)
+                    tr["pnlR"] = 1.0  # 50% closed at +2R, 50% at BE
+                else:
+                    tr["status"] = outcome
+                    tr["exitPrice"] = round(float(exit_p), 4)
+                    tr["pnlR"] = round(-1.0 if outcome == "SL_HIT" else abs(rr_num), 2)
                 tr["closedAt"] = close_sec
                 tr["closedAtIso"] = datetime.datetime.fromtimestamp(
                     close_sec, tz=datetime.timezone.utc
                 ).isoformat() if close_sec else now_iso
                 changed = True
+                telegram_notifier.notify_trade_closed(tr)
 
         return changed
 
@@ -235,6 +264,7 @@ class TradeLogger:
                         trades.append(new_trade)
                         open_active = new_trade
                         changed = True
+                        telegram_notifier.notify_trade_opened(new_trade)
 
             if changed:
                 self._save(trades)

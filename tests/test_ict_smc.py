@@ -8,7 +8,11 @@ import numpy as np
 
 from ict_smc_system import (
     DataEngine,
+    DailyNarrativeEngine,
     SMCPatternEngine,
+    MSNREngine,
+    MSNRType,
+    MSNRStatus,
     Direction,
     SwingType,
     MTFICTStrategy,
@@ -66,10 +70,90 @@ class TestICTSMCSystem(unittest.TestCase):
         self.assertIn('signal', signals.columns)
         self.assertIn('htf_bias', signals.columns)
 
+        # Verify scalp SL bounds (no massive 800+ point stops)
+        actionable = signals[signals['signal'].isin(['BUY', 'SELL'])]
+        if not actionable.empty:
+            for _, row in actionable.iterrows():
+                risk = abs(row['entry_price'] - row['stop_loss'])
+                risk_pct = risk / row['entry_price']
+                self.assertLess(risk_pct, 0.015, f"Risk {risk_pct:.4f} exceeds scalp maximum boundary")
+
         backtester = SMCBacktester()
         results = backtester.run_backtest(signals)
         self.assertIn('summary', results)
         self.assertIn('trades_df', results)
+
+    def test_qml_detection(self):
+        # Construct synthetic Quasimodo Over-Under pattern:
+        # High (105) -> Low (98) -> Higher High (110) -> Lower Low (95) -> Retest (105)
+        dates = pd.date_range("2026-01-01", periods=16, freq="15min", tz="UTC")
+        prices = [
+            (100, 102, 99, 101),
+            (101, 105.5, 101, 105),  # H1 (Left Shoulder)
+            (105, 105.2, 101, 101.5),
+            (101.5, 102, 97.5, 98),  # L1
+            (98, 104, 98, 103),
+            (103, 110.5, 103, 110),  # H2 (Sweeps H1)
+            (110, 110, 102, 102.5),
+            (102.5, 103, 94.5, 95),  # L2 (Breaks L1)
+            (95, 99, 95, 98),
+            (98, 103, 97, 102),
+            (102, 105.2, 101, 104.5),# Retest near H1
+            (104.5, 105, 98, 98.5),
+            (98.5, 99, 94, 94.5),
+            (94.5, 95, 92, 92.5),
+            (92.5, 93, 90, 90.5),
+            (90.5, 91, 88, 88.5)
+        ]
+        df_qml = pd.DataFrame({
+            'open': [p[0] for p in prices],
+            'high': [p[1] for p in prices],
+            'low': [p[2] for p in prices],
+            'close': [p[3] for p in prices],
+            'volume': [1000] * len(prices)
+        }, index=dates)
+
+        msnr_engine = MSNREngine(swing_window=1, rel_tolerance=0.005)
+        levels = msnr_engine.detect_msnr_levels(df_qml, tf="15m")
+        qml_levels = [l for l in levels if l.level_type == MSNRType.QML]
+        self.assertGreater(len(qml_levels), 0)
+        self.assertEqual(qml_levels[0].direction, "bearish")
+
+    def test_daily_narrative_and_asian_sd(self):
+        narrative = DailyNarrativeEngine.compute_narrative(self.df_5m)
+        self.assertIsNotNone(narrative)
+        self.assertGreater(narrative.pdh, 0.0)
+        self.assertGreater(narrative.pdl, 0.0)
+        self.assertGreaterEqual(narrative.pdh, narrative.pdl)
+        self.assertTrue(any(tag in narrative.draw_on_liquidity for tag in ["BSL", "SSL", "NEUTRAL"]))
+
+    def test_telegram_notifier_lifecycle(self):
+        from ict_smc_system import TelegramNotifier
+        notifier = TelegramNotifier()
+        status = notifier.get_status()
+        self.assertIn("configured", status)
+        self.assertIn("enabled", status)
+
+        sample_trade = {
+            "id": "TRD-TEST1234",
+            "symbol": "PAXGUSD",
+            "timeframe": "5m",
+            "direction": "LONG",
+            "entryPrice": 2650.0,
+            "stopLoss": 2640.0,
+            "takeProfit": 2690.0,
+            "riskReward": 4.0,
+            "htfZone": "1H Fresh MSNR V-Support",
+            "ltfTrigger": "5m CHoCH + FVG",
+            "killZone": "London Open",
+            "rationale": "Discount zone tap"
+        }
+        # Safe non-blocking execution in standby mode
+        notifier.notify_trade_opened(sample_trade)
+        notifier.notify_tp1_secured(sample_trade, 2670.0)
+        notifier.notify_trade_closed({**sample_trade, "status": "TP_HIT", "pnlR": 3.0, "exitPrice": 2690.0})
+        notifier.notify_trade_closed({**sample_trade, "status": "PARTIAL_TP1_BE", "pnlR": 1.0, "exitPrice": 2650.0})
+        notifier.notify_trade_closed({**sample_trade, "status": "SL_HIT", "pnlR": -1.0, "exitPrice": 2640.0})
 
 
 if __name__ == '__main__':
