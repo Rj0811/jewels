@@ -51,6 +51,13 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        # Redirect root to Jewels dashboard
+        if self.path in ("/", ""):
+            self.send_response(302)
+            self.send_header("Location", "/jewels/index.html")
+            self.end_headers()
+            return
+
         # Health check endpoint
         if self.path == "/api/health":
             self.send_response(200)
