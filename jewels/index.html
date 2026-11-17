@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-  <link rel="stylesheet" href="index.css?v=20261111i" />
+  <link rel="stylesheet" href="index.css?v=20261117b" />
 </head>
 <body>
   <!-- ═══════════════ SPLASH LOADER ═══════════════ -->
@@ -42,13 +42,13 @@
       </div>
       <div class="topbar-center">
         <div class="symbol-selector" id="symbolSelector">
-          <span class="symbol-icon">🟡</span>
+          <span class="symbol-icon">🪙</span>
           <select id="symbolSelect">
-            <option value="PAXGUSD" selected>PAXG / USD (Pax Gold)</option>
+            <option value="XAUTUSD" selected>XAUT / USD (Tether Gold)</option>
+            <option value="PAXGUSD">PAXG / USD (Pax Gold)</option>
             <option value="BTCUSD">BTC / USD</option>
             <option value="ETHUSD">ETH / USD</option>
             <option value="SOLUSD">SOL / USD</option>
-            <option value="XAUUSD">XAU / USD (Gold)</option>
             <option value="XRPUSD">XRP / USD</option>
             <option value="BNBUSD">BNB / USD</option>
             <option value="LINKUSD">LINK / USD</option>
@@ -197,7 +197,7 @@
 
         <!-- ANALYSIS PANEL -->
         <div class="panel-content active" id="panelAnalysis">
-          <!-- Institutional Execution Model Card (SL / TP) [COMMENTED OUT FOR NOW]
+          <!-- Institutional Execution Model Card (SL / TP) -->
           <div class="analysis-card execution-card" id="cardExecutionPlan">
             <div class="card-header">
               <h3>🎯 Execution Model</h3>
@@ -213,11 +213,15 @@
                 <span class="struct-value" id="planZone">—</span>
               </div>
               <div class="structure-row">
+                <span class="struct-label">LTF Confirmation</span>
+                <span class="struct-value" id="planTrigger">—</span>
+              </div>
+              <div class="structure-row">
                 <span class="struct-label">Target Entry</span>
                 <span class="struct-value up" id="planEntry">—</span>
               </div>
               <div class="structure-row">
-                <span class="struct-label">Invalidation SL</span>
+                <span class="struct-label">Strict SL</span>
                 <span class="struct-value down" id="planSL">—</span>
               </div>
               <div class="structure-row">
@@ -225,11 +229,10 @@
                 <span class="struct-value up" id="planTP">—</span>
               </div>
               <div class="plan-rationale" id="planRationale">
-                Monitoring 4H / 1D institutional zones for lower timeframe (1m/5m) confirmation.
+                Monitoring 4H / 1H / 15m institutional zones for LTF (1m) CHoCH confirmation.
               </div>
             </div>
           </div>
-          -->
 
           <!-- Market Structure -->
           <div class="analysis-card">
@@ -428,7 +431,7 @@
           </div>
         </div>
 
-        <!-- SIGNALS PANEL -->
+        <!-- SIGNALS & TRADE LOG PANEL -->
         <div class="panel-content" id="panelSignals">
           <div class="signals-header">
             <h3>Live Signals</h3>
@@ -436,6 +439,24 @@
           </div>
           <div class="signals-list" id="signalsList">
             <!-- Dynamically populated -->
+          </div>
+
+          <div class="trade-log-section">
+            <div class="signals-header" style="margin-top:14px;">
+              <h3>Logged Trades</h3>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="signal-count" id="tradeLogCount">0</span>
+                <button class="btn-clear-log" id="btnClearTradeLog" title="Clear Trade Log">Clear</button>
+              </div>
+            </div>
+            <div class="trade-log-stats" id="tradeLogStats">
+              <span>W/L: 0/0</span>
+              <span>Win%: —</span>
+              <span>Net: 0.0R</span>
+            </div>
+            <div class="trade-log-list" id="tradeLogList">
+              <div class="signal-item"><div class="signal-title" style="color:var(--text-dim)">No triggered trades yet</div><div class="signal-desc">Triggered LTF setups log automatically to disk.</div></div>
+            </div>
           </div>
         </div>
       </aside>
@@ -513,7 +534,7 @@
     </div>
   </div>
 
-  <script src="engine.js?v=20261111j"></script>
-  <script src="app.js?v=20261111k"></script>
+  <script src="engine.js?v=20261117a"></script>
+  <script src="app.js?v=20261117b"></script>
 </body>
 </html>

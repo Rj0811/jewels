@@ -622,76 +622,79 @@ const JewelsEngine = (() => {
     // Check localized MSS / CHoCH on LTF
     const ltfStructure = detectMarketStructure(ltfCandles, 3);
     const lastEvent = ltfStructure.events?.slice(-1)[0];
+    const ltfFVGs = detectFVG(ltfCandles, currentTF).filter(f => !f.broken && !f.mitigated);
+    const tfLower = String(currentTF || '5m').toLowerCase();
+    const maxPct = (tfLower === '1m' || tfLower === '3m') ? 0.0018 : (tfLower === '5m' ? 0.0025 : (tfLower === '15m' ? 0.0035 : 0.0060));
+    const minStop = currentPrice * 0.0003;
+    const maxScalpSL = currentPrice * maxPct;
+    const estScalpSL = currentPrice * (maxPct * 0.65);
 
     if (engagedPOI) {
       const isBullish = engagedPOI.direction === 'bullish';
-      if (isBullish) {
-        const lastLow = recentLows.length > 0 ? recentLows[recentLows.length - 1].price : (engagedPOI.obj.low * 0.998);
-        const sl = Math.min(lastLow, engagedPOI.obj.low) * 0.9992;
-        const risk = currentPrice - sl;
-        if (risk > 0) {
-          // Target opposite HTF BSL or 3:1 RR
-          const bslTarget = htfPools.find(p => p.type === 'buy_side' && p.price > currentPrice);
-          const tp = bslTarget ? bslTarget.price : (currentPrice + (risk * 3.2));
-          const reward = tp - currentPrice;
-          const rr = (reward / risk).toFixed(2);
-
-          return {
-            setupType: 'LONG',
-            status: (lastEvent?.direction === 'bullish') ? 'TRIGGERED (MSS Confirmed)' : 'WAITING_TRIGGER',
-            htfZone: `${engagedPOI.obj.label}`,
-            tf: engagedPOI.obj.tf,
-            entryPrice: currentPrice,
-            stopLoss: sl,
-            takeProfit: tp,
-            riskReward: `${rr} R`,
-            rationale: `Retest of ${engagedPOI.obj.label} -> Execution on ${currentTF.toUpperCase()}`,
-            timestamp: ltfCandles[ltfCandles.length - 1].time
-          };
-        }
+      const matchingFVG = [...ltfFVGs].reverse().find(f => f.type === (isBullish ? 'bullish' : 'bearish'));
+      let entry = currentPrice;
+      let sl;
+      if (matchingFVG) {
+        if (isBullish && matchingFVG.high < currentPrice) entry = matchingFVG.midPrice || ((matchingFVG.low + matchingFVG.high) / 2);
+        else if (!isBullish && matchingFVG.low > currentPrice) entry = matchingFVG.midPrice || ((matchingFVG.low + matchingFVG.high) / 2);
+        sl = isBullish ? (matchingFVG.low - minStop) : (matchingFVG.high + minStop);
+      } else if (isBullish) {
+        const lastLow = recentLows.length > 0 ? recentLows[recentLows.length - 1].price : (entry - estScalpSL);
+        sl = lastLow * 0.9997;
       } else {
-        const lastHigh = recentHighs.length > 0 ? recentHighs[recentHighs.length - 1].price : (engagedPOI.obj.high * 1.002);
-        const sl = Math.max(lastHigh, engagedPOI.obj.high) * 1.0008;
-        const risk = sl - currentPrice;
-        if (risk > 0) {
-          const sslTarget = htfPools.find(p => p.type === 'sell_side' && p.price < currentPrice);
-          const tp = sslTarget ? sslTarget.price : (currentPrice - (risk * 3.2));
-          const reward = currentPrice - tp;
-          const rr = (reward / risk).toFixed(2);
-
-          return {
-            setupType: 'SHORT',
-            status: (lastEvent?.direction === 'bearish') ? 'TRIGGERED (MSS Confirmed)' : 'WAITING_TRIGGER',
-            htfZone: `${engagedPOI.obj.label}`,
-            tf: engagedPOI.obj.tf,
-            entryPrice: currentPrice,
-            stopLoss: sl,
-            takeProfit: tp,
-            riskReward: `${rr} R`,
-            rationale: `Retest of ${engagedPOI.obj.label} -> Execution on ${currentTF.toUpperCase()}`,
-            timestamp: ltfCandles[ltfCandles.length - 1].time
-          };
-        }
+        const lastHigh = recentHighs.length > 0 ? recentHighs[recentHighs.length - 1].price : (entry + estScalpSL);
+        sl = lastHigh * 1.0003;
       }
+
+      let risk = Math.abs(entry - sl);
+      if (risk < minStop) { sl = isBullish ? (entry - minStop) : (entry + minStop); risk = minStop; }
+      if (risk > maxScalpSL) { sl = isBullish ? (entry - maxScalpSL) : (entry + maxScalpSL); risk = maxScalpSL; }
+
+      const minTP = Math.max(risk * 1.8, currentPrice * 0.0008);
+      const maxTP = risk * 3.5;
+      const pool = isBullish
+        ? htfPools.find(p => p.type === 'buy_side' && p.price >= entry + minTP && p.price <= entry + maxTP)
+        : htfPools.find(p => p.type === 'sell_side' && p.price <= entry - minTP && p.price >= entry - maxTP);
+      const tp = pool ? pool.price : (isBullish ? (entry + risk * 2.5) : (entry - risk * 2.5));
+      const rr = (Math.abs(tp - entry) / risk).toFixed(2);
+
+      const isConfirmedCHoCH = lastEvent?.type === 'CHoCH' && lastEvent?.direction === (isBullish ? 'bullish' : 'bearish');
+      const isAplus = isConfirmedCHoCH && matchingFVG && Number(rr) >= 2.0;
+
+      return {
+        setupType: isBullish ? 'LONG' : 'SHORT',
+        status: isAplus ? 'TRIGGERED (MSS Confirmed)' : 'WAITING_TRIGGER',
+        htfZone: `${engagedPOI.obj.label}`,
+        tf: engagedPOI.obj.tf,
+        entryPrice: entry,
+        stopLoss: sl,
+        takeProfit: tp,
+        riskReward: `${rr} R`,
+        rationale: isAplus
+          ? `Retest of ${engagedPOI.obj.label} -> Confirmed ${currentTF.toUpperCase()} CHoCH + FVG`
+          : `Inside ${engagedPOI.obj.label} -> Awaiting ${currentTF.toUpperCase()} CHoCH in ${isBullish ? 'Discount' : 'Premium'}`,
+        timestamp: ltfCandles[ltfCandles.length - 1].time
+      };
     }
 
-    // Default institutional setup based on nearest prominent HTF POI
+    // Default institutional setup based on nearest prominent HTF POI (projected tight scalp SL)
     const nearestOB = htfOBs[0] || htfBreakers[0];
     if (nearestOB) {
       const isBull = nearestOB.type.includes('bullish');
-      const sl = isBull ? (nearestOB.low * 0.998) : (nearestOB.high * 1.002);
-      const risk = Math.abs(currentPrice - sl);
-      const tp = isBull ? (currentPrice + risk * 3.0) : (currentPrice - risk * 3.0);
+      const entry = isBull ? nearestOB.high : nearestOB.low;
+      const sl = isBull ? (entry - estScalpSL) : (entry + estScalpSL);
+      const risk = Math.abs(entry - sl);
+      const tp = isBull ? (entry + risk * 2.5) : (entry - risk * 2.5);
       return {
         setupType: isBull ? 'LONG' : 'SHORT',
         status: 'MONITORING_POI',
         htfZone: `${nearestOB.label}`,
         tf: nearestOB.tf,
-        entryPrice: isBull ? nearestOB.high : nearestOB.low,
+        entryPrice: entry,
         stopLoss: sl,
         takeProfit: tp,
-        riskReward: '3.00 R',
-        rationale: `Monitoring price approach towards ${nearestOB.label} for LTF ${currentTF} entry`,
+        riskReward: '2.50 R',
+        rationale: `Monitoring price approach towards ${nearestOB.label} for LTF ${currentTF} scalp entry`,
         timestamp: ltfCandles[ltfCandles.length - 1].time
       };
     }
@@ -1173,9 +1176,8 @@ const JewelsEngine = (() => {
     const mss = detectMSS(candles);
     const premiumDiscount = detectPremiumDiscount(candles);
 
-    // Top-Down Execution Plan (Entry, SL, TP) - [COMMENTED OUT FOR NOW while building SMC/ICT system]
-    // const executionPlan = detectExecutionPlan(currentPrice, candles, mtfSMC, { ote, mss, premiumDiscount }, currentTF);
-    const executionPlan = null;
+    // Top-Down Execution Plan (Entry, SL, TP with Strict LTF Sweep SL)
+    const executionPlan = detectExecutionPlan(currentPrice, candles, mtfSMC, { ote, mss, premiumDiscount }, currentTF);
 
     // Standard Deviation (Statistical Bands + AOX Manipulation-Leg SD)
     const stdDevBands = calculateStdDevBands(candles, sdPeriod);

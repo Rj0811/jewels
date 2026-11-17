@@ -72,7 +72,7 @@
   --topbar-h: 52px;
   --statusbar-h: 28px;
   --left-toolbar-w: 48px;
-  --right-panel-w: 340px;
+  --right-panel-w: 360px;
   --timeframe-bar-h: 42px;
 
   /* Transitions */
@@ -716,6 +716,8 @@ body.panel-collapsed #sidePanelToggleTab svg {
   border-left: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
   transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -728,13 +730,15 @@ body.panel-collapsed #sidePanelToggleTab svg {
   display: flex;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  height: 42px;
+  background: rgba(10, 14, 23, 0.7);
 }
 .panel-tab {
   flex: 1;
-  padding: 10px 0;
+  padding: 11px 0;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
   text-transform: uppercase;
   border: none;
   background: transparent;
@@ -752,13 +756,34 @@ body.panel-collapsed #sidePanelToggleTab svg {
 .panel-content {
   display: none;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px;
-  overflow-y: auto;
-  flex: 1;
+  gap: 12px;
+  padding: 12px 14px 32px;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  flex: 1 1 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 245, 255, 0.25) rgba(0, 0, 0, 0.15);
 }
 .panel-content.active {
   display: flex;
+}
+
+/* Custom Scrollbar for Panel */
+.panel-content::-webkit-scrollbar {
+  width: 6px;
+}
+.panel-content::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+.panel-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+.panel-content::-webkit-scrollbar-thumb:hover {
+  background: var(--gem-cyan);
 }
 
 /* Analysis Cards */
@@ -767,9 +792,13 @@ body.panel-collapsed #sidePanelToggleTab svg {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   overflow: hidden;
-  transition: border-color 0.3s;
+  transition: border-color 0.25s, box-shadow 0.25s;
+  flex-shrink: 0; /* CRITICAL: Never let flexbox squish card heights */
 }
-.analysis-card:hover { border-color: var(--border-medium); }
+.analysis-card:hover {
+  border-color: var(--border-medium);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
 
 .card-header {
   display: flex;
@@ -777,12 +806,22 @@ body.panel-collapsed #sidePanelToggleTab svg {
   justify-content: space-between;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.015);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.2s;
+}
+.card-header:hover {
+  background: rgba(255, 255, 255, 0.04);
 }
 .card-header h3 {
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
   color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .card-badge {
   font-size: 9px;
@@ -800,22 +839,31 @@ body.panel-collapsed #sidePanelToggleTab svg {
 .card-badge.bullish { background: var(--candle-up-dim); color: var(--candle-up); }
 .card-badge.bearish { background: var(--candle-down-dim); color: var(--candle-down); }
 
+.analysis-card.collapsed .card-body {
+  display: none;
+}
+.analysis-card.collapsed .card-header {
+  border-bottom: none;
+}
+
 .card-body { padding: 10px 14px; }
 
 .structure-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  min-height: 28px;
 }
 .structure-row:last-child { border-bottom: none; }
-.struct-label { font-size: 11px; color: var(--text-secondary); }
+.struct-label { font-size: 11px; color: var(--text-secondary); font-weight: 500; }
 .struct-value {
   font-size: 12px;
   font-weight: 600;
   font-family: 'JetBrains Mono', monospace;
   color: var(--text-primary);
+  text-align: right;
 }
 .struct-value.up { color: var(--candle-up); }
 .struct-value.down { color: var(--candle-down); }
@@ -824,9 +872,9 @@ body.panel-collapsed #sidePanelToggleTab svg {
 .smc-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
 }
 .smc-item:last-child { border-bottom: none; }
 .smc-icon {
@@ -843,33 +891,39 @@ body.panel-collapsed #sidePanelToggleTab svg {
 .smc-icon.kz { background: linear-gradient(135deg, rgba(68,138,255,0.15), var(--gem-blue)); }
 .smc-icon.mss { background: linear-gradient(135deg, rgba(224,64,251,0.15), var(--gem-pink)); }
 .smc-icon.pd { background: linear-gradient(135deg, rgba(100,255,218,0.15), var(--gem-teal)); }
-.smc-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.smc-title { font-size: 12px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
+.smc-detail { font-size: 11px; color: var(--text-dim); margin-top: 3px; line-height: 1.3; }
 
 /* Execution Plan Card */
 .execution-card {
-  border: 1px solid rgba(0, 245, 255, 0.25) !important;
-  background: linear-gradient(180deg, rgba(0, 245, 255, 0.05), rgba(15, 23, 42, 0.6)) !important;
-  box-shadow: 0 4px 20px rgba(0, 245, 255, 0.06);
+  border: 1px solid rgba(0, 245, 255, 0.3) !important;
+  background: linear-gradient(180deg, rgba(0, 245, 255, 0.06), rgba(15, 23, 42, 0.75)) !important;
+  box-shadow: 0 4px 20px rgba(0, 245, 255, 0.08);
 }
 .card-badge.plan {
   background: rgba(0, 245, 255, 0.15);
   color: #00f5ff;
   border: 1px solid rgba(0, 245, 255, 0.3);
 }
+.card-badge.plan.active {
+  background: rgba(0, 230, 118, 0.18);
+  color: var(--candle-up);
+  border-color: rgba(0, 230, 118, 0.4);
+}
 .plan-hero {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
-  padding: 6px 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
   border-radius: var(--radius-xs);
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 .plan-type {
   font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   color: #00f5ff;
 }
 .plan-rr {
@@ -878,18 +932,18 @@ body.panel-collapsed #sidePanelToggleTab svg {
   font-family: 'JetBrains Mono', monospace;
   color: var(--candle-up);
   background: var(--candle-up-dim);
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: var(--radius-xs);
 }
 .plan-rationale {
-  margin-top: 8px;
-  padding: 6px 8px;
-  font-size: 10px;
-  line-height: 1.4;
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.45;
   color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(0, 0, 0, 0.25);
   border-radius: var(--radius-xs);
-  border-left: 2px solid #00f5ff;
+  border-left: 3px solid #00f5ff;
 }
 .smc-detail { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
 
@@ -968,6 +1022,68 @@ body.panel-collapsed #sidePanelToggleTab svg {
   font-size: 10px;
   color: var(--text-dim);
   line-height: 1.4;
+}
+
+/* Trade Log */
+.trade-log-section { display: flex; flex-direction: column; gap: 6px; }
+.trade-log-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 6px 8px;
+}
+.trade-log-list { display: flex; flex-direction: column; gap: 6px; }
+.trade-log-item {
+  padding: 8px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--gem-cyan);
+  font-size: 10px;
+}
+.trade-log-item.win { border-left-color: var(--candle-up); }
+.trade-log-item.loss { border-left-color: var(--candle-down); }
+.trade-log-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-weight: 700;
+  font-size: 11px;
+}
+.trade-status-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  text-transform: uppercase;
+}
+.trade-status-badge.open { background: rgba(0, 229, 255, 0.14); color: #00e5ff; }
+.trade-status-badge.win { background: var(--candle-up-dim); color: var(--candle-up); }
+.trade-status-badge.loss { background: var(--candle-down-dim); color: var(--candle-down); }
+.trade-log-prices {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+.trade-log-meta { font-size: 9.5px; color: var(--text-dim); line-height: 1.35; }
+.btn-clear-log {
+  background: transparent;
+  border: 1px solid var(--border-light);
+  color: var(--text-dim);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.btn-clear-log:hover { color: var(--candle-down); border-color: var(--candle-down); }
 }
 .signal-time {
   font-size: 9px;

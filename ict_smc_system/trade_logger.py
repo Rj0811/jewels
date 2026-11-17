@@ -1,0 +1,279 @@
+"""
+Persistent Trade Logger for JEWELS Execution Model.
+Logs triggered setups, deduplicates repeat analysis cycles, and tracks
+live TP / SL outcomes against incoming market candles.
+"""
+
+import os
+import json
+import uuid
+import datetime
+import threading
+from typing import Dict, List, Any, Optional
+
+
+class TradeLogger:
+    """Thread-safe JSON trade journal with automatic TP/SL outcome tracking."""
+
+    def __init__(self, log_file: str):
+        self.log_file = log_file
+        self._lock = threading.Lock()
+        self._ensure_dir()
+
+    def _ensure_dir(self):
+        parent = os.path.dirname(self.log_file)
+        if parent and not os.path.exists(parent):
+            os.makedirs(parent, exist_ok=True)
+
+    def _load(self) -> List[Dict[str, Any]]:
+        if not os.path.exists(self.log_file):
+            return []
+        try:
+            with open(self.log_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _save(self, trades: List[Dict[str, Any]]):
+        self._ensure_dir()
+        tmp_path = f"{self.log_file}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(trades[-500:], f, indent=2)
+        os.replace(tmp_path, self.log_file)
+
+    @staticmethod
+    def _to_sec(t: Any) -> int:
+        try:
+            val = float(t)
+            return int(val / 1000) if val > 1e12 else int(val)
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _parse_rr(rr_val: Any, entry: float, sl: float, tp: float) -> float:
+        try:
+            if isinstance(rr_val, (int, float)):
+                return round(float(rr_val), 2)
+            if isinstance(rr_val, str):
+                cleaned = rr_val.upper().replace("R", "").strip()
+                return round(float(cleaned), 2)
+        except Exception:
+            pass
+        risk = abs(entry - sl)
+        if risk > 0:
+            return round(abs(tp - entry) / risk, 2)
+        return 0.0
+
+    def _update_open_trades(
+        self,
+        trades: List[Dict[str, Any]],
+        symbol: str,
+        candles: List[Dict[str, Any]],
+        current_price: float
+    ) -> bool:
+        """Evaluates OPEN trades for symbol against candles post-entry & live price."""
+        changed = False
+        now_sec = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        for tr in trades:
+            if tr.get("status") != "OPEN" or tr.get("symbol") != symbol:
+                continue
+
+            entry = float(tr.get("entryPrice", 0))
+            sl = float(tr.get("stopLoss", 0))
+            tp = float(tr.get("takeProfit", 0))
+            direction = tr.get("direction", "LONG")
+            opened_sec = int(tr.get("openedAt", 0))
+            rr_num = float(tr.get("riskReward", 0))
+
+            if entry <= 0 or sl <= 0 or tp <= 0:
+                continue
+
+            # Scan candles from when trade was opened (or current price fallback)
+            post_candles = [
+                c for c in (candles or [])
+                if self._to_sec(c.get("time")) >= opened_sec
+            ]
+
+            outcome = None
+            exit_p = None
+            close_sec = now_sec
+
+            for c in post_candles:
+                h = float(c.get("high", current_price))
+                l = float(c.get("low", current_price))
+                ct = self._to_sec(c.get("time")) or now_sec
+
+                if direction == "LONG":
+                    if l <= sl:
+                        outcome, exit_p, close_sec = "SL_HIT", sl, ct
+                        break
+                    if h >= tp:
+                        outcome, exit_p, close_sec = "TP_HIT", tp, ct
+                        break
+                else:
+                    if h >= sl:
+                        outcome, exit_p, close_sec = "SL_HIT", sl, ct
+                        break
+                    if l <= tp:
+                        outcome, exit_p, close_sec = "TP_HIT", tp, ct
+                        break
+
+            if outcome is None and current_price > 0:
+                if direction == "LONG":
+                    if current_price <= sl:
+                        outcome, exit_p = "SL_HIT", sl
+                    elif current_price >= tp:
+                        outcome, exit_p = "TP_HIT", tp
+                else:
+                    if current_price >= sl:
+                        outcome, exit_p = "SL_HIT", sl
+                    elif current_price <= tp:
+                        outcome, exit_p = "TP_HIT", tp
+
+            if outcome:
+                tr["status"] = outcome
+                tr["exitPrice"] = round(float(exit_p), 4)
+                tr["pnlR"] = round(-1.0 if outcome == "SL_HIT" else abs(rr_num), 2)
+                tr["closedAt"] = close_sec
+                tr["closedAtIso"] = datetime.datetime.fromtimestamp(
+                    close_sec, tz=datetime.timezone.utc
+                ).isoformat() if close_sec else now_iso
+                changed = True
+
+        return changed
+
+    def process_analysis(
+        self,
+        symbol: str,
+        current_tf: str,
+        current_price: float,
+        candles: List[Dict[str, Any]],
+        execution_plan: Optional[Dict[str, Any]],
+        kill_zone: str = "Off-Session"
+    ) -> Dict[str, Any]:
+        """Updates open trade statuses and logs new TRIGGERED execution setups."""
+        with self._lock:
+            trades = self._load()
+            changed = self._update_open_trades(trades, symbol, candles, current_price)
+
+            now_dt = datetime.datetime.now(datetime.timezone.utc)
+            now_sec = int(now_dt.timestamp())
+            today_str = now_dt.strftime("%Y-%m-%d")
+
+            # 1. Active Open Trade Check (Single global active trade across all timeframes per symbol)
+            open_active = next(
+                (t for t in reversed(trades)
+                 if t.get("status") == "OPEN"
+                 and t.get("symbol") == symbol),
+                None
+            )
+
+            # 2. Hard Daily Limit Check: Max 2 trades per day per symbol
+            today_trades = [
+                t for t in trades
+                if t.get("symbol") == symbol
+                and (str(t.get("openedAtIso", "")).startswith(today_str) or str(t.get("closedAtIso", "")).startswith(today_str))
+            ]
+            daily_limit_reached = len(today_trades) >= 2
+
+            # 3. Post-Trade Cooldown: 20 minutes to prevent revenge trading or immediate whipsaw flips
+            last_closed = next(
+                (t for t in reversed(trades)
+                 if t.get("symbol") == symbol and t.get("closedAt")),
+                None
+            )
+            in_cooldown = False
+            cooldown_rem_mins = 0
+            if last_closed:
+                closed_sec = int(last_closed.get("closedAt", 0))
+                elapsed = now_sec - closed_sec
+                if closed_sec > 0 and elapsed < 1200:
+                    in_cooldown = True
+                    cooldown_rem_mins = max(1, int((1200 - elapsed) / 60))
+
+            can_open = (not open_active) and (not daily_limit_reached) and (not in_cooldown)
+
+            if can_open and execution_plan and str(execution_plan.get("status", "")).startswith("TRIGGERED"):
+                direction = str(execution_plan.get("setupType", "LONG")).upper()
+                entry = float(execution_plan.get("entryPrice", 0))
+                sl = float(execution_plan.get("stopLoss", 0))
+                tp = float(execution_plan.get("takeProfit", 0))
+                trig_time = int(execution_plan.get("triggerTime") or execution_plan.get("timestamp") or 0)
+                rr_num = self._parse_rr(execution_plan.get("riskReward"), entry, sl, tp)
+
+                if entry > 0 and sl > 0 and tp > 0 and rr_num >= 2.0:
+                    sig_key = f"{symbol}|{current_tf}|{direction}|{trig_time}|{round(sl, 2)}"
+                    already_logged = any(t.get("sigKey") == sig_key for t in trades)
+
+                    if not already_logged:
+                        new_trade = {
+                            "id": f"TRD-{uuid.uuid4().hex[:8].upper()}",
+                            "sigKey": sig_key,
+                            "symbol": symbol,
+                            "timeframe": current_tf,
+                            "direction": direction,
+                            "status": "OPEN",
+                            "entryPrice": round(entry, 4),
+                            "stopLoss": round(sl, 4),
+                            "takeProfit": round(tp, 4),
+                            "riskReward": rr_num,
+                            "htfZone": str(execution_plan.get("htfZone", "HTF POI")),
+                            "ltfTrigger": str(execution_plan.get("ltfTrigger", f"{current_tf} CHoCH")),
+                            "killZone": kill_zone,
+                            "rationale": str(execution_plan.get("rationale", "")),
+                            "triggerTime": trig_time,
+                            "openedAt": int(execution_plan.get("timestamp") or now_sec),
+                            "openedAtIso": now_dt.isoformat(),
+                            "closedAt": None,
+                            "closedAtIso": None,
+                            "exitPrice": None,
+                            "pnlR": 0.0
+                        }
+                        trades.append(new_trade)
+                        open_active = new_trade
+                        changed = True
+
+            if changed:
+                self._save(trades)
+
+            summary = self._build_summary(trades)
+            summary["activeTrade"] = open_active
+            summary["dailyLimitReached"] = daily_limit_reached
+            summary["inCooldown"] = in_cooldown
+            summary["cooldownRemainingMins"] = cooldown_rem_mins
+            summary["todayTradesCount"] = len(today_trades)
+            return summary
+
+    def get_summary(self) -> Dict[str, Any]:
+        with self._lock:
+            return self._build_summary(self._load())
+
+    def clear(self) -> Dict[str, Any]:
+        with self._lock:
+            self._save([])
+            return self._build_summary([])
+
+    @staticmethod
+    def _build_summary(trades: List[Dict[str, Any]]) -> Dict[str, Any]:
+        wins = sum(1 for t in trades if t.get("status") == "TP_HIT")
+        losses = sum(1 for t in trades if t.get("status") == "SL_HIT")
+        open_count = sum(1 for t in trades if t.get("status") == "OPEN")
+        closed = wins + losses
+        win_rate = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
+        net_r = round(sum(float(t.get("pnlR", 0.0)) for t in trades if t.get("status") in ("TP_HIT", "SL_HIT")), 2)
+
+        return {
+            "stats": {
+                "total": len(trades),
+                "open": open_count,
+                "wins": wins,
+                "losses": losses,
+                "winRate": win_rate,
+                "netR": net_r
+            },
+            "trades": list(reversed(trades[-100:]))
+        }
+
