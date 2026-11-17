@@ -11,6 +11,8 @@ logs/
 telegram_config.json
 .env
 .env.local
+data/
+scratch/
 
 
 

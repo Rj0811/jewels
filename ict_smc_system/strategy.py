@@ -51,12 +51,17 @@ class MTFICTStrategy:
     Executes SMC/ICT algorithmic order flow confirmation across HTF and LTF.
     """
 
+    INSTITUTIONAL_KILLZONES = {1, 2, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18}
+
     def __init__(
         self,
         htf_timeframe: str = "1h",
         ltf_timeframe: str = "5m",
         min_risk_reward: float = 2.0,
         max_risk_reward: float = 5.0,
+        enforce_discount_premium: bool = True,
+        enforce_killzones: bool = False,
+        enforce_macro_bias: bool = False,
         pattern_engine: Optional[SMCPatternEngine] = None,
         msnr_engine: Optional[MSNREngine] = None
     ):
@@ -64,6 +69,9 @@ class MTFICTStrategy:
         self.ltf_timeframe = ltf_timeframe
         self.min_risk_reward = min_risk_reward
         self.max_risk_reward = max_risk_reward
+        self.enforce_discount_premium = enforce_discount_premium
+        self.enforce_killzones = enforce_killzones
+        self.enforce_macro_bias = enforce_macro_bias
         self.engine = pattern_engine or SMCPatternEngine(
             swing_left_bars=3,
             swing_right_bars=3,
@@ -237,6 +245,13 @@ class MTFICTStrategy:
         active_short_poi: Optional[Dict] = None
         short_poi_tap_time: Optional[pd.Timestamp] = None
 
+        # Caching HTF calculations across LTF iterations
+        last_htf_count = -1
+        macro_bias = "NEUTRAL"
+        dealing_range: Optional[DealingRange] = None
+        active_pois: List[Dict] = []
+        htf_index_values = htf_clean.index.values
+
         # Point-in-time iteration over each LTF candle
         for i in range(n_ltf):
             t = ltf_clean.index[i]
@@ -244,18 +259,22 @@ class MTFICTStrategy:
             curr_h = ltf_clean['high'].iloc[i]
             curr_l = ltf_clean['low'].iloc[i]
 
-            # Find latest completed HTF candle (strictly non-peeking)
-            prior_htf = htf_clean[htf_clean.index <= t]
-            if len(prior_htf) < 10:
+            # Find latest completed HTF candle (strictly non-peeking) via fast searchsorted
+            htf_count = int(np.searchsorted(htf_index_values, t.to_datetime64(), side='right'))
+            if htf_count < 10:
                 continue
 
-            # Determine point-in-time HTF macro bias & dealing range
-            # Consider only swings formed prior to t
-            active_htf_swings = [s for s in htf_swings if s.timestamp <= t]
-            active_htf_mss = [m for m in htf_mss if m.timestamp <= t]
-            macro_bias, dealing_range = self.determine_macro_bias(
-                prior_htf, active_htf_swings, active_htf_mss
-            )
+            # Update HTF macro bias & active POIs only when HTF candle completes
+            if htf_count != last_htf_count:
+                last_htf_count = htf_count
+                prior_htf = htf_clean.iloc[:htf_count]
+                active_htf_swings = [s for s in htf_swings if s.timestamp <= t]
+                active_htf_mss = [m for m in htf_mss if m.timestamp <= t]
+                macro_bias, dealing_range = self.determine_macro_bias(
+                    prior_htf, active_htf_swings, active_htf_mss
+                )
+                active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
+
             htf_bias_col[i] = macro_bias
 
             # Classify dealing range zone
@@ -265,9 +284,6 @@ class MTFICTStrategy:
             else:
                 zone = "EQUILIBRIUM"
                 htf_zone_col[i] = zone
-
-            # Find active unmitigated HTF POIs (OBs, FVGs, MSNR Levels, SD Sweet Spot)
-            active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
 
             # Check if current candle taps an HTF POI
             tapped_poi = None
@@ -310,9 +326,23 @@ class MTFICTStrategy:
                 m = ltf_mss_by_time[t]
                 ltf_mss_col[i] = m.direction.value
 
+                # Optional Killzone gate
+                if self.enforce_killzones and t.hour not in self.INSTITUTIONAL_KILLZONES:
+                    continue
+
                 # ── LONG TRIGGER ──
-                # Macro bias must be BULLISH, price engaged with HTF Discount POI, and LTF MSS is BULLISH
-                if m.direction == Direction.BULLISH and active_long_poi is not None:
+                # Macro bias alignment check
+                valid_long_bias = True
+                if self.enforce_macro_bias and active_long_poi:
+                    poi_id = str(active_long_poi.get('id', ''))
+                    valid_long_bias = (macro_bias == "BULLISH" or "QML" in poi_id or "SD_" in poi_id)
+
+                # Dealing range discount check: Buy in Discount, never in Premium
+                valid_long_zone = True
+                if self.enforce_discount_premium:
+                    valid_long_zone = (zone in ["DISCOUNT", "DEEP_DISCOUNT", "EQUILIBRIUM"])
+
+                if m.direction == Direction.BULLISH and active_long_poi is not None and valid_long_bias and valid_long_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep low + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
@@ -372,8 +402,18 @@ class MTFICTStrategy:
                             active_long_poi = None
 
                 # ── SHORT TRIGGER ──
-                # Macro bias must be BEARISH, price engaged with HTF Premium POI, and LTF MSS is BEARISH
-                elif m.direction == Direction.BEARISH and active_short_poi is not None:
+                # Macro bias alignment check
+                valid_short_bias = True
+                if self.enforce_macro_bias and active_short_poi:
+                    poi_id = str(active_short_poi.get('id', ''))
+                    valid_short_bias = (macro_bias == "BEARISH" or "QML" in poi_id or "SD_" in poi_id)
+
+                # Dealing range premium check: Sell in Premium, never in Discount
+                valid_short_zone = True
+                if self.enforce_discount_premium:
+                    valid_short_zone = (zone in ["PREMIUM", "DEEP_PREMIUM", "EQUILIBRIUM"])
+
+                elif m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
