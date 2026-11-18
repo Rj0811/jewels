@@ -271,7 +271,7 @@ class DailyNarrativeEngine:
         current_week = current_dt.isocalendar()[1]
         hist_weeks = prior_utc[prior_utc.index.isocalendar().week < current_week]
         if not hist_weeks.empty:
-            last_week_num = hist_weeks.index.isocalendar().week[-1]
+            last_week_num = hist_weeks.index.isocalendar().week.iloc[-1]
             last_week_df = hist_weeks[hist_weeks.index.isocalendar().week == last_week_num]
             pwh = float(last_week_df['high'].max())
             pwl = float(last_week_df['low'].min())
