@@ -951,15 +951,28 @@ class QuantAnalyzer:
             msnr_levels=all_active_msnr,
         )
 
-        # F. Top-Down Execution Model Plan (Strict LTF Sweep SL)
-        atr_s = self.engine.compute_atr(current_df).bfill()
+        # F. Top-Down Execution Model Plan.
+        # Prefer a dedicated 1m entry stream (5m fallback) while retaining the
+        # selected chart timeframe for HTF structure, dealing range and PD context.
+        entry_tf = current_tf
+        entry_candles = current_candles
+        for candidate_tf in ("1m", "5m"):
+            candidate = (candles_by_tf or {}).get(candidate_tf) or []
+            if candidate_tf != current_tf and len(candidate) >= 10:
+                entry_tf = candidate_tf
+                entry_candles = candidate
+                break
+        entry_df = candles_to_df(entry_candles)
+        entry_res = current_res if entry_tf == current_tf else self.analyze_tf(entry_df, entry_tf)
+        entry_price = float(entry_df["close"].iloc[-1]) if len(entry_df) else current_price
+        atr_s = self.engine.compute_atr(entry_df).bfill()
         curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
         execution_plan = build_execution_plan(
-            current_tf=current_tf,
-            current_price=current_price,
-            current_df=current_df,
+            current_tf=entry_tf,
+            current_price=entry_price,
+            current_df=entry_df,
             curr_atr=curr_atr,
-            current_res=current_res,
+            current_res=entry_res,
             mtf_obs=mtf_order_blocks,
             mtf_breakers=mtf_breaker_blocks,
             mtf_fvgs=mtf_fvg,
