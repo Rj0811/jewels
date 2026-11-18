@@ -142,5 +142,5 @@ def format_telegram_alert(result: Dict[str, Any]) -> List[Dict[str, str]]:
             f"1m displacement: {'yes' if v['displacement_confirmed'] else 'no'}\n"
             f"1m structure shift: {'yes' if v['one_minute_structure_shift'] else 'no'}\n"
             f"5m structure: {v['five_minute_structure']} | 1h context: {v['hourly_context']}\n"
-            f"Missing: {missing}\nWAIT — no entry is confirmed. Manual verification required."})
+            f"Missing: {missing}\n" + (("AI review: " + str(result.get("ai_review", {}).get("summary", "")) + "\\n") if result.get("ai_review") else "") + "WAIT — no entry is confirmed. Manual verification required."})
     return messages
