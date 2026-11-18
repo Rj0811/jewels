@@ -5,18 +5,16 @@
 
 'use strict';
 
-const ANALYSIS_SYMBOL = 'XAUUSD';
-
 const JewelsApp = (() => {
 
   // ═══════════════════════════════════════════════════════════
   // STATE
   // ═══════════════════════════════════════════════════════════
   const state = {
-    symbol: ANALYSIS_SYMBOL,
-    priceSource: 'mark',           // 'mark' (Delta App default: MARK:XAUUSD) or 'last' (XAUUSD)
+    symbol: 'XAUTUSD',
+    priceSource: 'mark',           // 'mark' (Delta App default: MARK:XAUTUSD) or 'last' (XAUTUSD)
     activeTimeframe: '15m',
-    mtfTimeframes: ['15m', '1h', '4h', '1d'],
+    mtfTimeframes: ['1m', '5m', '15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
     candlesByTF: {},               // Multi-TF candle cache
     priceLines: [],                // Active annotated price lines
@@ -48,11 +46,13 @@ const JewelsApp = (() => {
     ws: null,
     wsReconnectTimer: null,
     wsPingInterval: null,
+    lastWsTickAt: 0,
+    lastWsOpenAt: 0,
     isLoading: false,
     chartSeries: {},               // Track chart overlay series for cleanup
     lastPrice: null,
-    lastScalpAnalysisCandleTime: null,
-    scalpAnalysis: null
+    ticker24hChangePct: null,
+    tickerOpen24h: null
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -261,8 +261,27 @@ const JewelsApp = (() => {
     return symbol;
   }
 
+  function getTickerPrice(tickerObj) {
+    if (!tickerObj) return 0;
+    const raw = state.priceSource === 'mark'
+      ? (tickerObj.mark_price || tickerObj.close || tickerObj.last_price)
+      : (tickerObj.close || tickerObj.last_price || tickerObj.mark_price);
+    return parseFloat(raw || 0);
+  }
+
+  function applyTicker24hStats(tickerObj) {
+    if (!tickerObj) return;
+    const openVal = parseFloat(tickerObj.open || 0);
+    if (openVal > 0) state.tickerOpen24h = openVal;
+    const rawChange = state.priceSource === 'mark'
+      ? (tickerObj.mark_change_24h ?? tickerObj.ltp_change_24h)
+      : (tickerObj.ltp_change_24h ?? tickerObj.mark_change_24h);
+    if (rawChange !== undefined && rawChange !== null && !isNaN(parseFloat(rawChange))) {
+      state.ticker24hChangePct = parseFloat(rawChange);
+    }
+  }
+
   async function fetchCandles(symbol, resolution, limit = 1000, forceRawSymbol = false) {
-    if (String(symbol).toUpperCase() !== ANALYSIS_SYMBOL) throw new Error('Jewels v3 supports XAUUSD only.');
     const endTime = Math.floor(Date.now() / 1000);
     // Estimate start time based on resolution
     const secondsPerCandle = {
@@ -339,10 +358,11 @@ const JewelsApp = (() => {
    * Fetch candles for all selected MTF timeframes (only higher than current active timeframe).
    */
   async function fetchMTFData() {
-    const activeMins = parseTfMinutes(state.activeTimeframe);
-    // Only analyze higher timeframes to prevent lower timeframe noise from leaking onto higher charts
-    const higherTfs = state.mtfTimeframes.filter(tf => parseTfMinutes(tf) > activeMins);
-    const promises = higherTfs.map(async tf => {
+    // Fetch both higher-timeframe context and dedicated 1m/5m entry data.
+    // The Python analyzer filters lower TFs out of HTF POI aggregation and
+    // consumes 1m (or 5m fallback) separately for execution confirmation.
+    const requestedTfs = state.mtfTimeframes.filter(tf => tf !== state.activeTimeframe);
+    const promises = requestedTfs.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
         const candles = await fetchCandles(state.symbol, tf, 500);
         state.candlesByTF[tf] = candles;
@@ -355,7 +375,6 @@ const JewelsApp = (() => {
    * Fetch ticker data for live price, 24h high/low/volume.
    */
   async function fetchTicker() {
-    if (state.symbol !== ANALYSIS_SYMBOL) throw new Error('Jewels v3 supports XAUUSD only.');
     try {
       const targetUrl = `${state.settings.apiUrl}/v2/tickers/${state.symbol}`;
       const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
@@ -395,6 +414,8 @@ const JewelsApp = (() => {
 
       state.ws.onopen = () => {
         console.log('WebSocket connected to', state.settings.wsUrl);
+        state.lastWsOpenAt = Date.now();
+        state.lastWsTickAt = 0;
         setConnectionStatus(true);
 
         const tfKey = (state.activeTimeframe || '15m').toLowerCase();
@@ -407,7 +428,7 @@ const JewelsApp = (() => {
           type: 'subscribe',
           payload: {
             channels: [
-              ...Array.from(new Set(['1m', '5m', '15m', '1h', res])).map(tf => ({ name: `candlestick_${tf}`, symbols: [feedSym] })),
+              { name: `candlestick_${res}`, symbols: [feedSym] },
               { name: 'v2/ticker', symbols: [state.symbol] }
             ]
           }
@@ -492,20 +513,8 @@ const JewelsApp = (() => {
           close: parseFloat(rawClose),
           volume: parseFloat(candle.volume || candle.v || 0)
         };
-        const channelText = `${data.type || ''} ${data.channel || ''}`;
-        const tfMatch = channelText.match(/candlestick_(1m|5m|15m|1h)/);
-        const candleTf = tfMatch ? tfMatch[1] : null;
-        if (candleTf) {
-          const rows = state.candlesByTF[candleTf] || [];
-          const previousTime = rows.length ? rows[rows.length - 1].time : null;
-          if (previousTime === newCandle.time) rows[rows.length - 1] = newCandle;
-          else if (previousTime === null || newCandle.time > previousTime) rows.push(newCandle);
-          state.candlesByTF[candleTf] = rows.slice(-600);
-          if (candleTf === '1m' && previousTime !== null && newCandle.time > previousTime) {
-            runScalpAnalysis();
-          }
-        }
-        if (!candleTf || candleTf === state.activeTimeframe) updateLiveCandle(newCandle);
+        updateLiveCandle(newCandle);
+        state.lastWsTickAt = Date.now();
       }
     }
 
@@ -520,19 +529,24 @@ const JewelsApp = (() => {
 
     if (isTicker) {
       const tickerObj = data.ticker || data;
-      const rawPrice = state.priceSource === 'mark'
-        ? (tickerObj.mark_price || tickerObj.close || tickerObj.last_price)
-        : (tickerObj.close || tickerObj.last_price || tickerObj.mark_price);
-      const price = parseFloat(rawPrice || 0);
+      if (tickerObj.symbol && tickerObj.symbol !== state.symbol) return;
+      applyTicker24hStats(tickerObj);
+      updateTickerStats(tickerObj);
+      const price = getTickerPrice(tickerObj);
       if (price > 0) {
+        state.lastWsTickAt = Date.now();
         updatePriceDisplay(price, state.lastPrice);
         state.lastPrice = price;
 
-        // Keep active forming candle updated without corrupting already-closed candles
+        // Keep active forming candle updated using Delta server timestamp when available
         if (state.candles && state.candles.length > 0 && candleSeries) {
           const tfSec = (parseTfMinutes(state.activeTimeframe) || 15) * 60;
-          const nowSec = Math.floor(Date.now() / 1000);
-          const bucketTime = Math.floor(nowSec / tfSec) * tfSec;
+          let srvSec = Math.floor(Date.now() / 1000);
+          if (tickerObj.timestamp) {
+            const num = Number(tickerObj.timestamp);
+            srvSec = num > 1e14 ? Math.floor(num / 1e6) : (num > 1e11 ? Math.floor(num / 1e3) : Math.floor(num));
+          }
+          const bucketTime = Math.floor(srvSec / tfSec) * tfSec;
           const lastCandle = state.candles[state.candles.length - 1];
 
           if (lastCandle && bucketTime === lastCandle.time) {
@@ -1544,26 +1558,27 @@ const JewelsApp = (() => {
       });
     }
 
-    /*
-    // 5. EXECUTION PLAN (TradingView Position Tool: Green TP & Red SL Boxes)
-    // [COMMENTED OUT FOR NOW]: Building core SMC/ICT system before trade execution
-    if (analysis.executionPlan) {
+    // 5. EXECUTION PLAN (TradingView Position Tool: Green TP & Red Strict-SL Boxes ONLY on confirmed TRIGGERED trades)
+    if (analysis.executionPlan && String(analysis.executionPlan.status || '').startsWith('TRIGGERED')) {
       const plan = analysis.executionPlan;
+      const isTriggered = true;
       const yEntry = getYCoordinate(plan.entryPrice);
       const yTP = getYCoordinate(plan.takeProfit);
       const ySL = getYCoordinate(plan.stopLoss);
 
       if (yEntry !== null && yTP !== null && ySL !== null) {
-        let x1 = getXCoordinate(plan.timestamp) || Math.max(0, plotWidth - 180);
+        let x1 = getXCoordinate(plan.triggerTime || plan.timestamp) || Math.max(0, plotWidth - 180);
         x1 = Math.max(0, Math.min(plotWidth - 60, x1));
         const x2 = plotWidth;
+
+        overlayCtx.save();
 
         // Take Profit Box (Green)
         const tpTop = Math.min(yEntry, yTP);
         const tpH = Math.max(Math.abs(yTP - yEntry), 4);
         overlayCtx.fillStyle = 'rgba(16, 185, 129, 0.16)';
         overlayCtx.fillRect(x1, tpTop, x2 - x1, tpH);
-        overlayCtx.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+        overlayCtx.strokeStyle = 'rgba(16, 185, 129, 0.7)';
         overlayCtx.strokeRect(x1, tpTop, x2 - x1, tpH);
 
         // Stop Loss Box (Red)
@@ -1571,20 +1586,22 @@ const JewelsApp = (() => {
         const slH = Math.max(Math.abs(ySL - yEntry), 4);
         overlayCtx.fillStyle = 'rgba(239, 68, 68, 0.16)';
         overlayCtx.fillRect(x1, slTop, x2 - x1, slH);
-        overlayCtx.strokeStyle = 'rgba(239, 68, 68, 0.6)';
+        overlayCtx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
         overlayCtx.strokeRect(x1, slTop, x2 - x1, slH);
 
         // Labels
+        overlayCtx.setLineDash([]);
         overlayCtx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         overlayCtx.fillStyle = '#00e676';
         overlayCtx.textAlign = 'right';
-        overlayCtx.fillText(`TP (${plan.riskReward || '2:1'})`, x2 - 8, tpTop + 14);
+        const tpLbl = `TP (${plan.riskReward || '3.0 R'})`;
+        overlayCtx.fillText(tpLbl, x2 - 8, tpTop + 14);
 
         overlayCtx.fillStyle = '#ff5252';
-        overlayCtx.fillText('SL', x2 - 8, slTop + slH - 4);
+        overlayCtx.fillText('STRICT SL', x2 - 8, slTop + slH - 4);
+        overlayCtx.restore();
       }
     }
-    */
 
     overlayCtx.restore();
   }
@@ -1712,10 +1729,32 @@ const JewelsApp = (() => {
 
     el.textContent = formatPrice(price);
 
-    if (prevPrice && prevPrice > 0) {
-      const pctChange = ((price - prevPrice) / prevPrice * 100);
+    let pctChange = null;
+    if (state.ticker24hChangePct !== null && !isNaN(state.ticker24hChangePct)) {
+      pctChange = state.ticker24hChangePct;
+    } else if (state.tickerOpen24h && state.tickerOpen24h > 0) {
+      pctChange = ((price - state.tickerOpen24h) / state.tickerOpen24h) * 100;
+    } else if (prevPrice && prevPrice > 0) {
+      pctChange = ((price - prevPrice) / prevPrice) * 100;
+    }
+
+    if (pctChange !== null && changeEl) {
       changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
       changeEl.className = `price-change ${pctChange >= 0 ? 'up' : 'down'}`;
+    }
+
+    // Instantly close & refresh execution box if live price hits active TP or SL
+    const plan = state.analysis?.executionPlan;
+    if (plan && String(plan.status || '').startsWith('TRIGGERED') && price > 0) {
+      const isLong = plan.setupType === 'LONG';
+      const tp = Number(plan.takeProfit);
+      const sl = Number(plan.stopLoss);
+      const hit = (tp > 0 && sl > 0) && (isLong ? (price >= tp || price <= sl) : (price <= tp || price >= sl));
+      const now = Date.now();
+      if (hit && !state.isLoading && (!state.lastOutcomeRefreshAt || now - state.lastOutcomeRefreshAt > 5000)) {
+        state.lastOutcomeRefreshAt = now;
+        runAnalysis();
+      }
     }
   }
 
@@ -1725,8 +1764,11 @@ const JewelsApp = (() => {
     const l = document.getElementById('stat24hLow');
     const v = document.getElementById('stat24hVol');
 
-    if (ticker.high && h) h.textContent = formatPrice(parseFloat(ticker.high));
-    if (ticker.low && l) l.textContent = formatPrice(parseFloat(ticker.low));
+    const highVal = state.priceSource === 'mark' ? (ticker.mark_high_24h || ticker.high) : (ticker.high || ticker.mark_high_24h);
+    const lowVal = state.priceSource === 'mark' ? (ticker.mark_low_24h || ticker.low) : (ticker.low || ticker.mark_low_24h);
+
+    if (highVal && h) h.textContent = formatPrice(parseFloat(highVal));
+    if (lowVal && l) l.textContent = formatPrice(parseFloat(lowVal));
     if (ticker.volume && v) v.textContent = formatVolume(parseFloat(ticker.volume));
   }
 
@@ -1769,34 +1811,69 @@ const JewelsApp = (() => {
       }
     }
 
-    /*
     // Institutional Execution Model Card (SL / TP)
-    // [COMMENTED OUT FOR NOW]: Building core SMC/ICT system before trade execution
     if (analysis.executionPlan) {
       const p = analysis.executionPlan;
-      setText('planType', `${p.setupType} SETUP`);
-      setText('planRR', p.riskReward);
+      const isTriggered = String(p.status || '').startsWith('TRIGGERED');
+      const isWaiting = p.status === 'WAITING_LTF_CONFIRM';
+      const isLimit = p.status === 'DAILY_LIMIT_REACHED';
+      const isCooldown = p.status === 'COOLDOWN_ACTIVE';
+
+      const typeEl = document.getElementById('planType');
+      if (typeEl) {
+        if (isLimit) {
+          typeEl.textContent = '2/2 TRADES DONE';
+          typeEl.style.color = 'var(--text-muted)';
+        } else if (isCooldown) {
+          typeEl.textContent = 'COOLDOWN';
+          typeEl.style.color = '#f59e0b';
+        } else {
+          typeEl.textContent = `${p.setupType} SETUP`;
+          typeEl.style.color = p.setupType === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
+        }
+      }
+      setText('planRR', p.riskReward || '—');
       setText('planZone', p.htfZone || 'HTF POI');
-      setText('planEntry', formatPrice(p.entryPrice));
-      setText('planSL', formatPrice(p.stopLoss));
-      setText('planTP', formatPrice(p.takeProfit));
+      setText('planTrigger', p.ltfTrigger || '—');
+      setText('planEntry', (isTriggered && p.entryPrice > 0) ? formatPrice(p.entryPrice) : (isLimit ? '—' : `~${formatPrice(p.entryPrice)}`));
+      setText('planSL', (isTriggered && p.stopLoss > 0) ? formatPrice(p.stopLoss) : (isLimit ? '—' : `~${formatPrice(p.stopLoss)}`));
+      setText('planTP', (isTriggered && p.takeProfit > 0) ? formatPrice(p.takeProfit) : (isLimit ? '—' : `~${formatPrice(p.takeProfit)}`));
       setText('planRationale', p.rationale || '—');
 
       const badge = document.getElementById('planBadge');
       if (badge) {
-        badge.textContent = p.status.includes('TRIGGERED') ? 'TRIGGERED ✓' : 'MONITORING';
-        badge.className = `card-badge plan ${p.status.includes('TRIGGERED') ? 'active' : ''}`;
+        if (isLimit) {
+          badge.textContent = '2/2 DONE';
+          badge.className = 'card-badge plan';
+        } else if (isCooldown) {
+          badge.textContent = 'COOLDOWN';
+          badge.className = 'card-badge plan';
+        } else if (isTriggered) {
+          badge.textContent = 'TRIGGERED ✓';
+          badge.className = 'card-badge plan active';
+        } else if (isWaiting) {
+          badge.textContent = 'STALKING';
+          badge.className = 'card-badge plan';
+        } else {
+          badge.textContent = 'MONITORING';
+          badge.className = 'card-badge plan';
+        }
       }
     } else {
       setText('planType', 'SCANNING POI…');
       setText('planRR', '—');
       setText('planZone', 'No active zone touch');
+      setText('planTrigger', '—');
       setText('planEntry', '—');
       setText('planSL', '—');
       setText('planTP', '—');
-      setText('planRationale', 'Monitoring 4H / 1D institutional zones for lower timeframe confirmation.');
+      setText('planRationale', 'Monitoring 4H / 1H / 15m institutional zones for LTF (1m) CHoCH confirmation.');
+      const badge = document.getElementById('planBadge');
+      if (badge) {
+        badge.textContent = 'Waiting Setup';
+        badge.className = 'card-badge plan';
+      }
     }
-    */
 
     // SMC details
     const obDetail = document.getElementById('obDetail');
@@ -1969,7 +2046,25 @@ const JewelsApp = (() => {
     renderLevelsPanel(analysis);
 
     // Signals panel
-    renderSignalsPanel(analysis.signals);
+    const derivedSignals = (analysis.signals && analysis.signals.length)
+      ? analysis.signals
+      : (analysis.executionPlan && String(analysis.executionPlan.status || '').startsWith('TRIGGERED')
+        ? [{
+            type: analysis.executionPlan.setupType === 'LONG' ? 'bullish' : 'bearish',
+            title: `${analysis.executionPlan.setupType} @ ${formatPrice(analysis.executionPlan.entryPrice)} (${analysis.executionPlan.riskReward})`,
+            description: analysis.executionPlan.rationale,
+            time: (analysis.executionPlan.triggerTime || analysis.executionPlan.timestamp) * 1000,
+            confidence: 'HIGH'
+          }]
+        : []);
+    renderSignalsPanel(derivedSignals);
+
+    // Trade Log panel
+    if (analysis.tradeLog) {
+      renderTradeLog(analysis.tradeLog);
+    } else {
+      refreshTradeLog();
+    }
   }
 
   function renderLevelsPanel(analysis) {
@@ -2009,6 +2104,58 @@ const JewelsApp = (() => {
     `).join('');
   }
 
+  async function refreshTradeLog() {
+    try {
+      const resp = await fetch('/api/trades');
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json.status === 'ok') renderTradeLog(json);
+      }
+    } catch (e) {}
+  }
+
+  function renderTradeLog(tradeLog) {
+    const listEl = document.getElementById('tradeLogList');
+    const countEl = document.getElementById('tradeLogCount');
+    const statsEl = document.getElementById('tradeLogStats');
+    if (!listEl || !tradeLog) return;
+
+    const stats = tradeLog.stats || {};
+    const trades = tradeLog.trades || [];
+
+    if (countEl) countEl.textContent = String(stats.total || trades.length || 0);
+    if (statsEl) {
+      const netR = Number(stats.netR || 0);
+      const netStr = `${netR >= 0 ? '+' : ''}${netR.toFixed(2)}R`;
+      const winPct = (stats.wins || 0) + (stats.losses || 0) > 0 ? `${stats.winRate}%` : '—';
+      statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${netR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Net: ${netStr}</span>`;
+    }
+
+    if (!trades.length) {
+      listEl.innerHTML = '<div class="signal-item"><div class="signal-title" style="color:var(--text-dim)">No triggered trades yet</div><div class="signal-desc">Triggered LTF setups log automatically to disk.</div></div>';
+      return;
+    }
+
+    listEl.innerHTML = trades.slice(0, 40).map(t => {
+      const st = t.status || 'OPEN';
+      const cls = st === 'TP_HIT' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
+      const badgeTxt = st === 'TP_HIT' ? `TP +${t.pnlR}R` : (st === 'SL_HIT' ? 'SL -1.0R' : 'OPEN');
+      const dirColor = t.direction === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
+      const tsMs = (t.openedAt || t.triggerTime || 0) * 1000;
+      const timeStr = tsMs > 0 ? new Date(tsMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      return `
+        <div class="trade-log-item ${cls}">
+          <div class="trade-log-top">
+            <span style="color:${dirColor}">${t.direction} ${t.symbol} · ${t.timeframe}</span>
+            <span class="trade-status-badge ${cls}">${badgeTxt}</span>
+          </div>
+          <div class="trade-log-prices">E: ${formatPrice(t.entryPrice)} | SL: ${formatPrice(t.stopLoss)} | TP: ${formatPrice(t.takeProfit)} (${t.riskReward}R)</div>
+          <div class="trade-log-meta">${timeStr} IST · ${t.htfZone || 'POI'} → ${t.ltfTrigger || 'MSS'}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
 
   // ═══════════════════════════════════════════════════════════
   // LEGEND VISIBILITY
@@ -2034,7 +2181,6 @@ const JewelsApp = (() => {
   // ═══════════════════════════════════════════════════════════
 
   async function loadData() {
-    state.symbol = ANALYSIS_SYMBOL;
     state.isLoading = true;
     document.getElementById('statusAnalysis').textContent = 'Analysis: Loading…';
 
@@ -2042,20 +2188,12 @@ const JewelsApp = (() => {
       // 1. Fetch primary TF candles (1000 candles for full historical range coverage)
       const candles = await fetchCandles(state.symbol, state.activeTimeframe, 1000);
       if (!candles.length) {
-        state.candles = [];
-        state.candlesByTF = {};
-        const scalpRows = await Promise.all(['1h', '15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
-        scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
-        await runScalpAnalysis();
-        if (candleSeries) candleSeries.setData([]);
-        if (volumeSeries) volumeSeries.setData([]);
-        document.getElementById('statusCandles').textContent = '0 candles';
-        document.getElementById('statusAnalysis').textContent = 'Analysis: Waiting for XAUUSD feed';
-        showNotification('No XAUUSD candles received for the selected chart timeframe. Synthetic/demo candles are disabled in v3.', 'warning');
-        state.isLoading = false;
-        return;
+        // If API fails, generate demo data
+        showNotification('Using demo data — could not reach Delta Exchange API', 'warning');
+        state.candles = generateDemoData(500);
+      } else {
+        state.candles = candles;
       }
-      state.candles = candles;
 
       // 2. Set candles on chart
       if (candleSeries) {
@@ -2087,23 +2225,41 @@ const JewelsApp = (() => {
       state.candlesByTF = {};
       state.candlesByTF[state.activeTimeframe] = state.candles;
       await fetchMTFData();
-      // Scalp workflow always consumes its own 15m / 5m / 1m history,
-      // independent of whichever timeframe is currently shown on the chart.
-      const scalpRows = await Promise.all(['1h', '15m', '5m', '1m'].map(async tf => [tf, await fetchCandles(ANALYSIS_SYMBOL, tf, 600)]));
-      scalpRows.forEach(([tf, rows]) => { state.candlesByTF[tf] = rows; });
-      await runScalpAnalysis();
 
       // Only prepare candle data for timeframes strictly higher than active chart
       const activeMins = parseTfMinutes(state.activeTimeframe);
       state.mtfTimeframes.forEach(tf => {
         if (parseTfMinutes(tf) > activeMins) {
-          // v3 never substitutes synthetic candles for missing XAUUSD market data.
+          if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
+            state.candlesByTF[tf] = generateDemoData(300, tf);
+          }
         }
       });
 
-      // 4. Fetch ticker
+      // 4. Fetch ticker & align live price / 24h change immediately with selected source (MARK vs LAST)
       const ticker = await fetchTicker();
-      updateTickerStats(ticker);
+      if (ticker) {
+        applyTicker24hStats(ticker);
+        updateTickerStats(ticker);
+        const livePrice = getTickerPrice(ticker);
+        if (livePrice > 0) {
+          updatePriceDisplay(livePrice, state.lastPrice);
+          state.lastPrice = livePrice;
+          if (state.candles.length > 0 && candleSeries) {
+            const lastCandle = state.candles[state.candles.length - 1];
+            lastCandle.close = livePrice;
+            if (livePrice > lastCandle.high) lastCandle.high = livePrice;
+            if (livePrice < lastCandle.low) lastCandle.low = livePrice;
+            candleSeries.update({
+              time: lastCandle.time,
+              open: lastCandle.open,
+              high: lastCandle.high,
+              low: lastCandle.low,
+              close: lastCandle.close
+            });
+          }
+        }
+      }
 
       // 5. Run analysis (Python Unified Quant Engine)
       await runAnalysis();
@@ -2115,72 +2271,24 @@ const JewelsApp = (() => {
     } catch (err) {
       console.error('Data load error:', err);
       showNotification(`Error loading data: ${err.message}`, 'error');
-      // Do not analyse synthetic data: v3 is strictly XAUUSD market-data only.
-      state.candles = [];
-      state.candlesByTF = {};
-      if (candleSeries) candleSeries.setData([]);
-      if (volumeSeries) volumeSeries.setData([]);
-      document.getElementById('statusAnalysis').textContent = 'Analysis: XAUUSD feed unavailable';
+      // Fallback to demo
+      state.candles = generateDemoData(500, state.activeTimeframe);
+      state.mtfTimeframes.forEach(tf => {
+        state.candlesByTF[tf] = generateDemoData(300, tf);
+      });
+      if (candleSeries) {
+        candleSeries.setData(state.candles.map(c => ({
+          time: c.time, open: c.open, high: c.high, low: c.low, close: c.close
+        })));
+      }
+      await runAnalysis();
+      document.getElementById('statusAnalysis').textContent = 'Analysis: Demo Mode';
     }
 
     state.isLoading = false;
   }
 
-  async function runScalpAnalysis() {
-    if (state.symbol !== ANALYSIS_SYMBOL) return;
-    const required = ['1h', '15m', '5m', '1m'];
-    if (required.some(tf => !Array.isArray(state.candlesByTF[tf]) || !state.candlesByTF[tf].length)) {
-      renderScalpAnalysis({ status: 'DATA_INSUFFICIENT', stage: 'Waiting for XAUUSD 1H / 15m / 5m / 1m history' });
-      return;
-    }
-    try {
-      const response = await fetch('/api/scalp-analysis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol: ANALYSIS_SYMBOL, candlesByTF: {
-          '15m': state.candlesByTF['15m'].slice(-300),
-          '1h': state.candlesByTF['1h'].slice(-300),
-          '5m': state.candlesByTF['5m'].slice(-300),
-          '1m': state.candlesByTF['1m'].slice(-300)
-        } })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Scalp analysis request failed');
-      state.scalpAnalysis = result;
-      renderScalpAnalysis(result);
-      if (result.lastClosed1m) state.lastScalpAnalysisCandleTime = result.lastClosed1m;
-    } catch (error) {
-      renderScalpAnalysis({ status: 'UNAVAILABLE', stage: error.message });
-    }
-  }
-
-  function renderScalpAnalysis(result) {
-    const set = (id, value) => {
-      const element = document.getElementById(id);
-      if (element) element.textContent = value === undefined || value === null || value === '' ? '—' : String(value);
-    };
-    const status = result.status || 'DATA_INSUFFICIENT';
-    set('scalpStatus', status.replaceAll('_', ' '));
-    set('scalpStage', result.stage || 'Waiting for market data');
-    set('scalpBias', result.bias1h ? `${result.bias1h.toUpperCase()} / ${String(result.bias15m || '—').toUpperCase()}` : '—');
-    set('scalpSweep', result.sweep ? `${result.direction.toUpperCase()} ${Number(result.sweep.level).toFixed(2)} · wick ${Number(result.sweep.extreme).toFixed(2)}` : 'Not confirmed');
-    set('scalpTrigger', result.trigger ? `FVG ${Number(result.trigger.low).toFixed(2)}–${Number(result.trigger.high).toFixed(2)}` : 'Not confirmed');
-    set('scalpEntry', result.entry);
-    set('scalpStop', result.stopLoss);
-    set('scalpTarget', result.takeProfit);
-    set('scalpPartial', result.partialTakeProfit);
-    set('scalpRR', result.riskReward ? `1:${result.riskReward}` : '—');
-    set('scalpCounts', result.timeframes ? `Closed bars · 1H ${result.timeframes['1h'] || 0} / 15m ${result.timeframes['15m'] || 0} / 5m ${result.timeframes['5m'] || 0} / 1m ${result.timeframes['1m'] || 0}` : '');
-    const badge = document.getElementById('scalpStatus');
-    if (badge) badge.dataset.state = status;
-  }
-
   async function runAnalysis() {
-    if (state.symbol !== ANALYSIS_SYMBOL) {
-      state.symbol = ANALYSIS_SYMBOL;
-      showNotification('Jewels v3 supports XAUUSD only.', 'warning');
-      return;
-    }
     if (!state.candles.length) return;
 
     let analysisResult = null;
@@ -2247,8 +2355,9 @@ const JewelsApp = (() => {
       'BTCUSD': { base: 84000, vol: 0.0035 },
       'ETHUSD': { base: 3200, vol: 0.0045 },
       'SOLUSD': { base: 180, vol: 0.006 },
-      'XAUUSD': { base: 2685, vol: 0.0015 },
-      'XAUUSD': { base: 2685, vol: 0.0015 },
+      'XAUTUSD': { base: 3950, vol: 0.0015 },
+      'XAUUSD': { base: 3950, vol: 0.0015 },
+      'PAXGUSD': { base: 3945, vol: 0.0015 },
       'XRPUSD': { base: 0.58, vol: 0.005 },
       'BNBUSD': { base: 585, vol: 0.004 },
       'LINKUSD': { base: 16.5, vol: 0.005 },
@@ -2352,11 +2461,8 @@ const JewelsApp = (() => {
     // Symbol selector
     const symbolSelect = document.getElementById('symbolSelect');
     if (symbolSelect) {
-      symbolSelect.value = ANALYSIS_SYMBOL;
-      symbolSelect.disabled = true;
       symbolSelect.addEventListener('change', () => {
-        state.symbol = ANALYSIS_SYMBOL;
-        symbolSelect.value = ANALYSIS_SYMBOL;
+        state.symbol = symbolSelect.value;
         state.candlesByTF = {};
         updateSymbolIcon(state.symbol);
         loadData();
@@ -2399,11 +2505,26 @@ const JewelsApp = (() => {
       });
     });
 
-    // Settings modal
+    // Collapsible analysis cards (click header to collapse/expand)
+    document.querySelectorAll('.analysis-card .card-header').forEach(header => {
+      header.addEventListener('click', (e) => {
+        if (e.target.closest('.card-badge')) return;
+        const card = header.closest('.analysis-card');
+        if (card) card.classList.toggle('collapsed');
+      });
+    });
+
+    // Settings modal & Telegram shortcuts
     document.getElementById('btnSettings')?.addEventListener('click', () => {
       document.getElementById('settingsModal')?.classList.remove('hidden');
       populateSettings();
     });
+    document.getElementById('btnTelegram')?.addEventListener('click', () => {
+      document.getElementById('settingsModal')?.classList.remove('hidden');
+      populateSettings();
+      document.getElementById('settingTgBotToken')?.focus();
+    });
+    document.getElementById('btnTestTelegram')?.addEventListener('click', testTelegramConnection);
     document.getElementById('modalClose')?.addEventListener('click', () => {
       document.getElementById('settingsModal')?.classList.add('hidden');
     });
@@ -2424,9 +2545,18 @@ const JewelsApp = (() => {
       });
     });
 
-    // Side panel toggle
+    // Side panel toggle & Trade Log Clear
     document.getElementById('btnToggleSidePanel')?.addEventListener('click', toggleSidePanel);
     document.getElementById('sidePanelToggleTab')?.addEventListener('click', toggleSidePanel);
+    document.getElementById('btnClearTradeLog')?.addEventListener('click', async () => {
+      try {
+        const resp = await fetch('/api/trades/clear', { method: 'POST' });
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json.status === 'ok') renderTradeLog(json);
+        }
+      } catch (e) {}
+    });
 
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
@@ -2480,8 +2610,9 @@ const JewelsApp = (() => {
       'BTCUSD': '₿',
       'ETHUSD': 'Ξ',
       'SOLUSD': '◎',
+      'XAUTUSD': '🪙',
       'XAUUSD': '🪙',
-      'XAUUSD': '🟡',
+      'PAXGUSD': '🟡',
       'XRPUSD': '✕',
       'BNBUSD': '⬡',
       'LINKUSD': '⬡',
@@ -2490,6 +2621,22 @@ const JewelsApp = (() => {
     };
     const el = document.querySelector('.symbol-icon');
     if (el) el.textContent = iconMap[symbol] || '●';
+  }
+
+  function updateTelegramStatusBadges(info) {
+    const topBadge = document.getElementById('tgTopBadge');
+    const modalBadge = document.getElementById('tgStatusBadge');
+    const isAct = info && info.enabled;
+    const isCfg = info && info.configured;
+
+    if (topBadge) {
+      topBadge.textContent = isAct ? 'Live' : (isCfg ? 'Ready' : 'Bot');
+      topBadge.style.color = isAct ? '#4ade80' : (isCfg ? '#38bdf8' : '#94a3b8');
+    }
+    if (modalBadge) {
+      modalBadge.textContent = isAct ? '● Live Alerts' : (isCfg ? '● Configured' : '○ Standby');
+      modalBadge.style.color = isAct ? '#4ade80' : (isCfg ? '#38bdf8' : '#94a3b8');
+    }
   }
 
   function populateSettings() {
@@ -2502,6 +2649,53 @@ const JewelsApp = (() => {
     setText_input('settingMSNRPeriod', state.settings.msnrPeriod);
     const styleSelect = document.getElementById('settingChartStyle');
     if (styleSelect) styleSelect.value = state.settings.chartStyle;
+
+    fetch('/api/telegram/status')
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'ok') {
+          if (d.hasChatId) setText_input('settingTgChatId', d.chatId);
+          if (d.hasToken) setText_input('settingTgBotToken', d.maskedToken);
+          updateTelegramStatusBadges(d);
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function testTelegramConnection() {
+    const statusEl = document.getElementById('tgTestStatus');
+    if (statusEl) {
+      statusEl.textContent = 'Sending ping…';
+      statusEl.style.color = '#38bdf8';
+    }
+    const tgToken = document.getElementById('settingTgBotToken')?.value?.trim();
+    const tgChat = document.getElementById('settingTgChatId')?.value?.trim();
+    if (tgToken && tgChat && !tgToken.includes('...')) {
+      await fetch('/api/telegram/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bot_token: tgToken, chat_id: tgChat, enabled: true })
+      }).catch(() => {});
+    }
+    try {
+      const res = await fetch('/api/telegram/test', { method: 'POST' });
+      const json = await res.json();
+      if (statusEl) {
+        if (json.status === 'ok') {
+          statusEl.textContent = '✓ Delivered to Telegram!';
+          statusEl.style.color = '#4ade80';
+          updateTelegramStatusBadges({ enabled: true, configured: true });
+        } else {
+          statusEl.textContent = '✗ ' + (json.message || 'Failed');
+          statusEl.style.color = '#f87171';
+        }
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = '✗ Network error';
+        statusEl.style.color = '#f87171';
+      }
+    }
   }
 
   function saveSettings() {
@@ -2513,6 +2707,19 @@ const JewelsApp = (() => {
     state.settings.sdPeriod = parseInt(document.getElementById('settingSDPeriod')?.value) || 20;
     state.settings.msnrPeriod = parseInt(document.getElementById('settingMSNRPeriod')?.value) || 50;
     state.settings.chartStyle = document.getElementById('settingChartStyle')?.value || 'candlestick';
+
+    const tgToken = document.getElementById('settingTgBotToken')?.value?.trim();
+    const tgChat = document.getElementById('settingTgChatId')?.value?.trim();
+    if (tgToken && tgChat && !tgToken.includes('...')) {
+      fetch('/api/telegram/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bot_token: tgToken, chat_id: tgChat, enabled: true })
+      })
+      .then(r => r.json())
+      .then(d => updateTelegramStatusBadges(d))
+      .catch(() => {});
+    }
 
     // Persist to localStorage
     try {
@@ -2530,6 +2737,13 @@ const JewelsApp = (() => {
       const saved = localStorage.getItem('jewels_settings');
       if (saved) {
         Object.assign(state.settings, JSON.parse(saved));
+      }
+      // Migrate legacy/empty endpoints to Delta India live endpoints
+      if (!state.settings.apiUrl || state.settings.apiUrl.includes('api.delta.exchange')) {
+        state.settings.apiUrl = 'https://api.india.delta.exchange';
+      }
+      if (!state.settings.wsUrl || state.settings.wsUrl.includes('socket.delta.exchange')) {
+        state.settings.wsUrl = 'wss://socket.india.delta.exchange';
       }
       if (localStorage.getItem('jewels_panel_collapsed') === 'true') {
         const rightPanel = document.getElementById('rightPanel');
@@ -2549,6 +2763,12 @@ const JewelsApp = (() => {
           b.classList.toggle('active', !!state.smcFilters[k]);
         });
       }
+      fetch('/api/telegram/status')
+        .then(r => r.json())
+        .then(d => {
+          if (d.status === 'ok') updateTelegramStatusBadges(d);
+        })
+        .catch(() => {});
     } catch (e) {}
   }
 
@@ -2644,28 +2864,73 @@ const JewelsApp = (() => {
       }
     }, 60000);
 
-    // Live price update fallback if WebSocket is reconnecting
+    // Live price update fallback if WebSocket is disconnected or silent (>4s without ticks)
+    let fallbackBusy = false;
     setInterval(async () => {
-      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-        const ticker = await fetchTicker();
-        if (ticker) {
-          const price = parseFloat(ticker.close || ticker.mark_price || 0);
-          if (price > 0) {
-            updatePriceDisplay(price, state.lastPrice);
-            state.lastPrice = price;
-            if (state.candles && state.candles.length > 0 && candleSeries) {
-              const lastCandle = state.candles[state.candles.length - 1];
-              lastCandle.close = price;
-              if (price > lastCandle.high) lastCandle.high = price;
-              if (price < lastCandle.low) lastCandle.low = price;
-              candleSeries.update(lastCandle);
-              const lastUpEl = document.getElementById('statusLastUpdate');
-              if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+      if (fallbackBusy) return;
+      const wsOpen = state.ws && state.ws.readyState === WebSocket.OPEN;
+      const wsFresh = wsOpen && state.lastWsTickAt > 0 && (Date.now() - state.lastWsTickAt < 4000);
+
+      // Force-reconnect if WS has been open for >15s without delivering any tick
+      if (wsOpen && state.lastWsOpenAt > 0 && (Date.now() - Math.max(state.lastWsTickAt, state.lastWsOpenAt) > 15000)) {
+        state.lastWsOpenAt = Date.now();
+        connectWebSocket();
+      }
+
+      if (!wsFresh) {
+        fallbackBusy = true;
+        try {
+          const ticker = await fetchTicker();
+          if (ticker) {
+            setConnectionStatus(true);
+            applyTicker24hStats(ticker);
+            updateTickerStats(ticker);
+            const price = getTickerPrice(ticker);
+            if (price > 0) {
+              updatePriceDisplay(price, state.lastPrice);
+              state.lastPrice = price;
+              if (state.candles && state.candles.length > 0 && candleSeries) {
+                const tfSec = (parseTfMinutes(state.activeTimeframe) || 15) * 60;
+                let srvSec = Math.floor(Date.now() / 1000);
+                if (ticker.timestamp) {
+                  const num = Number(ticker.timestamp);
+                  srvSec = num > 1e14 ? Math.floor(num / 1e6) : (num > 1e11 ? Math.floor(num / 1e3) : Math.floor(num));
+                }
+                const bucketTime = Math.floor(srvSec / tfSec) * tfSec;
+                const lastCandle = state.candles[state.candles.length - 1];
+                if (lastCandle && bucketTime === lastCandle.time) {
+                  lastCandle.close = price;
+                  if (price > lastCandle.high) lastCandle.high = price;
+                  if (price < lastCandle.low) lastCandle.low = price;
+                  candleSeries.update({
+                    time: lastCandle.time,
+                    open: lastCandle.open,
+                    high: lastCandle.high,
+                    low: lastCandle.low,
+                    close: lastCandle.close
+                  });
+                } else if (lastCandle && bucketTime > lastCandle.time) {
+                  const newBar = {
+                    time: bucketTime,
+                    open: lastCandle.close,
+                    high: Math.max(lastCandle.close, price),
+                    low: Math.min(lastCandle.close, price),
+                    close: price,
+                    volume: 0
+                  };
+                  state.candles.push(newBar);
+                  candleSeries.update(newBar);
+                }
+                const lastUpEl = document.getElementById('statusLastUpdate');
+                if (lastUpEl) lastUpEl.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+              }
             }
           }
+        } finally {
+          fallbackBusy = false;
         }
       }
-    }, 4000);
+    }, 2000);
 
     // Update kill zone status every minute
     setInterval(() => {
