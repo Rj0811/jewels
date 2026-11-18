@@ -336,7 +336,7 @@ class SMCPatternEngine:
             disp_ratio = body_size / curr_atr if curr_atr > 0 else 1.0
 
             # 1. Bullish MSS: Candle closes above the most recent unviolated Swing High
-            prior_highs = [s for s in swing_highs if s.index < i and not s.broken]
+            prior_highs = [s for s in swing_highs if s.index + self.swing_right_bars < i and not s.broken]
             if prior_highs:
                 target_high = prior_highs[-1]
                 # Break confirmed by close and displacement
@@ -353,7 +353,7 @@ class SMCPatternEngine:
                     ))
 
             # 2. Bearish MSS: Candle closes below the most recent unviolated Swing Low
-            prior_lows = [s for s in swing_lows if s.index < i and not s.broken]
+            prior_lows = [s for s in swing_lows if s.index + self.swing_right_bars < i and not s.broken]
             if prior_lows:
                 target_low = prior_lows[-1]
                 if curr_c < target_low.price and disp_ratio >= self.displacement_threshold and curr_c < curr_o:
