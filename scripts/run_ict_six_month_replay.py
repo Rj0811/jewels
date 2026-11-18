@@ -10,6 +10,13 @@ import csv, json, math, statistics
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+import sys
+
+# When invoked as `python scripts/...`, Python puts scripts/ rather than the
+# repository root on sys.path. Add the project root so the local package imports.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from ict_smc_system.analyzer import QuantAnalyzer
 
