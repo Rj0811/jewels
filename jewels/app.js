@@ -17,6 +17,7 @@ const JewelsApp = (() => {
     mtfTimeframes: ['1m', '5m', '15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
     candlesByTF: {},               // Multi-TF candle cache
+    marketDataLive: false,          // Alerts only when required Delta feeds are available
     priceLines: [],                // Active annotated price lines
     analysis: null,                // Latest analysis result
     settings: {
@@ -2190,9 +2191,11 @@ const JewelsApp = (() => {
       if (!candles.length) {
         // If API fails, generate demo data
         showNotification('Using demo data — could not reach Delta Exchange API', 'warning');
+        state.marketDataLive = false;
         state.candles = generateDemoData(500);
       } else {
         state.candles = candles;
+        state.marketDataLive = true;
       }
 
       // 2. Set candles on chart
@@ -2225,6 +2228,9 @@ const JewelsApp = (() => {
       state.candlesByTF = {};
       state.candlesByTF[state.activeTimeframe] = state.candles;
       await fetchMTFData();
+      state.marketDataLive = state.marketDataLive && ['1m', '5m', '15m', '1h'].every(tf =>
+        Array.isArray(state.candlesByTF[tf]) && state.candlesByTF[tf].length >= 22
+      );
 
       // Only prepare candle data for timeframes strictly higher than active chart
       const activeMins = parseTfMinutes(state.activeTimeframe);
@@ -2232,6 +2238,7 @@ const JewelsApp = (() => {
         if (parseTfMinutes(tf) > activeMins) {
           if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
             state.candlesByTF[tf] = generateDemoData(300, tf);
+            state.marketDataLive = false;
           }
         }
       });
@@ -2335,6 +2342,23 @@ const JewelsApp = (() => {
     }
 
     state.analysis = analysisResult;
+
+    // Alert-only event scan: backend blocks demo data and never places orders.
+    if (state.marketDataLive && state.symbol === 'XAUTUSD') {
+      try {
+        await fetch('/api/market-events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            symbol: state.symbol,
+            dataSource: 'delta_live',
+            candlesByTF: Object.fromEntries(Object.entries(state.candlesByTF).map(([tf, bars]) => [tf, (bars || []).slice(-300)]))
+          })
+        });
+      } catch (e) {
+        console.warn('JEWELS market event alert service unavailable:', e);
+      }
+    }
 
     // Render overlays on chart
     renderOverlays(state.analysis);
