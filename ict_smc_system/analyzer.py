@@ -21,6 +21,7 @@ from .patterns import (
     LiquidityPool
 )
 from .msnr import MSNREngine, MSNRStatus
+from .data_engine import DailyNarrativeEngine
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -177,6 +178,362 @@ def enrich_manipulation_sd(
     return enriched
 
 
+def build_execution_plan(
+    current_tf: str,
+    current_price: float,
+    current_df: pd.DataFrame,
+    curr_atr: float,
+    current_res: Dict[str, Any],
+    mtf_obs: List[Dict[str, Any]],
+    mtf_breakers: List[Dict[str, Any]],
+    mtf_fvgs: List[Dict[str, Any]],
+    all_liquidity: List[Dict[str, Any]],
+    all_msnr: List[Dict[str, Any]],
+    pd_dict: Optional[Dict[str, Any]],
+    kz_dict: Dict[str, Any],
+    manip_sd: Optional[Dict[str, Any]],
+    trend: str
+) -> Optional[Dict[str, Any]]:
+    """
+    Top-Down HTF -> LTF Execution Model with Strict Invalidation Stop Loss.
+    1. Identifies whether price recently engaged an active HTF/MTF POI (Fresh MSNR, OB, Breaker, FVG, or -2/-2.5 SD).
+    2. Checks the active LTF (e.g. 1m/5m) for a confirming CHoCH/MSS displacement + FVG/OB entry.
+    3. Anchors SL strictly beyond the LTF manipulation sweep extreme (not the wide HTF box).
+    """
+    if current_df is None or len(current_df) < 10 or current_price <= 0:
+        return None
+
+    n = len(current_df)
+    recent_window = min(5, n)
+    recent_high = float(current_df['high'].iloc[-recent_window:].max())
+    recent_low = float(current_df['low'].iloc[-recent_window:].min())
+    last_ts = ts_to_sec(current_df.index[-1])
+    recent_start = n - recent_window
+
+    # Scalp-calibrated SL bounds per timeframe (tight LTF invalidation instead of wide HTF boxes)
+    tf_lower = current_tf.lower()
+    if tf_lower in ("1m", "3m"):
+        max_pct = 0.0018
+        atr_mult = 2.2
+    elif tf_lower == "5m":
+        max_pct = 0.0025
+        atr_mult = 2.0
+    elif tf_lower in ("15m", "30m"):
+        max_pct = 0.0035
+        atr_mult = 2.0
+    else:
+        max_pct = 0.0060
+        atr_mult = 1.8
+
+    min_stop = max(curr_atr * 0.45, current_price * 0.0003)
+    max_scalp_sl = max(min_stop * 1.4, min(curr_atr * atr_mult if curr_atr > 0 else current_price * max_pct, current_price * max_pct))
+    est_scalp_sl = max(min_stop, min(curr_atr * 1.35 if curr_atr > 0 else current_price * (max_pct * 0.65), max_scalp_sl))
+
+    # Collect HTF/MTF candidate POIs (fallback to current TF if none exist on higher TFs)
+    tf_weights = {
+        "1m": 1, "3m": 2, "5m": 3, "15m": 4, "30m": 5,
+        "1h": 6, "2h": 7, "4h": 8, "6h": 9, "12h": 10, "1d": 11, "1w": 12
+    }
+    curr_w = tf_weights.get(current_tf.lower(), 4)
+
+    engaged: List[Dict[str, Any]] = []
+    monitoring: List[Dict[str, Any]] = []
+
+    def add_poi(direction: str, low: float, high: float, label: str, tf: str, score: int):
+        w = tf_weights.get(str(tf).lower(), curr_w)
+        if high < low:
+            low, high = high, low
+        pad_low = low * 0.9994
+        pad_high = high * 1.0006
+        poi = {
+            "direction": direction,
+            "low": float(low),
+            "high": float(high),
+            "label": label,
+            "tf": tf,
+            "priority": w * 10 + score
+        }
+        touched_indices = [
+            idx for idx in range(recent_start, n)
+            if float(current_df['high'].iloc[idx]) >= pad_low
+            and float(current_df['low'].iloc[idx]) <= pad_high
+        ]
+        if touched_indices:
+            poi["lastTouchIndex"] = touched_indices[-1]
+            engaged.append(poi)
+        else:
+            dist = abs(current_price - ((low + high) / 2.0)) / current_price
+            poi["dist"] = dist
+            monitoring.append(poi)
+
+    for m in all_msnr:
+        if m.get("broken"):
+            continue
+        is_htf = m.get("isHTF", False) or curr_w >= 8
+        if not is_htf:
+            continue
+        lvl_type = m.get("type", "")
+        is_res = (m.get("direction") == "bearish") if m.get("direction") in ("bearish", "bullish") else (lvl_type in ("A_RESISTANCE", "SBR"))
+        direction = "bearish" if is_res else "bullish"
+        p = float(m["price"])
+        wp = float(m.get("wickPrice", p))
+        lo = min(p, wp)
+        hi = max(p, wp)
+        if abs(hi - lo) / max(p, 1.0) < 0.0006:
+            lo = p * 0.9994
+            hi = p * 1.0006
+        fresh_bonus = 5 if m.get("status") == "FRESH" else 1
+        t_short = {"A_RESISTANCE": "A-Res", "V_SUPPORT": "V-Sup"}.get(lvl_type, lvl_type)
+        add_poi(direction, lo, hi, f"{m.get('tf', '').upper()} {t_short} [{m.get('status', 'TESTED')}]", m.get("tf", current_tf), fresh_bonus)
+
+    for ob in mtf_obs:
+        if not ob.get("broken") and not ob.get("mitigated"):
+            add_poi(ob["type"], ob["low"], ob["high"], f"{str(ob.get('tf', '')).upper()} OB", ob.get("tf", ""), 4)
+
+    for bb in mtf_breakers:
+        if not bb.get("broken") and not bb.get("mitigated"):
+            d = "bullish" if "bullish" in bb.get("type", "") else "bearish"
+            add_poi(d, bb["low"], bb["high"], f"{str(bb.get('tf', '')).upper()} Breaker", bb.get("tf", ""), 4)
+
+    for f in mtf_fvgs:
+        if not f.get("broken") and not f.get("mitigated"):
+            add_poi(f["type"], f["low"], f["high"], f"{str(f.get('tf', '')).upper()} FVG", f.get("tf", ""), 3)
+
+    if manip_sd and manip_sd.get("levels"):
+        lvls = manip_sd["levels"]
+        # Reversal sweet spot (-2.0 to -2.5 SD) opposes the exhausted move
+        rev_dir = "bullish" if manip_sd["direction"] == "bearish" else "bearish"
+        sd_lo = min(lvls["-2"], lvls["-2.5"])
+        sd_hi = max(lvls["-2"], lvls["-2.5"])
+        add_poi(rev_dir, sd_lo, sd_hi, f"{current_tf.upper()} -2/-2.5 SD Sweet Spot", current_tf, 2)
+
+    struct_events = current_res.get("structure", {}).get("events", [])
+    ltf_fvgs = [f for f in current_res.get("fvg", []) if not f.get("broken") and not f.get("mitigated")]
+    ltf_obs = [o for o in current_res.get("orderBlocks", []) if not o.get("broken") and not o.get("mitigated")]
+    kz_name = kz_dict.get("currentSession", "Off-Session") if kz_dict else "Off-Session"
+
+    all_fvgs = ltf_fvgs + mtf_fvgs
+    sd_levels = (manip_sd or {}).get("levels") or {}
+
+    def choose_tp(is_long: bool, entry: float, sl: float) -> float:
+        risk = abs(entry - sl)
+        min_tp_dist = max(risk * 1.8, curr_atr * 1.2, current_price * 0.0008)
+        max_tp_dist = max(risk * 3.5, min_tp_dist * 1.25)
+        if is_long:
+            pools = [p["price"] for p in all_liquidity if not p.get("swept") and p["type"] == "buy_side" and entry + min_tp_dist <= p["price"] <= entry + max_tp_dist]
+            msnr_t = [m["price"] for m in all_msnr if not m.get("broken") and m["type"] in ("A_RESISTANCE", "SBR") and entry + min_tp_dist <= m["price"] <= entry + max_tp_dist]
+            fvg_t = [f["low"] for f in all_fvgs if f["type"] == "bearish" and entry + min_tp_dist <= f["low"] <= entry + max_tp_dist]
+            sd_t = [float(v) for k, v in sd_levels.items() if k in ("-1", "-1.5", "-2") and entry + min_tp_dist <= float(v) <= entry + max_tp_dist]
+            cands = pools + msnr_t + fvg_t + sd_t
+            return float(min(cands)) if cands else float(entry + risk * 2.5)
+        else:
+            pools = [p["price"] for p in all_liquidity if not p.get("swept") and p["type"] == "sell_side" and entry - max_tp_dist <= p["price"] <= entry - min_tp_dist]
+            msnr_t = [m["price"] for m in all_msnr if not m.get("broken") and m["type"] in ("V_SUPPORT", "RBS") and entry - max_tp_dist <= m["price"] <= entry - min_tp_dist]
+            fvg_t = [f["high"] for f in all_fvgs if f["type"] == "bullish" and entry - max_tp_dist <= f["high"] <= entry - min_tp_dist]
+            sd_t = [float(v) for k, v in sd_levels.items() if k in ("-1", "-1.5", "-2") and entry - max_tp_dist <= float(v) <= entry - min_tp_dist]
+            cands = pools + msnr_t + fvg_t + sd_t
+            return float(max(cands)) if cands else float(entry - risk * 2.5)
+
+    pd_z = str(pd_dict.get("currentZone", "")).upper() if pd_dict else ""
+    pd_pct = float(pd_dict.get("percentage", 50.0)) if pd_dict else 50.0
+
+    if engaged:
+        engaged.sort(key=lambda x: x["priority"], reverse=True)
+        for poi in engaged:
+            is_long = poi["direction"] == "bullish"
+
+            # Strict Premium / Discount Filter: Never buy in Premium (>52%), never sell in Discount (<48%)
+            if is_long and (pd_z == "PREMIUM" or pd_pct > 52.0):
+                continue
+            if (not is_long) and (pd_z == "DISCOUNT" or pd_pct < 48.0):
+                continue
+
+            # Strict Structural Reversal: Require genuine CHoCH (Change of Character), NEVER BOS alone!
+            chochs = [
+                e for e in struct_events
+                if e.get("type") == "CHoCH"
+                and e.get("direction") == poi["direction"]
+                and int(e.get("index", -1)) > int(poi.get("lastTouchIndex", -1))
+                and (n - 1 - int(e.get("index", 0))) <= 15
+            ]
+            if not chochs:
+                continue
+
+            trigger_ev = chochs[-1]
+            e_idx = int(trigger_ev.get("index", n - 1))
+            micro_idx = max(0, n - 6)
+            # Only use imbalances created at/after the actual CHoCH candle.
+            trigger_time = int(trigger_ev.get("time", 0))
+            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and int(f.get("time", 0)) >= trigger_time]
+            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and int(o.get("time", 0)) >= trigger_time]
+
+            # Strict Imbalance Footprint: Price must leave an FVG or Order Block displacement
+            if not recent_fvgs and not recent_obs:
+                continue
+
+            entry = current_price
+            ltf_tag = f"{current_tf} {trigger_ev['type']}"
+            atr_pad = max(curr_atr * 0.25, current_price * 0.00015)
+            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH"]
+
+            if recent_fvgs:
+                rf = recent_fvgs[-1]
+                # A valid entry needs a fresh retest and directional rejection.
+                # Merely being near an old FVG is not an execution trigger.
+                last_bar = current_df.iloc[-1]
+                overlaps_fvg = float(last_bar["low"]) <= float(rf["high"]) and float(last_bar["high"]) >= float(rf["low"])
+                rejected_fvg = (
+                    overlaps_fvg
+                    and (float(last_bar["close"]) > float(rf["midPrice"]) if is_long
+                         else float(last_bar["close"]) < float(rf["midPrice"]))
+                )
+                if not rejected_fvg:
+                    continue
+                ltf_tag += " + FVG retest rejection"
+                confluences.append("LTF FVG retest")
+                entry = current_price
+                sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
+            elif recent_obs:
+                ro = recent_obs[-1]
+                last_bar = current_df.iloc[-1]
+                overlaps_ob = float(last_bar["low"]) <= float(ro["high"]) and float(last_bar["high"]) >= float(ro["low"])
+                rejected_ob = (
+                    overlaps_ob
+                    and (float(last_bar["close"]) > (float(ro["low"]) + float(ro["high"])) / 2.0 if is_long
+                         else float(last_bar["close"]) < (float(ro["low"]) + float(ro["high"])) / 2.0)
+                )
+                if not rejected_ob:
+                    continue
+                ltf_tag += " + OB retest rejection"
+                confluences.append("LTF OB retest")
+                sl_anchor = (float(ro["low"]) - atr_pad) if is_long else (float(ro["high"]) + atr_pad)
+            else:
+                sl_anchor = (float(current_df['low'].iloc[micro_idx:].min()) - atr_pad) if is_long else (float(current_df['high'].iloc[micro_idx:].max()) + atr_pad)
+
+            # Tally Confluences
+            if (is_long and (pd_z == "DISCOUNT" or pd_pct <= 45.0)) or ((not is_long) and (pd_z == "PREMIUM" or pd_pct >= 55.0)):
+                confluences.append("Deep " + ("Discount" if is_long else "Premium"))
+            if manip_sd and "Sweet Spot" in str(manip_sd.get("currentZone", "")):
+                confluences.append("-2/-2.5 SD")
+            if kz_name != "Off-Session":
+                confluences.append(kz_name)
+            if "FRESH" in poi.get("label", ""):
+                confluences.append("Fresh HTF Level")
+
+            # A+ Sniper Filter: Require at least 4 out of 6 institutional confluences!
+            if len(confluences) < 4:
+                continue
+
+            if is_long:
+                sl = sl_anchor
+                if entry - sl < min_stop:
+                    sl = entry - min_stop
+                if entry - sl > max_scalp_sl:
+                    sl = entry - max_scalp_sl
+                risk = entry - sl
+            else:
+                sl = sl_anchor
+                if sl - entry < min_stop:
+                    sl = entry + min_stop
+                if sl - entry > max_scalp_sl:
+                    sl = entry + max_scalp_sl
+                risk = sl - entry
+
+            if risk > 0:
+                tp = choose_tp(is_long, entry, sl)
+                # Skip if TP or SL was already hit in candles after the trigger event
+                post_df = current_df.iloc[e_idx + 1:] if e_idx + 1 < n else None
+                if post_df is not None and len(post_df) > 0:
+                    post_hi = float(post_df['high'].max())
+                    post_lo = float(post_df['low'].min())
+                    already_done = (post_hi >= tp or post_lo <= sl) if is_long else (post_lo <= tp or post_hi >= sl)
+                    if already_done:
+                        continue
+                rr = abs(tp - entry) / risk
+                if rr >= 2.0:
+                    kz_note = f" [{kz_name}]" if kz_name != "Off-Session" else ""
+                    return {
+                        "setupType": "LONG" if is_long else "SHORT",
+                        "status": "TRIGGERED (LTF MSS Confirmed)",
+                        "htfZone": poi["label"],
+                        "ltfTrigger": ltf_tag,
+                        "tf": poi["tf"],
+                        "entryPrice": round(entry, 4),
+                        "stopLoss": round(sl, 4),
+                        "takeProfit": round(tp, 4),
+                        "riskReward": f"{rr:.2f} R",
+                        "confluenceScore": f"{len(confluences)}/6",
+                        "confluences": confluences,
+                        "triggerTime": int(trigger_ev.get("time") or last_ts),
+                        "timestamp": last_ts,
+                        "rationale": f"Tapped {poi['label']} -> {ltf_tag} ({len(confluences)}/6 confluences){kz_note} | Strict Scalp SL."
+                    }
+
+        # Engaged HTF POI but waiting on LTF CHoCH/MSS (Stalking mode)
+        # Select the engaged POI that matches Premium/Discount to avoid conflicting signals
+        aligned_engaged = [
+            p for p in engaged
+            if (p["direction"] == "bullish" and (pd_z == "DISCOUNT" or pd_pct <= 52.0))
+            or (p["direction"] == "bearish" and (pd_z == "PREMIUM" or pd_pct >= 48.0))
+        ]
+        poi = aligned_engaged[0] if aligned_engaged else engaged[0]
+        is_long = poi["direction"] == "bullish"
+        entry = current_price
+        sl = (entry - est_scalp_sl) if is_long else (entry + est_scalp_sl)
+        tp = choose_tp(is_long, entry, sl)
+        risk = abs(entry - sl)
+        rr = (abs(tp - entry) / risk) if risk > 0 else 2.5
+        return {
+            "setupType": "LONG" if is_long else "SHORT",
+            "status": "WAITING_LTF_CONFIRM",
+            "htfZone": poi["label"],
+            "ltfTrigger": f"Await {current_tf} CHoCH in {'Discount' if is_long else 'Premium'}",
+            "tf": poi["tf"],
+            "entryPrice": round(entry, 4),
+            "stopLoss": round(sl, 4),
+            "takeProfit": round(tp, 4),
+            "riskReward": f"{rr:.2f} R",
+            "triggerTime": last_ts,
+            "timestamp": last_ts,
+            "rationale": f"Price inside {poi['label']} — stalking for {current_tf} CHoCH + FVG displacement (A+ Confluence required)."
+        }
+
+    # Not currently inside an HTF POI -> show nearest aligned HTF POI being monitored
+    if monitoring:
+        pd_zone = pd_dict.get("currentZone", "") if pd_dict else ""
+        aligned = [
+            m for m in monitoring
+            if (trend == "bullish" and m["direction"] == "bullish")
+            or (trend == "bearish" and m["direction"] == "bearish")
+            or (pd_zone == "PREMIUM" and m["direction"] == "bearish")
+            or (pd_zone == "DISCOUNT" and m["direction"] == "bullish")
+        ]
+        target_list = aligned if aligned else monitoring
+        poi = min(target_list, key=lambda m: (m["dist"], -m["priority"]))
+        is_long = poi["direction"] == "bullish"
+        entry = float(poi["high"] if is_long else poi["low"])
+        sl = float(entry - est_scalp_sl if is_long else entry + est_scalp_sl)
+        tp = choose_tp(is_long, entry, sl)
+        risk = abs(entry - sl)
+        rr = (abs(tp - entry) / risk) if risk > 0 else 2.5
+        return {
+            "setupType": "LONG" if is_long else "SHORT",
+            "status": "MONITORING_POI",
+            "htfZone": poi["label"],
+            "ltfTrigger": f"Wait approach + {current_tf} MSS",
+            "tf": poi["tf"],
+            "entryPrice": round(entry, 4),
+            "stopLoss": round(sl, 4),
+            "takeProfit": round(tp, 4),
+            "riskReward": f"{rr:.2f} R",
+            "triggerTime": last_ts,
+            "timestamp": last_ts,
+            "rationale": f"Stalking {poi['label']} for price approach and {current_tf} CHoCH confirmation."
+        }
+
+    return None
+
+
 class QuantAnalyzer:
     """
     Unified Quant Analysis Service.
@@ -319,11 +676,14 @@ class QuantAnalyzer:
 
         # 6. Formatted Structure Events (BOS / CHoCH)
         formatted_structure = []
-        trend = "bullish"
+        # Do not assume an initial trend: the first confirmed break establishes
+        # directional context and is BOS, not an invented CHoCH.
+        trend = None
         for m in mss_events:
             is_bull = m.direction == Direction.BULLISH
-            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
-            trend = "bullish" if is_bull else "bearish"
+            direction = "bullish" if is_bull else "bearish"
+            ev_type = "CHoCH" if trend is not None and direction != trend else "BOS"
+            trend = direction
             formatted_structure.append({
                 "type": ev_type,
                 "direction": "bullish" if is_bull else "bearish",
@@ -391,6 +751,7 @@ class QuantAnalyzer:
                 "price": float(ml.price),
                 "wickPrice": float(ml.wick_price),
                 "type": ml.level_type.value,
+                "direction": getattr(ml, "direction", "neutral"),
                 "status": ml.status.value,
                 "time": ts_to_sec(ml.timestamp),
                 "testCount": int(ml.test_count),
@@ -404,7 +765,7 @@ class QuantAnalyzer:
             "fvg": formatted_fvgs,
             "structure": {
                 "events": formatted_structure,
-                "trend": trend
+                "trend": trend or "neutral"
             },
             "liquidityPools": liquidity_pools,
             "dealingRange": dealing_range_dict,
@@ -507,8 +868,17 @@ class QuantAnalyzer:
             }
 
         # Live ICT Kill Zone status (UTC institutional session windows)
-        now_utc = datetime.datetime.now(datetime.timezone.utc)
-        mins_utc = now_utc.hour * 60 + now_utc.minute
+        # Anchored strictly to candle bar timestamp to support historical analysis and backtesting
+        if len(current_df) > 0 and isinstance(current_df.index[-1], (pd.Timestamp, datetime.datetime)):
+            ref_dt = current_df.index[-1]
+            if getattr(ref_dt, "tzinfo", None) is None:
+                ref_dt = ref_dt.tz_localize("UTC")
+            else:
+                ref_dt = ref_dt.tz_convert("UTC")
+            mins_utc = ref_dt.hour * 60 + ref_dt.minute
+        else:
+            now_utc = datetime.datetime.now(datetime.timezone.utc)
+            mins_utc = now_utc.hour * 60 + now_utc.minute
         kz_windows = [
             ("Asian Kill Zone", 0, 240),        # 00:00 - 04:00 UTC
             ("London Open", 420, 600),          # 07:00 - 10:00 UTC
@@ -540,17 +910,29 @@ class QuantAnalyzer:
         tested_count = sum(1 for m in current_msnr if m["status"] == "TESTED" and not m.get("broken", False))
         rbs_count = sum(1 for m in current_msnr if m["type"] == "RBS" and not m.get("broken", False))
         sbr_count = sum(1 for m in current_msnr if m["type"] == "SBR" and not m.get("broken", False))
+        qml_count = sum(1 for m in current_msnr if m["type"] == "QML" and not m.get("broken", False))
 
-        res_types = ("A_RESISTANCE", "SBR")
-        sup_types = ("V_SUPPORT", "RBS")
+        def is_resistance_lvl(m: Dict[str, Any]) -> bool:
+            if m.get("direction") == "bearish":
+                return True
+            if m.get("direction") == "bullish":
+                return False
+            return m.get("type") in ("A_RESISTANCE", "SBR")
 
-        fresh_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types and m["status"] == "FRESH"]
-        unbroken_res = [m for m in all_active_msnr if m["price"] >= current_price and m["type"] in res_types]
+        def is_support_lvl(m: Dict[str, Any]) -> bool:
+            if m.get("direction") == "bullish":
+                return True
+            if m.get("direction") == "bearish":
+                return False
+            return m.get("type") in ("V_SUPPORT", "RBS")
+
+        fresh_res = [m for m in all_active_msnr if m["price"] >= current_price and is_resistance_lvl(m) and m["status"] == "FRESH"]
+        unbroken_res = [m for m in all_active_msnr if m["price"] >= current_price and is_resistance_lvl(m)]
         res_candidates = fresh_res if fresh_res else unbroken_res
         nearest_res = min(res_candidates, key=lambda m: m["price"] - current_price) if res_candidates else None
 
-        fresh_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types and m["status"] == "FRESH"]
-        unbroken_sup = [m for m in all_active_msnr if m["price"] <= current_price and m["type"] in sup_types]
+        fresh_sup = [m for m in all_active_msnr if m["price"] <= current_price and is_support_lvl(m) and m["status"] == "FRESH"]
+        unbroken_sup = [m for m in all_active_msnr if m["price"] <= current_price and is_support_lvl(m)]
         sup_candidates = fresh_sup if fresh_sup else unbroken_sup
         nearest_sup = min(sup_candidates, key=lambda m: current_price - m["price"]) if sup_candidates else None
 
@@ -559,6 +941,7 @@ class QuantAnalyzer:
             "testedCount": tested_count,
             "rbsCount": rbs_count,
             "sbrCount": sbr_count,
+            "qmlCount": qml_count,
             "nearestResistance": nearest_res,
             "nearestSupport": nearest_sup,
             "keyLevels": current_msnr,
@@ -576,6 +959,86 @@ class QuantAnalyzer:
             liquidity=current_res["liquidityPools"] + mtf_liquidity,
             msnr_levels=all_active_msnr,
         )
+
+        # F. Top-Down Execution Model Plan.
+        # Prefer a dedicated 1m entry stream (5m fallback) while retaining the
+        # selected chart timeframe for HTF structure, dealing range and PD context.
+        entry_tf = current_tf
+        entry_candles = current_candles
+        for candidate_tf in ("1m", "5m"):
+            candidate = (candles_by_tf or {}).get(candidate_tf) or []
+            if candidate_tf != current_tf and len(candidate) >= 10:
+                entry_tf = candidate_tf
+                entry_candles = candidate
+                break
+        entry_df = candles_to_df(entry_candles)
+        entry_res = current_res if entry_tf == current_tf else self.analyze_tf(entry_df, entry_tf)
+        entry_price = float(entry_df["close"].iloc[-1]) if len(entry_df) else current_price
+        atr_s = self.engine.compute_atr(entry_df).bfill()
+        curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
+
+        # When execution runs on 1m/5m, retain the selected chart timeframe's
+        # zones as context POIs. The regular MTF collection intentionally omits
+        # the active chart timeframe, so without this bridge those zones vanish.
+        execution_obs = list(mtf_order_blocks)
+        execution_breakers = list(mtf_breaker_blocks)
+        execution_fvgs = list(mtf_fvg)
+        execution_msnr = list(all_active_msnr)
+        if entry_tf != current_tf:
+            for key, target in (
+                ("orderBlocks", execution_obs),
+                ("breakerBlocks", execution_breakers),
+                ("fvg", execution_fvgs),
+            ):
+                for zone in current_res.get(key, []):
+                    if not zone.get("broken") and not zone.get("mitigated"):
+                        chart_zone = dict(zone)
+                        chart_zone["tf"] = current_tf
+                        chart_zone["isHTF"] = True
+                        target.append(chart_zone)
+            for level in current_msnr:
+                if not level.get("broken"):
+                    chart_level = dict(level)
+                    chart_level["isHTF"] = True
+                    execution_msnr.append(chart_level)
+
+        execution_plan = build_execution_plan(
+            current_tf=entry_tf,
+            current_price=entry_price,
+            current_df=entry_df,
+            curr_atr=curr_atr,
+            current_res=entry_res,
+            mtf_obs=execution_obs,
+            mtf_breakers=execution_breakers,
+            mtf_fvgs=execution_fvgs,
+            all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
+            all_msnr=execution_msnr,
+            pd_dict=pd_dict,
+            kz_dict=kz_dict,
+            manip_sd=manip_sd,
+            trend=current_res.get("structure", {}).get("trend", "neutral"),
+        )
+
+        # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
+        narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
+        narrative_dict = None
+        if narrative_obj:
+            narrative_dict = {
+                "pdh": narrative_obj.pdh,
+                "pdl": narrative_obj.pdl,
+                "pdClose": narrative_obj.pd_close,
+                "pwh": narrative_obj.pwh,
+                "pwl": narrative_obj.pwl,
+                "midnightOpen": narrative_obj.midnight_open,
+                "ny830Open": narrative_obj.ny_830_open,
+                "asianHigh": narrative_obj.asian_high,
+                "asianLow": narrative_obj.asian_low,
+                "asianEq": narrative_obj.asian_eq,
+                "asianSD": narrative_obj.asian_sd_levels,
+                "cbdrHigh": narrative_obj.cbdr_high,
+                "cbdrLow": narrative_obj.cbdr_low,
+                "drawOnLiquidity": narrative_obj.draw_on_liquidity
+            }
 
         return {
             "status": "ok",
@@ -606,6 +1069,7 @@ class QuantAnalyzer:
                 "manipulation": manip_sd
             },
             "msnr": msnr_summary,
-            "executionPlan": None  # Intentionally disabled as requested
+            "dailyNarrative": narrative_dict,
+            "executionPlan": execution_plan
         }
 
