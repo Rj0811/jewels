@@ -208,6 +208,7 @@ def build_execution_plan(
     recent_high = float(current_df['high'].iloc[-recent_window:].max())
     recent_low = float(current_df['low'].iloc[-recent_window:].min())
     last_ts = ts_to_sec(current_df.index[-1])
+    recent_start = n - recent_window
 
     # Scalp-calibrated SL bounds per timeframe (tight LTF invalidation instead of wide HTF boxes)
     tf_lower = current_tf.lower()
@@ -252,7 +253,13 @@ def build_execution_plan(
             "tf": tf,
             "priority": w * 10 + score
         }
-        if recent_high >= pad_low and recent_low <= pad_high:
+        touched_indices = [
+            idx for idx in range(recent_start, n)
+            if float(current_df['high'].iloc[idx]) >= pad_low
+            and float(current_df['low'].iloc[idx]) <= pad_high
+        ]
+        if touched_indices:
+            poi["lastTouchIndex"] = touched_indices[-1]
             engaged.append(poi)
         else:
             dist = abs(current_price - ((low + high) / 2.0)) / current_price
@@ -346,6 +353,7 @@ def build_execution_plan(
                 e for e in struct_events
                 if e.get("type") == "CHoCH"
                 and e.get("direction") == poi["direction"]
+                and int(e.get("index", -1)) > int(poi.get("lastTouchIndex", -1))
                 and (n - 1 - int(e.get("index", 0))) <= 15
             ]
             if not chochs:
@@ -354,8 +362,10 @@ def build_execution_plan(
             trigger_ev = chochs[-1]
             e_idx = int(trigger_ev.get("index", n - 1))
             micro_idx = max(0, n - 6)
-            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and f["time"] >= trigger_ev.get("startTime", 0)]
-            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and o["time"] >= trigger_ev.get("startTime", 0)]
+            # Only use imbalances created at/after the actual CHoCH candle.
+            trigger_time = int(trigger_ev.get("time", 0))
+            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and int(f.get("time", 0)) >= trigger_time]
+            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and int(o.get("time", 0)) >= trigger_time]
 
             # Strict Imbalance Footprint: Price must leave an FVG or Order Block displacement
             if not recent_fvgs and not recent_obs:
@@ -368,14 +378,20 @@ def build_execution_plan(
 
             if recent_fvgs:
                 rf = recent_fvgs[-1]
-                ltf_tag += " + FVG"
-                confluences.append("LTF FVG")
-                if rf["low"] <= current_price <= rf["high"]:
-                    entry = current_price
-                elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
-                    entry = float(rf["midPrice"])
-                elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
-                    entry = float(rf["midPrice"])
+                # A valid entry needs a fresh retest and directional rejection.
+                # Merely being near an old FVG is not an execution trigger.
+                last_bar = current_df.iloc[-1]
+                overlaps_fvg = float(last_bar["low"]) <= float(rf["high"]) and float(last_bar["high"]) >= float(rf["low"])
+                rejected_fvg = (
+                    overlaps_fvg
+                    and (float(last_bar["close"]) > float(rf["midPrice"]) if is_long
+                         else float(last_bar["close"]) < float(rf["midPrice"]))
+                )
+                if not rejected_fvg:
+                    continue
+                ltf_tag += " + FVG retest rejection"
+                confluences.append("LTF FVG retest")
+                entry = current_price
                 sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
             elif recent_obs:
                 ro = recent_obs[-1]
@@ -651,11 +667,14 @@ class QuantAnalyzer:
 
         # 6. Formatted Structure Events (BOS / CHoCH)
         formatted_structure = []
-        trend = "bullish"
+        # Do not assume an initial trend: the first confirmed break establishes
+        # directional context and is BOS, not an invented CHoCH.
+        trend = None
         for m in mss_events:
             is_bull = m.direction == Direction.BULLISH
-            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
-            trend = "bullish" if is_bull else "bearish"
+            direction = "bullish" if is_bull else "bearish"
+            ev_type = "CHoCH" if trend is not None and direction != trend else "BOS"
+            trend = direction
             formatted_structure.append({
                 "type": ev_type,
                 "direction": "bullish" if is_bull else "bearish",
