@@ -395,8 +395,17 @@ def build_execution_plan(
                 sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
             elif recent_obs:
                 ro = recent_obs[-1]
-                ltf_tag += " + OB"
-                confluences.append("LTF OB")
+                last_bar = current_df.iloc[-1]
+                overlaps_ob = float(last_bar["low"]) <= float(ro["high"]) and float(last_bar["high"]) >= float(ro["low"])
+                rejected_ob = (
+                    overlaps_ob
+                    and (float(last_bar["close"]) > (float(ro["low"]) + float(ro["high"])) / 2.0 if is_long
+                         else float(last_bar["close"]) < (float(ro["low"]) + float(ro["high"])) / 2.0)
+                )
+                if not rejected_ob:
+                    continue
+                ltf_tag += " + OB retest rejection"
+                confluences.append("LTF OB retest")
                 sl_anchor = (float(ro["low"]) - atr_pad) if is_long else (float(ro["high"]) + atr_pad)
             else:
                 sl_anchor = (float(current_df['low'].iloc[micro_idx:].min()) - atr_pad) if is_long else (float(current_df['high'].iloc[micro_idx:].max()) + atr_pad)
@@ -756,7 +765,7 @@ class QuantAnalyzer:
             "fvg": formatted_fvgs,
             "structure": {
                 "events": formatted_structure,
-                "trend": trend
+                "trend": trend or "neutral"
             },
             "liquidityPools": liquidity_pools,
             "dealingRange": dealing_range_dict,
