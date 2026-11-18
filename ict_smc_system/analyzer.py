@@ -976,17 +976,43 @@ class QuantAnalyzer:
         entry_price = float(entry_df["close"].iloc[-1]) if len(entry_df) else current_price
         atr_s = self.engine.compute_atr(entry_df).bfill()
         curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
+
+        # When execution runs on 1m/5m, retain the selected chart timeframe's
+        # zones as context POIs. The regular MTF collection intentionally omits
+        # the active chart timeframe, so without this bridge those zones vanish.
+        execution_obs = list(mtf_order_blocks)
+        execution_breakers = list(mtf_breaker_blocks)
+        execution_fvgs = list(mtf_fvg)
+        execution_msnr = list(all_active_msnr)
+        if entry_tf != current_tf:
+            for key, target in (
+                ("orderBlocks", execution_obs),
+                ("breakerBlocks", execution_breakers),
+                ("fvg", execution_fvgs),
+            ):
+                for zone in current_res.get(key, []):
+                    if not zone.get("broken") and not zone.get("mitigated"):
+                        chart_zone = dict(zone)
+                        chart_zone["tf"] = current_tf
+                        chart_zone["isHTF"] = True
+                        target.append(chart_zone)
+            for level in current_msnr:
+                if not level.get("broken"):
+                    chart_level = dict(level)
+                    chart_level["isHTF"] = True
+                    execution_msnr.append(chart_level)
+
         execution_plan = build_execution_plan(
             current_tf=entry_tf,
             current_price=entry_price,
             current_df=entry_df,
             curr_atr=curr_atr,
             current_res=entry_res,
-            mtf_obs=mtf_order_blocks,
-            mtf_breakers=mtf_breaker_blocks,
-            mtf_fvgs=mtf_fvg,
+            mtf_obs=execution_obs,
+            mtf_breakers=execution_breakers,
+            mtf_fvgs=execution_fvgs,
             all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
-            all_msnr=all_active_msnr,
+            all_msnr=execution_msnr,
             pd_dict=pd_dict,
             kz_dict=kz_dict,
             manip_sd=manip_sd,
