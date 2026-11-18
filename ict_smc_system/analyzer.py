@@ -252,7 +252,7 @@ def build_execution_plan(
             "tf": tf,
             "priority": w * 10 + score
         }
-        if recent_high >= pad_low and recent_low <= pad_high:
+        if float(current_df['high'].iloc[-2:].max()) >= pad_low and float(current_df['low'].iloc[-2:].min()) <= pad_high:
             engaged.append(poi)
         else:
             dist = abs(current_price - ((low + high) / 2.0)) / current_price
@@ -354,36 +354,32 @@ def build_execution_plan(
             trigger_ev = chochs[-1]
             e_idx = int(trigger_ev.get("index", n - 1))
             micro_idx = max(0, n - 6)
-            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and f["time"] >= trigger_ev.get("startTime", 0)]
-            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and o["time"] >= trigger_ev.get("startTime", 0)]
+            # The entry footprint must be created at/after the CHoCH candle.
+            # startTime is the broken swing's origin and can predate the reversal by many bars.
+            trigger_time = int(trigger_ev.get("time") or last_ts)
+            recent_fvgs = [
+                f for f in ltf_fvgs
+                if f["type"] == poi["direction"] and int(f.get("time", 0)) >= trigger_time
+            ]
+            if not recent_fvgs:
+                continue
 
-            # Strict Imbalance Footprint: Price must leave an FVG or Order Block displacement
-            if not recent_fvgs and not recent_obs:
+            # An FVG is only an entry location. Require a current-bar retest and
+            # directional close back through its midpoint before marking TRIGGERED.
+            rf = recent_fvgs[-1]
+            last_bar = current_df.iloc[-1]
+            bar_touched_zone = float(last_bar["low"]) <= float(rf["high"]) and float(last_bar["high"]) >= float(rf["low"])
+            bullish_rejection = float(last_bar["close"]) > float(rf["midPrice"]) and float(last_bar["close"]) > float(last_bar["open"])
+            bearish_rejection = float(last_bar["close"]) < float(rf["midPrice"]) and float(last_bar["close"]) < float(last_bar["open"])
+            confirmed_rejection = bar_touched_zone and (bullish_rejection if is_long else bearish_rejection)
+            if not confirmed_rejection:
                 continue
 
             entry = current_price
-            ltf_tag = f"{current_tf} {trigger_ev['type']}"
+            ltf_tag = f"{current_tf} {trigger_ev['type']} + FVG retest/rejection"
             atr_pad = max(curr_atr * 0.25, current_price * 0.00015)
-            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH"]
-
-            if recent_fvgs:
-                rf = recent_fvgs[-1]
-                ltf_tag += " + FVG"
-                confluences.append("LTF FVG")
-                if rf["low"] <= current_price <= rf["high"]:
-                    entry = current_price
-                elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
-                    entry = float(rf["midPrice"])
-                elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
-                    entry = float(rf["midPrice"])
-                sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
-            elif recent_obs:
-                ro = recent_obs[-1]
-                ltf_tag += " + OB"
-                confluences.append("LTF OB")
-                sl_anchor = (float(ro["low"]) - atr_pad) if is_long else (float(ro["high"]) + atr_pad)
-            else:
-                sl_anchor = (float(current_df['low'].iloc[micro_idx:].min()) - atr_pad) if is_long else (float(current_df['high'].iloc[micro_idx:].max()) + atr_pad)
+            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH", "LTF FVG retest"]
+            sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
 
             # Tally Confluences
             if (is_long and (pd_z == "DISCOUNT" or pd_pct <= 45.0)) or ((not is_long) and (pd_z == "PREMIUM" or pd_pct >= 55.0)):
@@ -651,11 +647,19 @@ class QuantAnalyzer:
 
         # 6. Formatted Structure Events (BOS / CHoCH)
         formatted_structure = []
-        trend = "bullish"
+        # Do not assume an initial bullish trend. The first confirmed displacement
+        # is an MSS with unknown prior context; only a later opposing break is CHoCH.
+        trend = "neutral"
         for m in mss_events:
             is_bull = m.direction == Direction.BULLISH
-            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
-            trend = "bullish" if is_bull else "bearish"
+            direction = "bullish" if is_bull else "bearish"
+            if trend == "neutral":
+                ev_type = "MSS"
+            elif direction == trend:
+                ev_type = "BOS"
+            else:
+                ev_type = "CHoCH"
+            trend = direction
             formatted_structure.append({
                 "type": ev_type,
                 "direction": "bullish" if is_bull else "bearish",
