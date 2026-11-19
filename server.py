@@ -28,6 +28,7 @@ logger = logging.getLogger("JewelsServer")
 # Initialize Python Quant Analyzer Singleton
 analyzer = QuantAnalyzer()
 _alerted_keys = set()
+_ai_review_cache = {}
 
 def _send_telegram(message):
     token = os.environ.get("JEWELS_TELEGRAM_BOT_TOKEN", "").strip()
@@ -45,7 +46,14 @@ def _send_telegram(message):
         return False
 
 def _ai_review(result):
-    # Optional commentary only. Deterministic rules remain authoritative and the model cannot confirm entries.
+    # Optional commentary only. Cache by sweep event so polling does not repeatedly incur model calls.
+    verification = result.get("verification") or {}
+    event_time = verification.get("sweep_time") or (result.get("events") or [{}])[0].get("time")
+    cache_key = (result.get("symbol"), event_time, verification.get("direction"))
+    if event_time and cache_key in _ai_review_cache:
+        result["ai_review"] = _ai_review_cache[cache_key]
+        return result
+    # Deterministic rules remain authoritative and the model cannot confirm entries.
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key or not result.get("verification"):
         return result
@@ -64,6 +72,8 @@ def _ai_review(result):
         if parts:
             result["ai_review"] = json.loads("".join(parts))
             result["ai_review"]["authority"] = "commentary_only"
+            if event_time:
+                _ai_review_cache[cache_key] = result["ai_review"]
     except Exception:
         logger.exception("Optional AI review failed")
         result["ai_review"] = {"summary": "AI review unavailable; deterministic checks remain active.", "authority": "commentary_only"}
@@ -208,7 +218,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 symbol = str(payload.get("symbol", "XAUTUSD")).upper()
                 if symbol not in ("XAUTUSD", "XAUUSD"):
                     raise ValueError("Alerts are restricted to XAUTUSD/XAUUSD")
-                result = _ai_review(analyze_market_events(payload.get("candlesByTF", {}), symbol))
+                result = analyze_market_events(payload.get("candlesByTF", {}), symbol)
+                result = _ai_review(result)
                 sent = 0
                 for alert in format_telegram_alert(result):
                     event_time = (result.get("events") or [{}])[0].get("time", "")
