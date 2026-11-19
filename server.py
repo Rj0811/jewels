@@ -29,6 +29,7 @@ logger = logging.getLogger("JewelsServer")
 analyzer = QuantAnalyzer()
 _alerted_keys = set()
 _ai_review_cache = {}
+_alert_request_times = {}
 
 def _send_telegram(message):
     token = os.environ.get("JEWELS_TELEGRAM_BOT_TOKEN", "").strip()
@@ -208,6 +209,17 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", 0))
                 if length <= 0 or length > 1000000:
                     raise ValueError("Invalid market event payload size")
+                client_ip = self.client_address[0]
+                now = __import__("time").time()
+                recent = [stamp for stamp in _alert_request_times.get(client_ip, []) if now - stamp < 60]
+                if len(recent) >= 6:
+                    self.send_response(429)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"rate_limited"}')
+                    return
+                recent.append(now)
+                _alert_request_times[client_ip] = recent
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 if payload.get("dataSource") != "delta_live":
                     self.send_response(400)
@@ -218,7 +230,14 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 symbol = str(payload.get("symbol", "XAUTUSD")).upper()
                 if symbol not in ("XAUTUSD", "XAUUSD"):
                     raise ValueError("Alerts are restricted to XAUTUSD/XAUUSD")
-                result = analyze_market_events(payload.get("candlesByTF", {}), symbol)
+                candle_map = payload.get("candlesByTF", {})
+                for tf in ("1m", "5m", "15m", "1h"):
+                    bars = candle_map.get(tf, [])
+                    if not isinstance(bars, list) or len(bars) > 500:
+                        raise ValueError("Invalid candle series: " + tf)
+                    if bars and int(bars[-1].get("time", 0)) > int(__import__("time").time()):
+                        raise ValueError("Future-dated candles are not accepted")
+                result = analyze_market_events(candle_map, symbol)
                 result = _ai_review(result)
                 sent = 0
                 for alert in format_telegram_alert(result):
