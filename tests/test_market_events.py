@@ -17,7 +17,7 @@ class MarketEventTests(unittest.TestCase):
         bars = []
         for i in range(25):
             bars.append({"time": i * 60, "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1})
-        bars[-1] = {"time": 24*60, "open": 99.5, "high": 100, "low": 97, "close": 100.2, "volume": 1}
+        bars[-1] = {"time": 24*60, "open": 99.5, "high": 101, "low": 97, "close": 100.2, "volume": 1}
         result = analyze_market_events({"1m": bars}, "XAUTUSD")
         self.assertFalse(result["verification"]["entry_confirmed"])
 
