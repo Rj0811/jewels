@@ -25,6 +25,10 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: python -m pip install --upgrade pip numpy pandas
+      - name: Compile alert service and run market-event tests
+        run: |
+          python -m py_compile server.py ict_smc_system/market_events.py
+          python -m unittest discover -s tests -p "test_market_events.py" -v
       - name: Run ICT six-month replay
         run: python scripts/run_ict_six_month_replay.py
       - name: Upload report
