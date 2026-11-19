@@ -10,7 +10,7 @@ class MarketEventTests(unittest.TestCase):
         result = analyze_market_events({"1m": bars}, "XAUTUSD")
         self.assertEqual(result["events"][0]["kind"], "SELL_SIDE_LIQUIDITY_SWEEP")
         self.assertEqual(result["verification"]["direction"], "bullish")
-        self.assertIn("WAIT", format_telegram_alert(result)[-1]["text"])
+        self.assertFalse(result["verification"]["entry_confirmed"])\n        self.assertIn("WAIT", format_telegram_alert(result)[-1]["text"])
 
     def test_insufficient_data_is_silent(self):
         result = analyze_market_events({"1m": []})
