@@ -21,4 +21,4 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run market event tests
-        run: python -m unittest tests.test_market_events -v
+        run: python -m unittest discover -s tests -p 'test_market_events.py' -v
