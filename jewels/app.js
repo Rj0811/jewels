@@ -2352,7 +2352,12 @@ const JewelsApp = (() => {
           body: JSON.stringify({
             symbol: state.symbol,
             dataSource: 'delta_live',
-            candlesByTF: Object.fromEntries(Object.entries(state.candlesByTF).map(([tf, bars]) => [tf, (bars || []).slice(-300)]))
+            // Never alert from a still-forming candle; bar timestamps are UTC start times.
+            candlesByTF: Object.fromEntries(['1m', '5m', '15m', '1h'].map(tf => {
+              const seconds = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600 }[tf];
+              const bars = state.candlesByTF[tf] || (tf === state.activeTimeframe ? state.candles : []);
+              return [tf, (bars || []).filter(c => Number(c.time) + seconds <= Math.floor(Date.now() / 1000)).slice(-300)];
+            }))
           })
         });
       } catch (e) {
