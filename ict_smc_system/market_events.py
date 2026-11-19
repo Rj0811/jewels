@@ -89,8 +89,6 @@ def analyze_market_events(candles_by_tf: Dict[str,List[Dict[str,Any]]], symbol="
         if len(hourly)>=12 and all(_valid(x) for x in hourly[-12:]):
             if float(hourly[-1]["close"])>float(hourly[-12]["close"]): h1_bias="bullish"
             elif float(hourly[-1]["close"])<float(hourly[-12]["close"]): h1_bias="bearish"
-        events.append({"kind":"LIQUIDITY_EVENT","direction":direction,"level":sw["level"],
-                       "time":sw["time"],"five_minute_context":five_bias,"hourly_context":h1_bias})
         missing=[]
         if mss_i is None: missing.append("post-sweep 1m displacement and structure shift")
         if fvg is None: missing.append("post-shift FVG retest and rejection")
