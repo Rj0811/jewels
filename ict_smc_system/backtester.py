@@ -23,6 +23,7 @@ class TradeRecord:
     stop_loss: float
     take_profit: float
     planned_rr: float
+    strategy: str = "reversal"
     initial_sl: float = 0.0
     tp1_hit: bool = False
     tp1_price: Optional[float] = None
@@ -91,6 +92,7 @@ class SMCBacktester:
         stop_losses = df['stop_loss'].values
         take_profits = df['take_profit'].values
         rrs = df['risk_reward'].values
+        strategies = df['strategy'].fillna('reversal').astype(str).values if 'strategy' in df.columns else ['reversal'] * len(df)
 
         n = len(df)
 
@@ -225,6 +227,7 @@ class SMCBacktester:
                     stop_loss=sl,
                     take_profit=tp,
                     planned_rr=rr,
+                    strategy=strategies[i] or 'reversal',
                     initial_sl=sl
                 )
                 trade_counter += 1
@@ -266,6 +269,13 @@ class SMCBacktester:
 
         # Compute summary metrics
         summary = self._compute_metrics(trades_df)
+        if not trades_df.empty and 'strategy' in trades_df.columns:
+            summary['by_strategy'] = {
+                str(name): self._compute_metrics(group.reset_index(drop=True))
+                for name, group in trades_df.groupby('strategy', sort=True)
+            }
+        else:
+            summary['by_strategy'] = {}
 
         # Build equity curve
         if not trades_df.empty and 'r_multiple' in trades_df.columns:
