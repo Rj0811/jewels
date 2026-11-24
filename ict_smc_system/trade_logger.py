@@ -160,13 +160,6 @@ class TradeLogger:
                         tr["tp1Hit"] = True
                         tr["tp1HitAt"] = ct
                         tr["stopLoss"] = entry
-                        qty = float(tr.get("paperQuantity", 0.0))
-                        tp1_notional = qty * tp1_target * self.TP1_POSITION_FRACTION
-                        tr["tp1ExitFeeUsd"] = self._fee_usd(
-                            tp1_notional,
-                            float(tr.get("feeRateExit", 0.0005)),
-                            float(tr.get("feeGstRate", 0.18)),
-                        )
                         tp1_just_triggered = True
                         changed = True
                     if l <= tp:
