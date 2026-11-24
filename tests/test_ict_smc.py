@@ -209,5 +209,29 @@ class TestICTSMCSystem(unittest.TestCase):
         self.assertEqual(trade["r_multiple"], -1.0)
 
 
+    def test_backtester_dataset_end_uses_initial_risk_after_tp1(self):
+        index = pd.date_range("2026-02-03", periods=2, freq="5min", tz="UTC")
+        signals = pd.DataFrame({
+            "open": [100.0, 101.0],
+            "high": [101.0, 103.5],
+            "low": [99.5, 100.5],
+            "close": [100.0, 101.0],
+            "signal": ["BUY", "HOLD"],
+            "entry_price": [100.0, np.nan],
+            "stop_loss": [99.0, np.nan],
+            "take_profit": [106.0, np.nan],
+            "risk_reward": [6.0, np.nan],
+        }, index=index)
+        backtester = SMCBacktester(
+            enable_partial_tp=True, tp1_ratio=0.5, tp1_r_target=2.0, slippage_pct=0.0
+        )
+        result = backtester.run_backtest(signals)
+        trade = result["trades_df"].iloc[0]
+        self.assertTrue(bool(trade["tp1_hit"]))
+        self.assertEqual(trade["exit_reason"], "DATASET_END")
+        # 50% booked at +2R; remaining 50% marked at +1R = +1.5R total.
+        self.assertAlmostEqual(trade["r_multiple"], 1.5, places=4)
+
+
 if __name__ == '__main__':
     unittest.main()
