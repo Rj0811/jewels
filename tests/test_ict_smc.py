@@ -25,6 +25,62 @@ from ict_smc_system import (
 )
 
 
+class TestStrategySignalContract(unittest.TestCase):
+
+    def test_adapts_legacy_reversal_plan_without_losing_execution_fields(self):
+        from ict_smc_system.strategy_signal import StrategySignal
+
+        plan = {
+            "setupType": "LONG",
+            "status": "TRIGGERED (LTF MSS Confirmed)",
+            "tf": "5m",
+            "contextTimeframe": "4h",
+            "setupTimeframe": "15m",
+            "executionTimeframe": "5m",
+            "entryPrice": 2650.0,
+            "stopLoss": 2640.0,
+            "takeProfit": 2690.0,
+            "riskReward": "4.00 R",
+            "triggerTime": 1700000000,
+            "timestamp": 1700000300,
+            "rationale": "Existing reversal rationale",
+            "confluences": ["HTF POI", "CHoCH"],
+            "htfZone": "4H Fresh Support",
+        }
+        signal = StrategySignal.from_execution_plan(plan, strategy="reversal")
+
+        self.assertIsNotNone(signal)
+        self.assertEqual(signal.strategy, "reversal")
+        self.assertEqual(signal.direction, "LONG")
+        self.assertEqual(signal.execution_timeframe, "5m")
+        self.assertEqual(signal.setup_timeframe, "15m")
+        self.assertEqual(signal.context_timeframe, "4h")
+        self.assertEqual(signal.risk_reward, 4.0)
+        self.assertEqual(signal.metadata["htfZone"], "4H Fresh Support")
+        self.assertEqual(signal.to_dict()["entryPrice"], 2650.0)
+
+    def test_empty_or_invalid_legacy_plan_does_not_create_signal(self):
+        from ict_smc_system.strategy_signal import StrategySignal
+
+        self.assertIsNone(StrategySignal.from_execution_plan(None))
+        self.assertIsNone(StrategySignal.from_execution_plan({"status": "WAITING"}))
+
+    def test_waiting_reversal_plan_keeps_status_without_fabricating_prices(self):
+        from ict_smc_system.strategy_signal import StrategySignal
+
+        signal = StrategySignal.from_execution_plan({
+            "setupType": "SHORT",
+            "status": "WAITING_LTF_CONFIRM",
+            "tf": "5m",
+            "timestamp": 1700000000,
+        })
+        self.assertEqual(signal.direction, "SHORT")
+        self.assertEqual(signal.status, "WAITING_LTF_CONFIRM")
+        self.assertIsNone(signal.entry_price)
+        self.assertIsNone(signal.stop_loss)
+        self.assertIsNone(signal.risk_reward)
+
+
 class TestDeltaProxyAllowlist(unittest.TestCase):
 
     def test_allows_supported_delta_market_data_urls(self):
