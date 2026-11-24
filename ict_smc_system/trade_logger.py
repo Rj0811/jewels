@@ -450,9 +450,8 @@ class TradeLogger:
         win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
         closed_trades = [t for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
         gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
-        net_r = round(sum(float(t.get("netPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
-        fees_usd = round(sum(float(t.get("feesUsd", 0.0)) for t in closed_trades), 4)
-        net_usd = round(sum(float(t.get("netPnlUsd", 0.0)) for t in closed_trades), 4)
+        net_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
+        net_usd = round(sum(float(t.get("grossPnlUsd", t.get("netPnlUsd", 0.0))) for t in closed_trades), 4)
 
         return {
             "stats": {
@@ -465,11 +464,8 @@ class TradeLogger:
                 "winRate": win_rate,
                 "netR": net_r,
                 "grossR": gross_r,
-                "feesUsd": fees_usd,
-                "netPnlUsd": net_usd,
-                "fundingModeled": any(t.get("fundingStatus") == "MODELED_FROM_TIMESTAMPED_RATE_EVENTS" for t in trades),
-                "fundingPnlUsd": round(sum(float(t.get("fundingPnlUsd") or 0.0) for t in closed_trades), 4),
-                "netRLabel": "Net after estimated trading fees and recorded funding events; unobserved funding excluded"
+                "grossPnlUsd": net_usd,
+                "pnlLabel": "Gross simulated P&L; fees and funding not included"
             },
             "trades": list(reversed(trades[-100:]))
         }
