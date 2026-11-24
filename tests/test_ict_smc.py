@@ -26,6 +26,92 @@ from ict_smc_system import (
 
 
 
+class TestScalpingStrategyEngine(unittest.TestCase):
+
+    def _inputs(self, direction="bullish"):
+        import pandas as pd
+        from ict_smc_system.scalping_engine import ScalpingStrategyEngine
+        index = pd.date_range("2026-04-01", periods=6, freq="1min", tz="UTC")
+        if direction == "bullish":
+            rows = [
+                {"open": 100, "high": 101, "low": 99, "close": 100},
+                {"open": 100, "high": 102, "low": 99, "close": 101},
+                {"open": 101, "high": 104, "low": 101, "close": 103},
+                {"open": 102, "high": 103, "low": 100.5, "close": 101.5},
+                {"open": 101, "high": 103, "low": 100, "close": 102},
+                {"open": 103, "high": 106, "low": 102.5, "close": 105.5},
+            ]
+            zone = {"type": "bullish", "low": 101, "high": 102,
+                    "time": int(index[2].timestamp()), "broken": False, "mitigated": False}
+            swept = {"type": "sell_side", "price": 99, "time": int(index[4].timestamp()), "swept": True}
+            target = {"type": "buy_side", "price": 116, "swept": False}
+        else:
+            rows = [
+                {"open": 100, "high": 101, "low": 99, "close": 100},
+                {"open": 100, "high": 101, "low": 98, "close": 99},
+                {"open": 99, "high": 99, "low": 96, "close": 97},
+                {"open": 98, "high": 99.5, "low": 97, "close": 99},
+                {"open": 99, "high": 100, "low": 97, "close": 98},
+                {"open": 97, "high": 97.5, "low": 94, "close": 94.5},
+            ]
+            zone = {"type": "bearish", "low": 98, "high": 99,
+                    "time": int(index[2].timestamp()), "broken": False, "mitigated": False}
+            swept = {"type": "buy_side", "price": 101, "time": int(index[4].timestamp()), "swept": True}
+            target = {"type": "sell_side", "price": 84, "swept": False}
+        frame = pd.DataFrame(rows, index=index)
+        mss = {"type": "CHoCH", "direction": direction, "index": 1,
+               "time": int(index[1].timestamp())}
+        return {
+            "context_5m": {"structure": {"trend": direction}},
+            "setup_3m": {"structure": {"trend": direction}},
+            "execution_1m_df": frame,
+            "execution_1m": {
+                "structure": {"events": [mss]},
+                "fvg": [zone],
+                "liquidityPools": [swept, target],
+            },
+            "current_price": float(frame.close.iloc[-1]),
+            "curr_atr": 0.1,
+        }
+
+    def test_bullish_scalp_uses_5m_3m_alignment_and_1m_trigger(self):
+        from ict_smc_system.scalping_engine import ScalpingStrategyEngine
+        plan = ScalpingStrategyEngine().generate_signal(**self._inputs("bullish"))
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan["setupType"], "LONG")
+        self.assertEqual(plan["executionTimeframe"], "1m")
+        self.assertEqual(plan["contextTimeframe"], "5m")
+        self.assertEqual(plan["setupTimeframe"], "3m")
+        self.assertGreaterEqual(float(plan["riskReward"].split()[0]), 2.0)
+
+    def test_bearish_scalp_is_supported(self):
+        from ict_smc_system.scalping_engine import ScalpingStrategyEngine
+        plan = ScalpingStrategyEngine().generate_signal(**self._inputs("bearish"))
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan["setupType"], "SHORT")
+
+    def test_scalp_rejects_misaligned_context_and_missing_sweep(self):
+        from ict_smc_system.scalping_engine import ScalpingStrategyEngine
+        engine = ScalpingStrategyEngine()
+        inputs = self._inputs("bullish")
+        inputs["setup_3m"]["structure"]["trend"] = "bearish"
+        self.assertIsNone(engine.generate_signal(**inputs))
+        inputs = self._inputs("bullish")
+        inputs["execution_1m"]["liquidityPools"] = inputs["execution_1m"]["liquidityPools"][1:]
+        self.assertIsNone(engine.generate_signal(**inputs))
+
+    def test_scalp_rejects_fvg_predating_mss_and_no_structural_target(self):
+        from ict_smc_system.scalping_engine import ScalpingStrategyEngine
+        engine = ScalpingStrategyEngine()
+        inputs = self._inputs("bullish")
+        inputs["execution_1m"]["fvg"][0]["time"] -= 120
+        self.assertIsNone(engine.generate_signal(**inputs))
+        inputs = self._inputs("bullish")
+        inputs["execution_1m"]["liquidityPools"] = inputs["execution_1m"]["liquidityPools"][:1]
+        self.assertIsNone(engine.generate_signal(**inputs))
+
+
+
 class TestContinuationStrategyEngine(unittest.TestCase):
 
     def _inputs(self, direction="bullish"):
