@@ -25,7 +25,7 @@ TP1 fees are calculated on the 50% scale-out; the final exit fee is calculated o
 
 ## Funding
 
-Funding is deliberately not guessed. Delta funding is a position snapshot at the instrument's funding exchange times and depends on the applicable contract's live funding rate. Until Jewels consumes and records verified XAUTUSD funding-rate snapshots and funding settlement timestamps, every paper trade is marked `NOT_MODELED_NO_CONFIRMED_RATE_FEED`. Dashboard net figures explicitly exclude funding.
+Funding is recorded only from normalized, verified settlement events supplied to `/api/analyze` as `fundingEvents`. Each event must include a stable `eventId`, settlement `time` (Unix seconds or milliseconds), decimal `rate`, and settlement `markPrice`; `symbol` defaults to the request symbol. Positive rates are treated as longs paying and shorts receiving. A trade is charged only if it was open at the snapshot (`openedAt <= time < closedAt`), and each event is applied once per trade. The notional calculation is paper quantity × settlement mark price × rate. This is a normalized event-ledger interface, not an automatic Delta feed: the dashboard does not yet fetch/verify the XAUTUSD funding stream, so absent events remain unmodeled and dashboard totals exclude unobserved funding.
 
 ## Timestamp convention
 
@@ -35,5 +35,5 @@ Delta candle timestamps are normalized to Unix seconds by the dashboard and repr
 
 - `grossPnlR`: gross strategy result including the 50% TP1 scale-out.
 - `feesUsd`: estimated entry and exit trading fees including GST.
-- `netPnlUsd`, `netPnlR`: gross result less estimated trading fees.
-- Funding is excluded, so these are not complete exchange-reconciled net results.
+- `netPnlUsd`, `netPnlR`: gross result less estimated trading fees plus recorded funding events.
+- Unobserved funding remains excluded; this is not an exchange-reconciled net result.
