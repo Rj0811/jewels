@@ -14,7 +14,7 @@ const JewelsApp = (() => {
     symbol: 'XAUTUSD',
     priceSource: 'mark',           // 'mark' (Delta App default: MARK:XAUTUSD) or 'last' (XAUTUSD)
     activeTimeframe: '15m',
-    mtfTimeframes: ['15m', '1h', '4h', '1d'],
+    mtfTimeframes: ['5m', '15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
     candlesByTF: {},               // Multi-TF candle cache
     priceLines: [],                // Active annotated price lines
@@ -359,9 +359,13 @@ const JewelsApp = (() => {
    */
   async function fetchMTFData() {
     const activeMins = parseTfMinutes(state.activeTimeframe);
-    // Only analyze higher timeframes to prevent lower timeframe noise from leaking onto higher charts
+    // Chart overlays use higher timeframes, while the Python execution model
+    // always needs dedicated 4H context and 5M entry candles regardless of the
+    // currently selected chart timeframe.
     const higherTfs = state.mtfTimeframes.filter(tf => parseTfMinutes(tf) > activeMins);
-    const promises = higherTfs.map(async tf => {
+    const requiredExecutionTfs = ['4h', '5m'];
+    const fetchTfs = [...new Set([...higherTfs, ...requiredExecutionTfs])];
+    const promises = fetchTfs.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
         const candles = await fetchCandles(state.symbol, tf, 500);
         state.candlesByTF[tf] = candles;
