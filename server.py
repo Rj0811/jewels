@@ -43,9 +43,6 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         # Add CORS and anti-caching headers for development
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -84,6 +81,30 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
                     self.wfile.write(b'{"status":"error","message":"Missing target url"}')
+                    return
+
+                # This proxy is only for the two public Delta API hosts and the
+                # market-data endpoints used by the dashboard. Reject arbitrary
+                # destinations to prevent SSRF against local/cloud services.
+                parsed_target = urllib.parse.urlparse(target_url)
+                allowed_hosts = {"api.india.delta.exchange", "api.delta.exchange"}
+                allowed_path = (
+                    parsed_target.path == "/v2/history/candles"
+                    or (parsed_target.path.startswith("/v2/tickers/")
+                        and len(parsed_target.path.split("/")) == 4)
+                )
+                if (
+                    parsed_target.scheme != "https"
+                    or parsed_target.hostname not in allowed_hosts
+                    or parsed_target.username is not None
+                    or parsed_target.password is not None
+                    or parsed_target.port not in (None, 443)
+                    or not allowed_path
+                ):
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Proxy destination not allowed"}')
                     return
 
                 req = urllib.request.Request(
