@@ -362,7 +362,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Buy-Side Liquidity (BSL) or default 1:3 RR
-                        bsl_pools = [p for p in htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t]
+                        bsl_pools = [p for p in htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if bsl_pools:
                             tp = bsl_pools[0].price
                         elif dealing_range and dealing_range.swing_high > entry:
@@ -433,7 +433,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Sell-Side Liquidity (SSL) or default 1:3 RR
-                        ssl_pools = [p for p in htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t]
+                        ssl_pools = [p for p in htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if ssl_pools:
                             tp = ssl_pools[0].price
                         elif dealing_range and dealing_range.swing_low < entry:
