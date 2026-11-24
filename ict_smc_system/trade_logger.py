@@ -17,6 +17,9 @@ from .telegram_bot import telegram_notifier
 class TradeLogger:
     """Thread-safe JSON trade journal with automatic TP/SL outcome tracking."""
 
+    TP1_R_TARGET = 2.0
+    TP1_POSITION_FRACTION = 0.5
+
     def __init__(self, log_file: str):
         self.log_file = log_file
         self._lock = threading.Lock()
@@ -94,9 +97,11 @@ class TradeLogger:
                 continue
 
             # Scan candles from when trade was opened (or current price fallback)
+            # Entry is recorded at the signal candle close. Never replay that
+            # candle's earlier OHLC range against a trade not yet open.
             post_candles = [
                 c for c in (candles or [])
-                if self._to_sec(c.get("time")) >= opened_sec
+                if self._to_sec(c.get("time")) > opened_sec
             ]
 
             outcome = None
@@ -104,7 +109,7 @@ class TradeLogger:
             close_sec = now_sec
 
             init_risk = abs(entry - sl)
-            tp1_target = (entry + init_risk * 2.0) if direction == "LONG" else (entry - init_risk * 2.0)
+            tp1_target = (entry + init_risk * self.TP1_R_TARGET) if direction == "LONG" else (entry - init_risk * self.TP1_R_TARGET)
             tp1_hit = tr.get("tp1Hit", False)
             tp1_just_triggered = False
 
@@ -114,28 +119,32 @@ class TradeLogger:
                 ct = self._to_sec(c.get("time")) or now_sec
 
                 if direction == "LONG":
+                    active_sl = float(tr.get("stopLoss", sl))
+                    # OHLC cannot reveal intrabar ordering: if stop and TP1
+                    # share a candle, conservatively assume the stop happened first.
+                    if l <= active_sl:
+                        outcome, exit_p, close_sec = "SL_HIT", active_sl, ct
+                        break
                     if not tp1_hit and h >= tp1_target:
                         tp1_hit = True
                         tr["tp1Hit"] = True
-                        tr["stopLoss"] = entry  # Move to Breakeven
+                        tr["stopLoss"] = entry
                         tp1_just_triggered = True
                         changed = True
-                    if l <= float(tr.get("stopLoss", sl)):
-                        outcome, exit_p, close_sec = "SL_HIT", float(tr.get("stopLoss", sl)), ct
-                        break
                     if h >= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
                         break
                 else:
+                    active_sl = float(tr.get("stopLoss", sl))
+                    if h >= active_sl:
+                        outcome, exit_p, close_sec = "SL_HIT", active_sl, ct
+                        break
                     if not tp1_hit and l <= tp1_target:
                         tp1_hit = True
                         tr["tp1Hit"] = True
-                        tr["stopLoss"] = entry  # Move to Breakeven
+                        tr["stopLoss"] = entry
                         tp1_just_triggered = True
                         changed = True
-                    if h >= float(tr.get("stopLoss", sl)):
-                        outcome, exit_p, close_sec = "SL_HIT", float(tr.get("stopLoss", sl)), ct
-                        break
                     if l <= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
                         break
@@ -160,7 +169,7 @@ class TradeLogger:
                 if outcome == "SL_HIT" and tp1_hit:
                     tr["status"] = "PARTIAL_TP1_BE"
                     tr["exitPrice"] = round(float(exit_p), 4)
-                    tr["pnlR"] = 1.0  # 50% closed at +2R, 50% at BE
+                    tr["pnlR"] = self.TP1_POSITION_FRACTION * self.TP1_R_TARGET
                 else:
                     tr["status"] = outcome
                     tr["exitPrice"] = round(float(exit_p), 4)
@@ -230,10 +239,18 @@ class TradeLogger:
                 entry = float(execution_plan.get("entryPrice", 0))
                 sl = float(execution_plan.get("stopLoss", 0))
                 tp = float(execution_plan.get("takeProfit", 0))
-                trig_time = int(execution_plan.get("triggerTime") or execution_plan.get("timestamp") or 0)
+                trig_time = self._to_sec(
+                    execution_plan.get("triggerTime") or execution_plan.get("timestamp") or 0
+                )
+                opened_at = self._to_sec(execution_plan.get("timestamp") or now_sec) or now_sec
                 rr_num = self._parse_rr(execution_plan.get("riskReward"), entry, sl, tp)
+                valid_levels = (
+                    direction == "LONG" and sl < entry < tp
+                ) or (
+                    direction == "SHORT" and tp < entry < sl
+                )
 
-                if entry > 0 and sl > 0 and tp > 0 and rr_num >= 2.0:
+                if direction in {"LONG", "SHORT"} and valid_levels and rr_num >= 2.0:
                     sig_key = f"{symbol}|{current_tf}|{direction}|{trig_time}|{round(sl, 2)}"
                     already_logged = any(t.get("sigKey") == sig_key for t in trades)
 
@@ -254,7 +271,7 @@ class TradeLogger:
                             "killZone": kill_zone,
                             "rationale": str(execution_plan.get("rationale", "")),
                             "triggerTime": trig_time,
-                            "openedAt": int(execution_plan.get("timestamp") or now_sec),
+                            "openedAt": opened_at,
                             "openedAtIso": now_dt.isoformat(),
                             "closedAt": None,
                             "closedAtIso": None,
