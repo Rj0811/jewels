@@ -289,17 +289,21 @@ class TradeLogger:
     @staticmethod
     def _build_summary(trades: List[Dict[str, Any]]) -> Dict[str, Any]:
         wins = sum(1 for t in trades if t.get("status") == "TP_HIT")
+        partials = sum(1 for t in trades if t.get("status") == "PARTIAL_TP1_BE")
         losses = sum(1 for t in trades if t.get("status") == "SL_HIT")
         open_count = sum(1 for t in trades if t.get("status") == "OPEN")
-        closed = wins + losses
-        win_rate = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
-        net_r = round(sum(float(t.get("pnlR", 0.0)) for t in trades if t.get("status") in ("TP_HIT", "SL_HIT")), 2)
+        closed = wins + partials + losses
+        # A TP1-then-breakeven trade is a realized positive partial outcome.
+        win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
+        net_r = round(sum(float(t.get("pnlR", 0.0)) for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")), 2)
 
         return {
             "stats": {
                 "total": len(trades),
                 "open": open_count,
-                "wins": wins,
+                "wins": wins + partials,
+                "fullWins": wins,
+                "partialWins": partials,
                 "losses": losses,
                 "winRate": win_rate,
                 "netR": net_r
