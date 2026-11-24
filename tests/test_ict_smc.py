@@ -447,6 +447,56 @@ class TestICTSMCSystem(unittest.TestCase):
             self.assertEqual(summary["trades"][0]["symbol"], "XAUTUSD")
             self.assertEqual(summary["trades"][0]["status"], "OPEN")
 
+
+    def test_trade_logger_marks_short_tp1_then_breakeven(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
+                "entryPrice": 100.0, "stopLoss": 110.0, "takeProfit": 70.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
+            logger._update_open_trades(trades, "XAUTUSD", [
+                {"time": 1060, "high": 99.0, "low": 79.0},
+                {"time": 1120, "high": 100.0, "low": 95.0}], current_price=100.0)
+            self.assertEqual(trades[0]["status"], "PARTIAL_TP1_BE")
+            self.assertEqual(trades[0]["stopLoss"], 100.0)
+            self.assertAlmostEqual(trades[0]["grossPnlR"], 1.0)
+
+    def test_trade_logger_deduplicates_previously_closed_signal(self):
+        import os
+        import tempfile
+        import datetime
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            yesterday = (datetime.datetime.now(datetime.timezone.utc) -
+                         datetime.timedelta(days=1)).isoformat()
+            old_close = int(datetime.datetime.now(datetime.timezone.utc).timestamp()) - 1801
+            existing = {
+                "id": "TRD-EXISTING", "sigKey": "XAUTUSD|5m|LONG|1000|90.0",
+                "symbol": "XAUTUSD", "timeframe": "5m", "direction": "LONG",
+                "status": "SL_HIT", "entryPrice": 100.0, "stopLoss": 90.0,
+                "takeProfit": 130.0, "riskReward": 3.0, "openedAt": 1000,
+                "openedAtIso": yesterday, "closedAt": old_close,
+                "closedAtIso": yesterday, "grossPnlR": -1.0, "grossPnlUsd": -100.0
+            }
+            logger._save([existing])
+            result = logger.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=100.0,
+                candles=[], kill_zone="Test",
+                execution_plan={
+                    "status": "TRIGGERED", "setupType": "LONG",
+                    "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                    "riskReward": 3.0, "timestamp": 1000, "triggerTime": 1000
+                }
+            )
+            self.assertEqual(result["stats"]["total"], 1)
+            self.assertEqual(len(result["trades"]), 1)
+
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
         import tempfile
