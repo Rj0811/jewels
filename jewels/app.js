@@ -363,7 +363,7 @@ const JewelsApp = (() => {
     // always needs dedicated 4H context and 5M entry candles regardless of the
     // currently selected chart timeframe.
     const higherTfs = state.mtfTimeframes.filter(tf => parseTfMinutes(tf) > activeMins);
-    const requiredExecutionTfs = ['4h', '5m'];
+    const requiredExecutionTfs = ['4h', '15m', '5m'];
     const fetchTfs = [...new Set([...higherTfs, ...requiredExecutionTfs])];
     const promises = fetchTfs.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
