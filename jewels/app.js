@@ -21,7 +21,7 @@ const JewelsApp = (() => {
     analysis: null,                // Latest analysis result
     settings: {
       apiUrl: 'https://api.india.delta.exchange',
-      wsUrl: 'wss://socket.india.delta.exchange',
+      wsUrl: 'wss://public-socket.india.delta.exchange',
       apiKey: '',
       apiSecret: '',
       srLookback: 100,
@@ -52,7 +52,8 @@ const JewelsApp = (() => {
     chartSeries: {},               // Track chart overlay series for cleanup
     lastPrice: null,
     ticker24hChangePct: null,
-    tickerOpen24h: null
+    tickerOpen24h: null,
+    fundingRate: null
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -428,7 +429,8 @@ const JewelsApp = (() => {
           payload: {
             channels: [
               { name: `candlestick_${res}`, symbols: [feedSym] },
-              { name: 'v2/ticker', symbols: [state.symbol] }
+              { name: 'v2/ticker', symbols: [state.symbol] },
+              { name: 'funding_rate', symbols: [state.symbol] }
             ]
           }
         };
@@ -480,6 +482,33 @@ const JewelsApp = (() => {
 
   function handleWSMessage(data) {
     if (!data) return;
+
+    // Delta public funding feed reports the live rate and next realization time.
+    if (data.type === 'funding_rate' || data.channel === 'funding_rate') {
+      const symbol = String(data.sy || data.symbol || '').toUpperCase();
+      if (symbol !== state.symbol) return;
+      const rate = Number(data.fr);
+      const nextRaw = Number(data.nfr);
+      const tsRaw = Number(data.ts);
+      const toSeconds = (value) => value > 1e14 ? Math.floor(value / 1e6)
+        : value > 1e11 ? Math.floor(value / 1e3) : Math.floor(value);
+      if (Number.isFinite(rate) && Number.isFinite(nextRaw) && nextRaw > 0) {
+        state.fundingRate = {
+          symbol,
+          rate,
+          intervalSeconds: Number(data.fi) || null,
+          nextFundingAt: toSeconds(nextRaw),
+          observedAt: tsRaw > 0 ? toSeconds(tsRaw) : Math.floor(Date.now() / 1000)
+        };
+        const fundingEl = document.getElementById('statusFunding');
+        if (fundingEl) {
+          const pct = (rate * 100).toFixed(4);
+          const next = new Date(state.fundingRate.nextFundingAt * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+          fundingEl.textContent = `Funding rate: ${pct}% | Next: ${next} IST`;
+        }
+      }
+      return;
+    }
 
     // 1. Candlestick feed (type e.g. "candlestick_15m", "candlestick_1m", or channel includes candlestick)
     const isCandle = (typeof data.type === 'string' && data.type.startsWith('candlestick')) ||
