@@ -53,7 +53,6 @@ const JewelsApp = (() => {
     lastPrice: null,
     ticker24hChangePct: null,
     tickerOpen24h: null,
-    fundingRate: null
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -430,7 +429,6 @@ const JewelsApp = (() => {
             channels: [
               { name: `candlestick_${res}`, symbols: [feedSym] },
               { name: 'v2/ticker', symbols: [state.symbol] },
-              { name: 'funding_rate', symbols: [state.symbol] }
             ]
           }
         };
@@ -482,33 +480,6 @@ const JewelsApp = (() => {
 
   function handleWSMessage(data) {
     if (!data) return;
-
-    // Delta public funding feed reports the live rate and next realization time.
-    if (data.type === 'funding_rate' || data.channel === 'funding_rate') {
-      const symbol = String(data.sy || data.symbol || '').toUpperCase();
-      if (symbol !== state.symbol) return;
-      const rate = Number(data.fr);
-      const nextRaw = Number(data.nfr);
-      const tsRaw = Number(data.ts);
-      const toSeconds = (value) => value > 1e14 ? Math.floor(value / 1e6)
-        : value > 1e11 ? Math.floor(value / 1e3) : Math.floor(value);
-      if (Number.isFinite(rate) && Number.isFinite(nextRaw) && nextRaw > 0) {
-        state.fundingRate = {
-          symbol,
-          rate,
-          intervalSeconds: Number(data.fi) || null,
-          nextFundingAt: toSeconds(nextRaw),
-          observedAt: tsRaw > 0 ? toSeconds(tsRaw) : Math.floor(Date.now() / 1000)
-        };
-        const fundingEl = document.getElementById('statusFunding');
-        if (fundingEl) {
-          const pct = (rate * 100).toFixed(4);
-          const next = new Date(state.fundingRate.nextFundingAt * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-          fundingEl.textContent = `Funding rate: ${pct}% | Next: ${next} IST`;
-        }
-      }
-      return;
-    }
 
     // 1. Candlestick feed (type e.g. "candlestick_15m", "candlestick_1m", or channel includes candlestick)
     const isCandle = (typeof data.type === 'string' && data.type.startsWith('candlestick')) ||
@@ -2153,11 +2124,11 @@ const JewelsApp = (() => {
 
     if (countEl) countEl.textContent = String(stats.total || trades.length || 0);
     if (statsEl) {
-      const netR = Number(stats.netR || 0);
-      const netStr = `${netR >= 0 ? '+' : ''}${netR.toFixed(2)}R`;
+      const grossR = Number(stats.grossR ?? stats.netR ?? 0);
+      const grossStr = (grossR >= 0 ? '+' : '') + grossR.toFixed(2) + 'R';
       const winPct = (stats.wins || 0) + (stats.losses || 0) > 0 ? `${stats.winRate}%` : '—';
-      const feesStr = Number(stats.feesUsd || 0).toFixed(2);
-      statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${netR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Net after fees: ${netStr}</span><span>Est. fees: ${feesStr} · funding excluded</span>`;
+      const grossUsd = Number(stats.grossPnlUsd || 0).toFixed(2);
+      statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${grossR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Gross P&L: ${grossStr}</span><span>Simulated P&L: $${grossUsd} · costs excluded</span>`;
     }
 
     if (!trades.length) {
