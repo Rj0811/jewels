@@ -6,6 +6,7 @@ backed directly by the Python ict_smc_system quant engine.
 
 import os
 import sys
+import datetime
 import json
 import logging
 import urllib.parse
@@ -221,7 +222,7 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length).decode("utf-8")
                 payload = json.loads(body) if body else {}
 
-                symbol = payload.get("symbol", "PAXGUSD")
+                symbol = payload.get("symbol", "XAUTUSD")
                 candles = payload.get("candles", [])
                 candles_by_tf = payload.get("candlesByTF", {})
                 current_tf = payload.get("currentTF", "15m")
