@@ -970,25 +970,85 @@ class QuantAnalyzer:
             msnr_levels=all_active_msnr,
         )
 
-        # F. Top-Down Execution Model Plan (Strict LTF Sweep SL)
-        atr_s = self.engine.compute_atr(current_df).bfill()
+        # F. Top-Down Execution Model: 4H context -> 5M execution.
+        # The selected chart timeframe remains responsible for chart visuals and
+        # general analysis. When both dedicated feeds are supplied, execution is
+        # evaluated independently on completed 5M candles inside active 4H POIs.
+        execution_tf = current_tf
+        execution_df = current_df
+        execution_res = current_res
+        execution_price = current_price
+        execution_pd = pd_dict
+        execution_obs = mtf_order_blocks
+        execution_breakers = mtf_breaker_blocks
+        execution_fvgs = mtf_fvg
+        execution_liquidity = current_res["liquidityPools"] + mtf_liquidity
+        execution_msnr = all_active_msnr
+        execution_manip_sd = manip_sd
+        execution_trend = current_res.get("structure", {}).get("trend", "neutral")
+
+        tf_candles = candles_by_tf or {}
+        candles_4h = tf_candles.get("4h") or tf_candles.get("4H") or []
+        candles_5m = tf_candles.get("5m") or tf_candles.get("5M") or []
+        if candles_4h and candles_5m:
+            htf_df = candles_to_df(candles_4h)
+            ltf_df = candles_to_df(candles_5m)
+            if len(htf_df) >= 20 and len(ltf_df) >= 20:
+                htf_res = self.analyze_tf(htf_df, "4h")
+                ltf_res = self.analyze_tf(ltf_df, "5m")
+                if len(ltf_df) > 0 and len(htf_df) > 0:
+                    execution_tf = "5m"
+                    execution_df = ltf_df
+                    execution_res = ltf_res
+                    execution_price = float(ltf_df["close"].iloc[-1])
+
+                    # Use the 4H dealing range for premium/discount filtering.
+                    htf_dr = htf_res.get("dealingRange")
+                    if htf_dr and htf_dr.get("swingHigh", 0) > htf_dr.get("swingLow", 0):
+                        htf_span = htf_dr["swingHigh"] - htf_dr["swingLow"]
+                        htf_pct = ((execution_price - htf_dr["swingLow"]) / htf_span) * 100.0
+                        execution_pd = {
+                            "equilibrium": htf_dr["equilibrium"],
+                            "currentZone": "PREMIUM" if execution_price >= htf_dr["equilibrium"] else "DISCOUNT",
+                            "rangeHigh": htf_dr["swingHigh"],
+                            "rangeLow": htf_dr["swingLow"],
+                            "percentage": round(htf_pct, 1),
+                            "anchorTime": htf_dr.get("anchorTime"),
+                        }
+
+                    # Restrict POI candidates to 4H and higher. Lower timeframe
+                    # zones must not become their own higher-timeframe context.
+                    htf_only = lambda item: tf_weights.get(str(item.get("tf", "")).lower(), 0) >= tf_weights["4h"]
+                    execution_obs = [item for item in mtf_order_blocks if htf_only(item)]
+                    execution_breakers = [item for item in mtf_breaker_blocks if htf_only(item)]
+                    execution_fvgs = [item for item in mtf_fvg if htf_only(item)]
+                    execution_liquidity = [item for item in (current_res["liquidityPools"] + mtf_liquidity) if tf_weights.get(str(item.get("tf", current_tf)).lower(), 0) >= tf_weights["4h"]]
+                    execution_msnr = [item for item in all_active_msnr if tf_weights.get(str(item.get("tf", current_tf)).lower(), 0) >= tf_weights["4h"]]
+                    execution_trend = htf_res.get("structure", {}).get("trend", "neutral")
+
+        atr_s = self.engine.compute_atr(execution_df).ffill()
         curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
         execution_plan = build_execution_plan(
-            current_tf=current_tf,
-            current_price=current_price,
-            current_df=current_df,
+            current_tf=execution_tf,
+            current_price=execution_price,
+            current_df=execution_df,
             curr_atr=curr_atr,
-            current_res=current_res,
-            mtf_obs=mtf_order_blocks,
-            mtf_breakers=mtf_breaker_blocks,
-            mtf_fvgs=mtf_fvg,
-            all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
-            all_msnr=all_active_msnr,
-            pd_dict=pd_dict,
+            current_res=execution_res,
+            mtf_obs=execution_obs,
+            mtf_breakers=execution_breakers,
+            mtf_fvgs=execution_fvgs,
+            all_liquidity=execution_liquidity,
+            all_msnr=execution_msnr,
+            pd_dict=execution_pd,
             kz_dict=kz_dict,
-            manip_sd=manip_sd,
-            trend=current_res.get("structure", {}).get("trend", "neutral"),
+            manip_sd=execution_manip_sd,
+            trend=execution_trend,
         )
+        if execution_tf == "5m":
+            execution_plan["executionTimeframe"] = "5m"
+            execution_plan["contextTimeframe"] = "4h"
+            execution_plan["setupTimeframe"] = "15m" if (tf_candles.get("15m") or tf_candles.get("15M")) else None
+            execution_plan["rationale"] = f"4H context -> 5M confirmation. {execution_plan.get('rationale', '')}"
 
         # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
         narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
