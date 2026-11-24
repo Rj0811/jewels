@@ -178,6 +178,24 @@ def enrich_manipulation_sd(
     return enriched
 
 
+def _has_recent_directional_choch(
+    events: List[Dict[str, Any]], direction: str, latest_index: int, max_age_bars: int = 4
+) -> bool:
+    """Require a recent CHoCH (not BOS) aligned with the 4H POI direction."""
+    if direction not in ("bullish", "bearish") or latest_index < 0:
+        return False
+    for event in events or []:
+        if event.get("type") != "CHoCH" or event.get("direction") != direction:
+            continue
+        try:
+            age = latest_index - int(event.get("index", -1))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= age <= max_age_bars:
+            return True
+    return False
+
+
 def _select_post_choch_fvg_retest(
     current_df: pd.DataFrame,
     fvgs: List[Dict[str, Any]],
@@ -1063,13 +1081,9 @@ class QuantAnalyzer:
                     setup_res = self.analyze_tf(setup_df, "15m")
                     wanted_direction = "bullish" if execution_plan.get("setupType") == "LONG" else "bearish"
                     setup_events = setup_res.get("structure", {}).get("events", [])
-                    recent_setup_chochs = [
-                        event for event in setup_events
-                        if event.get("type") == "CHoCH"
-                        and event.get("direction") == wanted_direction
-                        and (len(setup_df) - 1 - int(event.get("index", 0))) <= 4
-                    ]
-                    setup_confirmed = bool(recent_setup_chochs)
+                    setup_confirmed = _has_recent_directional_choch(
+                        setup_events, wanted_direction, len(setup_df) - 1, max_age_bars=4
+                    )
             if not setup_confirmed:
                 execution_plan["status"] = "WAITING_SETUP_CONFIRM"
                 execution_plan["ltfTrigger"] = "Await 15m CHoCH at 4H POI, then 5m FVG retest"
