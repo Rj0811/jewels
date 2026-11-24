@@ -307,6 +307,62 @@ class TestICTSMCSystem(unittest.TestCase):
             self.assertEqual(trades[0]["pnlR"], -1.0)
             self.assertFalse(trades[0]["tp1Hit"])
 
+    def test_trade_logger_calculates_fee_adjusted_stop_loss_pnl(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{
+                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False,
+                "paperQuantity": 10.0, "entryFeeUsd": 0.59,
+                "feeRateExit": 0.0005, "feeGstRate": 0.18
+            }]
+            logger._update_open_trades(
+                trades, "XAUTUSD",
+                [{"time": 1060, "high": 105.0, "low": 89.0}],
+                current_price=95.0
+            )
+            trade = trades[0]
+            self.assertEqual(trade["status"], "SL_HIT")
+            self.assertAlmostEqual(trade["grossPnlR"], -1.0, places=4)
+            self.assertAlmostEqual(trade["feesUsd"], 1.121, places=6)
+            self.assertAlmostEqual(trade["netPnlUsd"], -101.121, places=5)
+            self.assertLess(trade["netPnlR"], trade["grossPnlR"])
+            self.assertIsNone(trade["fundingPnlUsd"])
+
+    def test_trade_logger_accounts_for_tp1_partial_exit_fees(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{
+                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False,
+                "paperQuantity": 10.0, "entryFeeUsd": 0.59,
+                "feeRateExit": 0.0005, "feeGstRate": 0.18
+            }]
+            logger._update_open_trades(
+                trades, "XAUTUSD",
+                [
+                    {"time": 1060, "high": 125.0, "low": 101.0},
+                    {"time": 1120, "high": 110.0, "low": 100.0},
+                ],
+                current_price=100.0
+            )
+            trade = trades[0]
+            self.assertEqual(trade["status"], "PARTIAL_TP1_BE")
+            self.assertAlmostEqual(trade["grossPnlR"], 1.0, places=4)
+            self.assertAlmostEqual(trade["feesUsd"], 1.239, places=6)
+            self.assertAlmostEqual(trade["netPnlUsd"], 98.761, places=5)
+            self.assertEqual(trade["fundingStatus"], "NOT_MODELED_NO_CONFIRMED_RATE_FEED")
+
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
         import tempfile
