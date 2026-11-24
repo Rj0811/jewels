@@ -156,5 +156,41 @@ class TestICTSMCSystem(unittest.TestCase):
         notifier.notify_trade_closed({**sample_trade, "status": "SL_HIT", "pnlR": -1.0, "exitPrice": 2640.0})
 
 
+    def test_backtester_counts_drawdown_from_initial_equity(self):
+        index = pd.date_range("2026-02-01", periods=2, freq="5min", tz="UTC")
+        signals = pd.DataFrame({
+            "open": [100.0, 100.0],
+            "high": [101.0, 101.0],
+            "low": [99.5, 98.0],
+            "close": [100.0, 99.0],
+            "signal": ["BUY", "HOLD"],
+            "entry_price": [100.0, np.nan],
+            "stop_loss": [99.0, np.nan],
+            "take_profit": [106.0, np.nan],
+            "risk_reward": [6.0, np.nan],
+        }, index=index)
+        result = SMCBacktester(enable_partial_tp=False).run_backtest(signals)
+        self.assertEqual(result["summary"]["max_drawdown_r"], 1.0)
+
+    def test_backtester_uses_adverse_order_when_tp1_and_stop_share_bar(self):
+        index = pd.date_range("2026-02-02", periods=2, freq="5min", tz="UTC")
+        signals = pd.DataFrame({
+            "open": [100.0, 100.0],
+            "high": [101.0, 103.0],
+            "low": [99.5, 98.0],
+            "close": [100.0, 100.0],
+            "signal": ["BUY", "HOLD"],
+            "entry_price": [100.0, np.nan],
+            "stop_loss": [99.0, np.nan],
+            "take_profit": [106.0, np.nan],
+            "risk_reward": [6.0, np.nan],
+        }, index=index)
+        result = SMCBacktester(enable_partial_tp=True, tp1_r_target=2.0).run_backtest(signals)
+        trade = result["trades_df"].iloc[0]
+        self.assertFalse(bool(trade["tp1_hit"]))
+        self.assertEqual(trade["exit_reason"], "STOP_LOSS")
+        self.assertEqual(trade["r_multiple"], -1.0)
+
+
 if __name__ == '__main__':
     unittest.main()
