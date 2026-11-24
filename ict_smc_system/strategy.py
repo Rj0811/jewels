@@ -218,7 +218,7 @@ class MTFICTStrategy:
         ltf_fvgs = self.engine.detect_fvgs(ltf_clean)
         ltf_mss = self.engine.detect_mss(ltf_clean, ltf_swings)
         ltf_obs = self.engine.detect_order_blocks(ltf_clean, ltf_mss, ltf_fvgs)
-        ltf_atr = self.engine.compute_atr(ltf_clean).bfill()
+        ltf_atr = self.engine.compute_atr(ltf_clean)
 
         # Pre-index LTF MSS and Swings by timestamp for fast point-in-time lookup
         ltf_mss_by_time = {m.timestamp: m for m in ltf_mss}
