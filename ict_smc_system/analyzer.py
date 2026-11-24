@@ -1054,8 +1054,32 @@ class QuantAnalyzer:
         if execution_tf == "5m" and execution_plan is not None:
             execution_plan["executionTimeframe"] = "5m"
             execution_plan["contextTimeframe"] = "4h"
-            execution_plan["setupTimeframe"] = "15m" if (tf_candles.get("15m") or tf_candles.get("15M")) else None
-            execution_plan["rationale"] = f"4H context -> 5M confirmation. {execution_plan.get('rationale', '')}"
+            execution_plan["setupTimeframe"] = "15m"
+            setup_candles = tf_candles.get("15m") or tf_candles.get("15M") or []
+            setup_confirmed = False
+            if setup_candles:
+                setup_df = candles_to_df(setup_candles)
+                if len(setup_df) >= 10:
+                    setup_res = self.analyze_tf(setup_df, "15m")
+                    wanted_direction = "bullish" if execution_plan.get("setupType") == "LONG" else "bearish"
+                    setup_events = setup_res.get("structure", {}).get("events", [])
+                    recent_setup_chochs = [
+                        event for event in setup_events
+                        if event.get("type") == "CHoCH"
+                        and event.get("direction") == wanted_direction
+                        and (len(setup_df) - 1 - int(event.get("index", 0))) <= 4
+                    ]
+                    setup_confirmed = bool(recent_setup_chochs)
+            if not setup_confirmed:
+                execution_plan["status"] = "WAITING_SETUP_CONFIRM"
+                execution_plan["ltfTrigger"] = "Await 15m CHoCH at 4H POI, then 5m FVG retest"
+                execution_plan["rationale"] = "4H POI context is active; waiting for a recent direction-aligned 15M CHoCH before accepting a 5M FVG retest entry."
+                execution_plan.pop("entryPrice", None)
+                execution_plan.pop("stopLoss", None)
+                execution_plan.pop("takeProfit", None)
+                execution_plan.pop("riskReward", None)
+            else:
+                execution_plan["rationale"] = f"4H context -> 15M setup -> 5M entry. {execution_plan.get('rationale', '')}"
 
         # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
         narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
