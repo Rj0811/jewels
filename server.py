@@ -288,6 +288,7 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                         candles=candles,
                         execution_plan=result.get("executionPlan"),
                         kill_zone=kz_session,
+                        funding_events=payload.get("fundingEvents", []),
                     )
                 else:
                     trade_log = {
