@@ -7,7 +7,7 @@ import pandas as pd
 import numpy as np
 
 from ict_smc_system.trade_logger import resolve_paper_symbol
-from ict_smc_system.analyzer import _select_post_choch_fvg_retest
+from ict_smc_system.analyzer import _select_post_choch_fvg_retest, _has_recent_directional_choch
 from server import is_allowed_delta_proxy_url
 
 from ict_smc_system import (
@@ -47,6 +47,25 @@ class TestDeltaProxyAllowlist(unittest.TestCase):
         self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/XAUTUSD/extra"))
         self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/%2Fetc%2Fpasswd"))
         self.assertFalse(is_allowed_delta_proxy_url(None))
+
+
+class TestMultiTimeframeExecutionConfirmation(unittest.TestCase):
+
+    def test_accepts_recent_directional_15m_choch(self):
+        events = [{"type": "CHoCH", "direction": "bullish", "index": 96}]
+        self.assertTrue(_has_recent_directional_choch(events, "bullish", 100, max_age_bars=4))
+
+    def test_rejects_stale_15m_choch(self):
+        events = [{"type": "CHoCH", "direction": "bullish", "index": 95}]
+        self.assertFalse(_has_recent_directional_choch(events, "bullish", 100, max_age_bars=4))
+
+    def test_rejects_opposite_direction_15m_choch(self):
+        events = [{"type": "CHoCH", "direction": "bearish", "index": 99}]
+        self.assertFalse(_has_recent_directional_choch(events, "bullish", 100, max_age_bars=4))
+
+    def test_bos_does_not_substitute_for_15m_choch(self):
+        events = [{"type": "BOS", "direction": "bullish", "index": 99}]
+        self.assertFalse(_has_recent_directional_choch(events, "bullish", 100, max_age_bars=4))
 
 
 class TestPostChochFvgRetest(unittest.TestCase):
