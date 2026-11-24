@@ -264,6 +264,13 @@ class TestICTSMCSystem(unittest.TestCase):
             check_dtype=False
         )
 
+    def test_trade_logger_normalizes_epoch_timestamp_units(self):
+        from ict_smc_system.trade_logger import TradeLogger
+
+        self.assertEqual(TradeLogger._to_sec(1_800_000_000), 1_800_000_000)
+        self.assertEqual(TradeLogger._to_sec(1_800_000_000_000), 1_800_000_000)
+        self.assertEqual(TradeLogger._to_sec(1_800_000_000_000_000), 1_800_000_000)
+
     def test_trade_logger_does_not_replay_entry_candle(self):
         import os
         import tempfile
