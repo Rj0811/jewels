@@ -210,8 +210,6 @@ class MTFICTStrategy:
         htf_mss = self.engine.detect_mss(htf_clean, htf_swings)
         htf_obs = self.engine.detect_order_blocks(htf_clean, htf_mss, htf_fvgs)
         htf_pools = self.engine.detect_liquidity_pools(htf_clean, htf_swings)
-        htf_msnr = self.msnr_engine.detect_msnr_levels(htf_clean, tf=self.htf_timeframe)
-        htf_sd = self.engine.detect_manipulation_sd(htf_clean, htf_swings, mss_events=htf_mss)
 
         # 2. Run LTF analysis
         ltf_swings = self.engine.detect_swings(ltf_clean)
@@ -273,7 +271,18 @@ class MTFICTStrategy:
                 macro_bias, dealing_range = self.determine_macro_bias(
                     prior_htf, active_htf_swings, active_htf_mss
                 )
-                active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
+                # Recompute stateful HTF structures on the completed prefix only.
+                # Their detectors inspect subsequent bars to classify retests/breaks,
+                # so using full-history results here would leak future information.
+                active_htf_msnr = self.msnr_engine.detect_msnr_levels(
+                    prior_htf, tf=self.htf_timeframe
+                )
+                active_htf_sd = self.engine.detect_manipulation_sd(
+                    prior_htf, active_htf_swings, mss_events=active_htf_mss
+                )
+                active_pois = self.get_active_htf_pois(
+                    htf_obs, htf_fvgs, active_htf_msnr, active_htf_sd, t
+                )
 
             htf_bias_col[i] = macro_bias
 
