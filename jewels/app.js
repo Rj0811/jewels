@@ -2048,6 +2048,9 @@ const JewelsApp = (() => {
     // Levels panel
     renderLevelsPanel(analysis);
 
+    // Independent strategy engine panel (paper analysis only; no orders are sent).
+    renderStrategyEngines(analysis);
+
     // Signals panel
     const derivedSignals = (analysis.signals && analysis.signals.length)
       ? analysis.signals
@@ -2068,6 +2071,56 @@ const JewelsApp = (() => {
     } else {
       refreshTradeLog();
     }
+  }
+
+  function renderStrategyEngines(analysis) {
+    const container = document.getElementById('strategyEnginesList');
+    if (!container) return;
+
+    const engines = ['reversal', 'continuation', 'scalping'];
+    const statuses = analysis.strategyEngineStatus || {};
+    const signals = Array.isArray(analysis.strategySignals) ? analysis.strategySignals : [];
+    const candidates = Array.isArray(analysis.opportunityCandidates) ? analysis.opportunityCandidates : [];
+    const labels = { reversal: 'Reversal', continuation: 'Continuation', scalping: 'Scalping' };
+    const pick = (obj, keys) => {
+      for (const key of keys) {
+        const value = obj && obj[key];
+        if (value !== undefined && value !== null && value !== '') return value;
+      }
+      return null;
+    };
+    const fmt = value => {
+      const n = Number(value);
+      return Number.isFinite(n) && value !== '' ? formatPrice(n) : (value ?? '—');
+    };
+
+    container.innerHTML = engines.map(engine => {
+      const signal = signals.find(item => String(pick(item, ['strategy', 'engine', 'strategyName']) || '').toLowerCase() === engine)
+        || candidates.find(item => String(pick(item, ['strategy', 'engine', 'strategyName']) || '').toLowerCase() === engine);
+      const status = statuses[engine] || (signal ? 'signal_available' : 'no_signal');
+      const direction = pick(signal, ['direction', 'setupType', 'side', 'signal']);
+      const entry = pick(signal, ['entryPrice', 'entry', 'entry_price']);
+      const stop = pick(signal, ['stopLoss', 'stop_loss', 'sl']);
+      const target = pick(signal, ['takeProfit', 'take_profit', 'tp']);
+      const rr = pick(signal, ['riskReward', 'risk_reward', 'rr']);
+      const detail = pick(signal, ['reason', 'rationale', 'description', 'setup']) || 'No qualifying setup at this scan.';
+      const statusText = String(status).replaceAll('_', ' ');
+      return `
+        <article class="strategy-engine-card">
+          <div class="strategy-engine-heading">
+            <strong>${labels[engine]}</strong>
+            <span class="strategy-engine-status">${statusText}</span>
+          </div>
+          <div class="strategy-engine-direction">${direction ? String(direction).toUpperCase() : '—'}</div>
+          <div class="strategy-engine-levels">
+            <span>Entry <b>${fmt(entry)}</b></span>
+            <span>SL <b>${fmt(stop)}</b></span>
+            <span>TP <b>${fmt(target)}</b></span>
+            <span>RR <b>${rr ?? '—'}</b></span>
+          </div>
+          <div class="strategy-engine-detail">${String(detail)}</div>
+        </article>`;
+    }).join('');
   }
 
   function renderLevelsPanel(analysis) {
