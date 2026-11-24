@@ -83,7 +83,11 @@ class TradeLogger:
     def _to_sec(t: Any) -> int:
         try:
             val = float(t)
-            return int(val / 1000) if val > 1e12 else int(val)
+            if val > 1e14:  # microseconds
+                return int(val / 1_000_000)
+            if val > 1e11:  # milliseconds
+                return int(val / 1_000)
+            return int(val)
         except Exception:
             return 0
 
