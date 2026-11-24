@@ -23,6 +23,9 @@ from .patterns import (
 from .msnr import MSNREngine, MSNRStatus
 from .data_engine import DailyNarrativeEngine
 from .strategy_signal import StrategySignal
+from .continuation_engine import ContinuationStrategyEngine
+from .scalping_engine import ScalpingStrategyEngine
+from .opportunity_manager import OpportunityRiskManager
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -1119,6 +1122,61 @@ class QuantAnalyzer:
             else:
                 execution_plan["rationale"] = f"4H context -> 15M setup -> 5M entry. {execution_plan.get('rationale', '')}"
 
+        # Evaluate the three engines independently. The legacy reversal plan remains
+        # untouched for dashboard compatibility; continuation/scalp are separate candidates.
+        strategy_signals = []
+        reversal_signal = StrategySignal.from_execution_plan(execution_plan, strategy="reversal")
+        if reversal_signal:
+            strategy_signals.append(reversal_signal)
+
+        continuation_plan = None
+        candles_1h = tf_candles.get("1h") or tf_candles.get("1H") or []
+        candles_15m = tf_candles.get("15m") or tf_candles.get("15M") or []
+        if candles_5m:
+            cont_df = candles_to_df(candles_5m)
+            if len(cont_df) >= 20:
+                cont_res = self.analyze_tf(cont_df, "5m")
+                atr_series = self.engine.compute_atr(cont_df).ffill()
+                cont_atr = float(atr_series.iloc[-1]) if len(atr_series) and not np.isnan(atr_series.iloc[-1]) else 0.0
+                cont_fvgs, cont_obs = [], []
+                for zone_candles, zone_tf in ((candles_15m, "15m"), (candles_1h, "1h")):
+                    if zone_candles:
+                        zone_df = candles_to_df(zone_candles)
+                        if len(zone_df) >= 10:
+                            zone_res = self.analyze_tf(zone_df, zone_tf)
+                            cont_fvgs.extend([dict(z, tf=zone_tf) for z in zone_res.get("fvg", [])])
+                            cont_obs.extend([dict(z, tf=zone_tf) for z in zone_res.get("orderBlocks", [])])
+                continuation_plan = ContinuationStrategyEngine().generate_signal(
+                    current_tf="5m", current_price=float(cont_df["close"].iloc[-1]),
+                    current_df=cont_df, current_res=cont_res,
+                    mtf_obs=cont_obs, mtf_fvgs=cont_fvgs, curr_atr=cont_atr
+                )
+                cont_signal = StrategySignal.from_execution_plan(continuation_plan, strategy="continuation")
+                if cont_signal:
+                    strategy_signals.append(cont_signal)
+
+        scalp_plan = None
+        candles_3m = tf_candles.get("3m") or tf_candles.get("3M") or []
+        candles_1m = tf_candles.get("1m") or tf_candles.get("1M") or []
+        if candles_5m and candles_3m and candles_1m:
+            context_df, setup_df, scalp_df = map(candles_to_df, (candles_5m, candles_3m, candles_1m))
+            if len(context_df) >= 10 and len(setup_df) >= 10 and len(scalp_df) >= 10:
+                context_res = self.analyze_tf(context_df, "5m")
+                setup_res = self.analyze_tf(setup_df, "3m")
+                scalp_res = self.analyze_tf(scalp_df, "1m")
+                scalp_atr_series = self.engine.compute_atr(scalp_df).ffill()
+                scalp_atr = float(scalp_atr_series.iloc[-1]) if len(scalp_atr_series) and not np.isnan(scalp_atr_series.iloc[-1]) else 0.0
+                scalp_plan = ScalpingStrategyEngine().generate_signal(
+                    context_5m=context_res, setup_3m=setup_res,
+                    execution_1m_df=scalp_df, execution_1m=scalp_res,
+                    current_price=float(scalp_df["close"].iloc[-1]), curr_atr=scalp_atr
+                )
+                scalp_signal = StrategySignal.from_execution_plan(scalp_plan, strategy="scalping")
+                if scalp_signal:
+                    strategy_signals.append(scalp_signal)
+
+        opportunity_candidates = OpportunityRiskManager().aggregate(strategy_signals)
+
         # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
         narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
         narrative_dict = None
@@ -1171,6 +1229,12 @@ class QuantAnalyzer:
             "msnr": msnr_summary,
             "dailyNarrative": narrative_dict,
             "executionPlan": execution_plan,
-            "strategySignals": [signal.to_dict()] if (signal := StrategySignal.from_execution_plan(execution_plan, strategy="reversal")) else []
+            "strategySignals": [signal.to_dict() for signal in strategy_signals],
+            "opportunityCandidates": opportunity_candidates,
+            "strategyEngineStatus": {
+                "reversal": "evaluated",
+                "continuation": "evaluated" if candles_5m else "waiting_for_5m_data",
+                "scalping": "evaluated" if (candles_5m and candles_3m and candles_1m) else "waiting_for_5m_3m_1m_data"
+            }
         }
 
