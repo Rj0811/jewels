@@ -31,6 +31,27 @@ class TradeLogger:
     TP1_R_TARGET = 2.0
     TP1_POSITION_FRACTION = 0.5
 
+    @staticmethod
+    def _paper_cost_config() -> Dict[str, float]:
+        """Configurable USD-notional paper cost assumptions; contract sizing is not inferred."""
+        def env_rate(name: str, default: float) -> float:
+            try:
+                value = float(os.environ.get(name, default))
+                return value if value >= 0 else default
+            except (TypeError, ValueError):
+                return default
+
+        return {
+            "notional_usd": env_rate("JEWELS_PAPER_NOTIONAL_USD", 1000.0),
+            "taker_fee_rate": env_rate("JEWELS_TAKER_FEE_RATE", 0.0005),
+            "maker_fee_rate": env_rate("JEWELS_MAKER_FEE_RATE", 0.0002),
+            "gst_rate": env_rate("JEWELS_FEE_GST_RATE", 0.18),
+        }
+
+    @staticmethod
+    def _fee_usd(notional: float, rate: float, gst_rate: float) -> float:
+        return max(0.0, float(notional)) * max(0.0, float(rate)) * (1.0 + max(0.0, float(gst_rate)))
+
     def __init__(self, log_file: str):
         self.log_file = log_file
         self._lock = threading.Lock()
