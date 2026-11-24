@@ -208,16 +208,18 @@ class MTFICTStrategy:
         # detectors classify mitigation/sweeps by scanning subsequent bars; using
         # full-history objects here would leak future state into historical signals.
 
-        # 2. Run LTF analysis
+        # LTF MSS is evaluated sequentially by detect_mss: swings carry their
+        # confirmation index, and only swings confirmed before a break candle can
+        # trigger it. Do not precompute LTF FVG/OB state here: those detectors
+        # annotate objects with later-bar mitigation, and the strategy does not
+        # consume LTF OBs. Keeping unused full-history objects invites lookahead.
         ltf_swings = self.engine.detect_swings(ltf_clean)
-        ltf_fvgs = self.engine.detect_fvgs(ltf_clean)
         ltf_mss = self.engine.detect_mss(ltf_clean, ltf_swings)
-        ltf_obs = self.engine.detect_order_blocks(ltf_clean, ltf_mss, ltf_fvgs)
         ltf_atr = self.engine.compute_atr(ltf_clean)
 
-        # Pre-index LTF MSS and Swings by timestamp for fast point-in-time lookup
+        # MSS timestamps are the event candle close; the event is only emitted
+        # after its candle's OHLC and displacement are fully known.
         ltf_mss_by_time = {m.timestamp: m for m in ltf_mss}
-        ltf_swings_by_idx = {s.index: s for s in ltf_swings}
 
         # Initialize result columns
         n_ltf = len(ltf_clean)
