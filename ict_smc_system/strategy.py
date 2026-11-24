@@ -268,7 +268,7 @@ class MTFICTStrategy:
             if htf_count != last_htf_count:
                 last_htf_count = htf_count
                 prior_htf = htf_clean.iloc[:htf_count]
-                active_htf_swings = [s for s in htf_swings if s.timestamp <= t]
+                active_htf_swings = [s for s in htf_swings if (s.confirmed_time or s.timestamp) <= t]
                 active_htf_mss = [m for m in htf_mss if m.timestamp <= t]
                 macro_bias, dealing_range = self.determine_macro_bias(
                     prior_htf, active_htf_swings, active_htf_mss
