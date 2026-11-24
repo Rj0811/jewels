@@ -15,11 +15,11 @@ This is a sizing convention for comparing trades. It is not a claim about Delta'
 
 The logger estimates an entry fee and each exit fee on the corresponding notional, including GST:
 
-- `JEWELS_TAKER_FEE_RATE` (default: `0.0005`, or 0.05%)
-- `JEWELS_MAKER_FEE_RATE` (default: `0.0002`, or 0.02%; reserved for a future explicit maker-fill mode)
+- `JEWELS_TAKER_FEE_RATE` (default: `0.0001`, or 0.01% for XAUTUSD)
+- `JEWELS_MAKER_FEE_RATE` (default: `0.0001`, or 0.01% for XAUTUSD; reserved for a future explicit maker-fill mode)
 - `JEWELS_FEE_GST_RATE` (default: `0.18`, or 18%)
 
-The default is a conservative taker-fee proxy based on Delta India general futures fee information. It is not verified as the exact XAUTUSD/RWA-token fee tier. Check the current product-specific fee schedule and override the environment values if needed. Fee schedules and promotions can change.
+The defaults now use Delta Exchange India's published XAUTUSD product fee of 0.01% maker / 0.01% taker, plus 18% GST on trading fees. These values are product-specific published rates, but account-specific promotions or fee changes may apply; override the environment values if needed.
 
 TP1 fees are calculated on the 50% scale-out; the final exit fee is calculated on the remaining quantity. Reported `netPnlUsd` and `netPnlR` are after these estimated trading fees, but before funding.
 
