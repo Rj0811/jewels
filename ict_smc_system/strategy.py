@@ -204,12 +204,9 @@ class MTFICTStrategy:
         ltf_clean = DataEngine.validate_ohlcv(ltf_df)
         htf_clean = DataEngine.validate_ohlcv(htf_df)
 
-        # 1. Run HTF analysis
-        htf_swings = self.engine.detect_swings(htf_clean)
-        htf_fvgs = self.engine.detect_fvgs(htf_clean)
-        htf_mss = self.engine.detect_mss(htf_clean, htf_swings)
-        htf_obs = self.engine.detect_order_blocks(htf_clean, htf_mss, htf_fvgs)
-        htf_pools = self.engine.detect_liquidity_pools(htf_clean, htf_swings)
+        # HTF structures are computed from each completed prefix below. Several
+        # detectors classify mitigation/sweeps by scanning subsequent bars; using
+        # full-history objects here would leak future state into historical signals.
 
         # 2. Run LTF analysis
         ltf_swings = self.engine.detect_swings(ltf_clean)
@@ -266,14 +263,21 @@ class MTFICTStrategy:
             if htf_count != last_htf_count:
                 last_htf_count = htf_count
                 prior_htf = htf_clean.iloc[:htf_count]
-                active_htf_swings = [s for s in htf_swings if (s.confirmed_time or s.timestamp) <= t]
-                active_htf_mss = [m for m in htf_mss if m.timestamp <= t]
+                # Build every HTF detector input from the completed prefix. This
+                # prevents future FVG/MSS triggers from creating historical OBs and
+                # prevents later sweeps/mitigations from changing earlier POI state.
+                active_htf_swings = self.engine.detect_swings(prior_htf)
+                active_htf_mss = self.engine.detect_mss(prior_htf, active_htf_swings)
+                active_htf_fvgs = self.engine.detect_fvgs(prior_htf)
+                active_htf_obs = self.engine.detect_order_blocks(
+                    prior_htf, active_htf_mss, active_htf_fvgs
+                )
+                active_htf_pools = self.engine.detect_liquidity_pools(
+                    prior_htf, active_htf_swings
+                )
                 macro_bias, dealing_range = self.determine_macro_bias(
                     prior_htf, active_htf_swings, active_htf_mss
                 )
-                # Recompute stateful HTF structures on the completed prefix only.
-                # Their detectors inspect subsequent bars to classify retests/breaks,
-                # so using full-history results here would leak future information.
                 active_htf_msnr = self.msnr_engine.detect_msnr_levels(
                     prior_htf, tf=self.htf_timeframe
                 )
@@ -281,7 +285,7 @@ class MTFICTStrategy:
                     prior_htf, active_htf_swings, mss_events=active_htf_mss
                 )
                 active_pois = self.get_active_htf_pois(
-                    htf_obs, htf_fvgs, active_htf_msnr, active_htf_sd, t
+                    active_htf_obs, active_htf_fvgs, active_htf_msnr, active_htf_sd, t
                 )
 
             htf_bias_col[i] = macro_bias
@@ -371,7 +375,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Buy-Side Liquidity (BSL) or default 1:3 RR
-                        bsl_pools = [p for p in htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
+                        bsl_pools = [p for p in active_htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if bsl_pools:
                             tp = bsl_pools[0].price
                         elif dealing_range and dealing_range.swing_high > entry:
@@ -442,7 +446,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Sell-Side Liquidity (SSL) or default 1:3 RR
-                        ssl_pools = [p for p in htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
+                        ssl_pools = [p for p in active_htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if ssl_pools:
                             tp = ssl_pools[0].price
                         elif dealing_range and dealing_range.swing_low < entry:
