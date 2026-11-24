@@ -13,6 +13,7 @@ import threading
 from typing import Dict, List, Any, Optional
 
 from .telegram_bot import telegram_notifier
+from .opportunity_manager import OpportunityRiskManager
 
 
 def resolve_paper_symbol(requested_symbol: Optional[str], configured_symbol: Optional[str] = None) -> str:
@@ -276,16 +277,41 @@ class TradeLogger:
 
             # One shared exposure slot across independent strategy engines.
             selected_strategy = "reversal"
-            if strategy_signals:
+            if strategy_signals is not None:
                 priority = {"reversal": 0, "continuation": 1, "scalping": 2}
-                candidates = sorted(
-                    [s for s in strategy_signals if str(s.get("status", "")).startswith("TRIGGERED")
-                    ],
-                    key=lambda s: (priority.get(str(s.get("strategy", "reversal")), 99),
-                                   -(float(s.get("riskReward") or 0)))
+                valid_candidates = []
+                for signal in strategy_signals:
+                    if not str(signal.get("status", "")).startswith("TRIGGERED"):
+                        continue
+                    direction = str(signal.get("direction", "")).upper()
+                    try:
+                        entry = float(signal.get("entryPrice") or 0)
+                        sl = float(signal.get("stopLoss") or 0)
+                        tp = float(signal.get("takeProfit") or 0)
+                        rr = self._parse_rr(signal.get("riskReward"), entry, sl, tp)
+                    except (TypeError, ValueError):
+                        continue
+                    levels_valid = (
+                        entry > 0 and direction == "LONG" and sl < entry < tp
+                    ) or (
+                        entry > 0 and direction == "SHORT" and tp < entry < sl
+                    )
+                    if levels_valid and rr >= 2.0:
+                        candidate = dict(signal)
+                        candidate["riskReward"] = rr
+                        valid_candidates.append(candidate)
+                valid_candidates.sort(
+                    key=lambda item: (priority.get(str(item.get("strategy", "reversal")), 99),
+                                      -float(item.get("riskReward") or 0))
                 )
-                if candidates:
-                    selected = candidates[0]
+                approved = OpportunityRiskManager().select_paper_candidate(
+                    valid_candidates,
+                    open_positions=1 if open_active else 0,
+                    trades_today=len(today_trades),
+                    in_cooldown=in_cooldown,
+                )
+                if approved:
+                    selected = approved
                     selected_strategy = str(selected.get("strategy", "reversal"))
                     execution_plan = {
                         "setupType": selected.get("direction"), "status": selected.get("status"),
