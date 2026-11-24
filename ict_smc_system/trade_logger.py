@@ -177,14 +177,39 @@ class TradeLogger:
                 telegram_notifier.notify_tp1_secured(tr, tp1_target)
 
             if outcome:
-                if outcome == "SL_HIT" and tp1_hit:
-                    tr["status"] = "PARTIAL_TP1_BE"
-                    tr["exitPrice"] = round(float(exit_p), 4)
-                    tr["pnlR"] = self.TP1_POSITION_FRACTION * self.TP1_R_TARGET
+                tr["status"] = "PARTIAL_TP1_BE" if outcome == "SL_HIT" and tp1_hit else outcome
+                tr["exitPrice"] = round(float(exit_p), 4)
+
+                # Gross R includes the 50% scale-out at +2R and the remaining exit.
+                # Fees are estimates on the configured paper notional, not exchange fills.
+                if tp1_hit:
+                    gross_r = self.TP1_POSITION_FRACTION * self.TP1_R_TARGET
+                    if outcome == "TP_HIT":
+                        gross_r += (1.0 - self.TP1_POSITION_FRACTION) * abs(rr_num)
                 else:
-                    tr["status"] = outcome
-                    tr["exitPrice"] = round(float(exit_p), 4)
-                    tr["pnlR"] = round(-1.0 if outcome == "SL_HIT" else abs(rr_num), 2)
+                    gross_r = -1.0 if outcome == "SL_HIT" else abs(rr_num)
+
+                qty = float(tr.get("paperQuantity", 0.0))
+                remaining_fraction = 1.0 - self.TP1_POSITION_FRACTION if tp1_hit else 1.0
+                exit_notional = qty * float(exit_p) * remaining_fraction
+                exit_fee = self._fee_usd(
+                    exit_notional,
+                    float(tr.get("feeRateExit", 0.0005)),
+                    float(tr.get("feeGstRate", 0.18)),
+                )
+                tr["exitFeeUsd"] = round(exit_fee, 8)
+                total_fees = float(tr.get("entryFeeUsd", 0.0)) + float(tr.get("tp1ExitFeeUsd", 0.0)) + exit_fee
+                risk_usd = abs(entry - sl) * qty
+                gross_pnl_usd = gross_r * risk_usd
+                net_pnl_usd = gross_pnl_usd - total_fees
+                tr["grossPnlR"] = round(gross_r, 4)
+                tr["pnlR"] = round(gross_r, 4)  # legacy gross-R field
+                tr["feesUsd"] = round(total_fees, 6)
+                tr["grossPnlUsd"] = round(gross_pnl_usd, 6)
+                tr["netPnlUsd"] = round(net_pnl_usd, 6)
+                tr["netPnlR"] = round(net_pnl_usd / risk_usd, 4) if risk_usd > 0 else 0.0
+                tr["fundingPnlUsd"] = None
+                tr["fundingStatus"] = "NOT_MODELED_NO_CONFIRMED_RATE_FEED"
                 tr["closedAt"] = close_sec
                 tr["closedAtIso"] = datetime.datetime.fromtimestamp(
                     close_sec, tz=datetime.timezone.utc
@@ -323,7 +348,11 @@ class TradeLogger:
         closed = wins + partials + losses
         # A TP1-then-breakeven trade is a realized positive partial outcome.
         win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
-        net_r = round(sum(float(t.get("pnlR", 0.0)) for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")), 2)
+        closed_trades = [t for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
+        gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
+        net_r = round(sum(float(t.get("netPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
+        fees_usd = round(sum(float(t.get("feesUsd", 0.0)) for t in closed_trades), 4)
+        net_usd = round(sum(float(t.get("netPnlUsd", 0.0)) for t in closed_trades), 4)
 
         return {
             "stats": {
@@ -334,7 +363,12 @@ class TradeLogger:
                 "partialWins": partials,
                 "losses": losses,
                 "winRate": win_rate,
-                "netR": net_r
+                "netR": net_r,
+                "grossR": gross_r,
+                "feesUsd": fees_usd,
+                "netPnlUsd": net_usd,
+                "fundingModeled": False,
+                "netRLabel": "Net after estimated trading fees; funding excluded"
             },
             "trades": list(reversed(trades[-100:]))
         }
