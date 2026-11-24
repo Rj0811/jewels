@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 
 from ict_smc_system.trade_logger import resolve_paper_symbol
+from server import is_allowed_delta_proxy_url
 
 from ict_smc_system import (
     DataEngine,
@@ -21,6 +22,30 @@ from ict_smc_system import (
     SMCBacktester,
     generate_synthetic_ict_data
 )
+
+
+class TestDeltaProxyAllowlist(unittest.TestCase):
+
+    def test_allows_supported_delta_market_data_urls(self):
+        self.assertTrue(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/history/candles?symbol=MARK%3AXAUTUSD"))
+        self.assertTrue(is_allowed_delta_proxy_url("https://api.delta.exchange/v2/tickers/XAUTUSD"))
+
+    def test_rejects_non_https_and_untrusted_hosts(self):
+        self.assertFalse(is_allowed_delta_proxy_url("http://api.india.delta.exchange/v2/tickers/XAUTUSD"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange.attacker.test/v2/tickers/XAUTUSD"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://attacker.test/v2/tickers/XAUTUSD"))
+
+    def test_rejects_credentials_custom_ports_and_fragments(self):
+        self.assertFalse(is_allowed_delta_proxy_url("https://user:pass@api.india.delta.exchange/v2/tickers/XAUTUSD"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange:8443/v2/tickers/XAUTUSD"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/XAUTUSD#fragment"))
+
+    def test_rejects_unapproved_paths_and_invalid_ticker_segments(self):
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/orders"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/XAUTUSD/extra"))
+        self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/%2Fetc%2Fpasswd"))
+        self.assertFalse(is_allowed_delta_proxy_url(None))
 
 
 class TestICTSMCSystem(unittest.TestCase):
