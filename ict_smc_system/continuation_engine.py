@@ -159,7 +159,7 @@ class ContinuationStrategyEngine:
                     "htfZone": f"{str(zone.get('tf', current_tf)).upper()} {zone.get('type', '').upper()} {'FVG' if zone in (mtf_fvgs or []) else 'OB'}",
                     "ltfTrigger": f"{current_tf} BOS + displacement + zone retest",
                     "confluences": ["Directional BOS", "Displacement", "Post-BOS FVG/OB retest"],
-                    "rationale": "Continuation confirmed by BOS and displacement; no reversal CHoCH required."
+                    "rationale": "Continuation confirmed by directional BOS and displacement; reversal confirmation is not part of this setup."
                 }
         return None
 
