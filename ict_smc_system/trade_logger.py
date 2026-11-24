@@ -230,6 +230,7 @@ class TradeLogger:
         candles: List[Dict[str, Any]],
         execution_plan: Optional[Dict[str, Any]],
         kill_zone: str = "Off-Session",
+        strategy_signals: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Updates gross trade outcomes and logs new setups."""
         with self._lock:
@@ -273,6 +274,35 @@ class TradeLogger:
 
             can_open = (not open_active) and (not daily_limit_reached) and (not in_cooldown)
 
+            # One shared exposure slot across independent strategy engines.
+            selected_strategy = "reversal"
+            if strategy_signals:
+                priority = {"reversal": 0, "continuation": 1, "scalping": 2}
+                candidates = sorted(
+                    [s for s in strategy_signals if str(s.get("status", "")).startswith("TRIGGERED")
+                     and s.get("riskApproved", True) is not False],
+                    key=lambda s: (priority.get(str(s.get("strategy", "reversal")), 99),
+                                   -(float(s.get("riskReward") or 0)))
+                )
+                if candidates:
+                    selected = candidates[0]
+                    selected_strategy = str(selected.get("strategy", "reversal"))
+                    execution_plan = {
+                        "setupType": selected.get("direction"), "status": selected.get("status"),
+                        "entryPrice": selected.get("entryPrice"), "stopLoss": selected.get("stopLoss"),
+                        "takeProfit": selected.get("takeProfit"), "riskReward": selected.get("riskReward"),
+                        "triggerTime": selected.get("triggerTime"), "timestamp": selected.get("timestamp"),
+                        "contextTimeframe": selected.get("contextTimeframe"),
+                        "setupTimeframe": selected.get("setupTimeframe"),
+                        "executionTimeframe": selected.get("executionTimeframe"),
+                        "tf": selected.get("executionTimeframe") or current_tf,
+                        "rationale": selected.get("rationale", ""),
+                        "confluences": selected.get("confluences", []),
+                        "ltfTrigger": selected.get("ltfTrigger", ""),
+                    }
+                else:
+                    execution_plan = None
+
             if can_open and execution_plan and str(execution_plan.get("status", "")).startswith("TRIGGERED"):
                 direction = str(execution_plan.get("setupType", "LONG")).upper()
                 entry = float(execution_plan.get("entryPrice", 0))
@@ -298,7 +328,11 @@ class TradeLogger:
                             "id": f"TRD-{uuid.uuid4().hex[:8].upper()}",
                             "sigKey": sig_key,
                             "symbol": symbol,
-                            "timeframe": current_tf,
+                            "strategy": selected_strategy,
+                            "timeframe": execution_plan.get("executionTimeframe") or current_tf,
+                            "contextTimeframe": execution_plan.get("contextTimeframe"),
+                            "setupTimeframe": execution_plan.get("setupTimeframe"),
+                            "executionTimeframe": execution_plan.get("executionTimeframe") or current_tf,
                             "direction": direction,
                             "status": "OPEN",
                             "entryPrice": round(entry, 4),
@@ -310,6 +344,7 @@ class TradeLogger:
                             "ltfTrigger": str(execution_plan.get("ltfTrigger", f"{current_tf} CHoCH")),
                             "killZone": kill_zone,
                             "rationale": str(execution_plan.get("rationale", "")),
+                            "confluences": list(execution_plan.get("confluences") or []),
                             "triggerTime": trig_time,
                             "openedAt": opened_at,
                             "openedAtIso": now_dt.isoformat(),
