@@ -25,6 +25,83 @@ from ict_smc_system import (
 )
 
 
+
+class TestIndependentReversalEngine(unittest.TestCase):
+
+    def _frame(self, rows):
+        import pandas as pd
+        index = pd.date_range("2026-01-01", periods=len(rows), freq="5min", tz="UTC")
+        return pd.DataFrame(rows, index=index)
+
+    def test_reversal_fvg_retest_accepts_bullish_post_choch_rejection(self):
+        from ict_smc_system.analyzer import _select_post_choch_fvg_retest
+
+        frame = self._frame([
+            {"open": 100, "high": 101, "low": 99, "close": 100},
+            {"open": 100, "high": 103, "low": 100, "close": 102},
+            {"open": 102, "high": 104, "low": 101, "close": 103},
+            {"open": 102, "high": 103, "low": 100.5, "close": 102.8},
+        ])
+        fvg = {"type": "bullish", "low": 101.0, "high": 102.0,
+               "midPrice": 101.5, "time": int(frame.index[1].timestamp())}
+        choch = {"type": "CHoCH", "direction": "bullish",
+                 "time": int(frame.index[0].timestamp())}
+        selected = _select_post_choch_fvg_retest(frame, [fvg], choch, "bullish")
+        self.assertEqual(selected, fvg)
+
+    def test_reversal_fvg_retest_accepts_bearish_post_choch_rejection(self):
+        from ict_smc_system.analyzer import _select_post_choch_fvg_retest
+
+        frame = self._frame([
+            {"open": 100, "high": 101, "low": 99, "close": 100},
+            {"open": 100, "high": 101, "low": 97, "close": 98},
+            {"open": 98, "high": 100, "low": 96, "close": 97},
+            {"open": 99, "high": 99.5, "low": 97, "close": 97.5},
+        ])
+        fvg = {"type": "bearish", "low": 98.0, "high": 99.0,
+               "midPrice": 98.5, "time": int(frame.index[1].timestamp())}
+        choch = {"type": "CHoCH", "direction": "bearish",
+                 "time": int(frame.index[0].timestamp())}
+        selected = _select_post_choch_fvg_retest(frame, [fvg], choch, "bearish")
+        self.assertEqual(selected, fvg)
+
+    def test_reversal_fvg_retest_rejects_fvg_created_before_choch(self):
+        from ict_smc_system.analyzer import _select_post_choch_fvg_retest
+
+        frame = self._frame([
+            {"open": 100, "high": 102, "low": 99, "close": 101},
+            {"open": 101, "high": 103, "low": 100, "close": 102},
+            {"open": 102, "high": 104, "low": 101, "close": 103},
+        ])
+        fvg = {"type": "bullish", "low": 101.0, "high": 102.0,
+               "midPrice": 101.5, "time": int(frame.index[0].timestamp())}
+        choch = {"type": "CHoCH", "direction": "bullish",
+                 "time": int(frame.index[1].timestamp())}
+        self.assertIsNone(_select_post_choch_fvg_retest(frame, [fvg], choch, "bullish"))
+
+    def test_reversal_engine_emits_typed_long_and_short_signals(self):
+        from unittest.mock import patch
+        from ict_smc_system.analyzer import ReversalStrategyEngine
+
+        engine = ReversalStrategyEngine()
+        for direction in ("LONG", "SHORT"):
+            plan = {
+                "setupType": direction, "status": "TRIGGERED",
+                "entryPrice": 100.0, "stopLoss": 95.0 if direction == "LONG" else 105.0,
+                "takeProfit": 110.0 if direction == "LONG" else 90.0,
+                "riskReward": "2.00 R", "tf": "5m",
+                "contextTimeframe": "4h", "setupTimeframe": "15m",
+                "executionTimeframe": "5m", "triggerTime": 1767225600,
+                "timestamp": 1767225900, "rationale": "Reversal regression",
+            }
+            with patch("ict_smc_system.analyzer.build_execution_plan", return_value=plan):
+                signal = engine.analyze()
+            self.assertEqual(signal.strategy, "reversal")
+            self.assertEqual(signal.direction, direction)
+            self.assertEqual(signal.risk_reward, 2.0)
+            self.assertEqual(signal.execution_timeframe, "5m")
+
+
 class TestStrategySignalContract(unittest.TestCase):
 
     def test_adapts_legacy_reversal_plan_without_losing_execution_fields(self):
