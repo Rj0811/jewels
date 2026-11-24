@@ -1018,12 +1018,19 @@ class QuantAnalyzer:
 
                     # Restrict POI candidates to 4H and higher. Lower timeframe
                     # zones must not become their own higher-timeframe context.
-                    htf_only = lambda item: tf_weights.get(str(item.get("tf", "")).lower(), 0) >= tf_weights["4h"]
-                    execution_obs = [item for item in mtf_order_blocks if htf_only(item)]
-                    execution_breakers = [item for item in mtf_breaker_blocks if htf_only(item)]
-                    execution_fvgs = [item for item in mtf_fvg if htf_only(item)]
-                    execution_liquidity = [item for item in (current_res["liquidityPools"] + mtf_liquidity) if tf_weights.get(str(item.get("tf", current_tf)).lower(), 0) >= tf_weights["4h"]]
-                    execution_msnr = [item for item in all_active_msnr if tf_weights.get(str(item.get("tf", current_tf)).lower(), 0) >= tf_weights["4h"]]
+                    htf_only = lambda item: tf_weights.get(str(item.get("tf", "")).lower(), 0) > tf_weights["4h"]
+                    # Include the dedicated 4H analysis explicitly. The generic MTF
+                    # loop may omit it when 4H is the selected chart timeframe.
+                    htf_obs = [dict(item, isHTF=True) for item in htf_res["orderBlocks"]]
+                    htf_breakers = [dict(item, isHTF=True) for item in htf_res["breakerBlocks"]]
+                    htf_fvgs = [dict(item, isHTF=True) for item in htf_res["fvg"]]
+                    htf_liquidity = [dict(item, isHTF=True) for item in htf_res["liquidityPools"]]
+                    htf_msnr = [dict(item, isHTF=True) for item in htf_res["msnrLevels"]]
+                    execution_obs = htf_obs + [item for item in mtf_order_blocks if htf_only(item)]
+                    execution_breakers = htf_breakers + [item for item in mtf_breaker_blocks if htf_only(item)]
+                    execution_fvgs = htf_fvgs + [item for item in mtf_fvg if htf_only(item)]
+                    execution_liquidity = htf_liquidity + [item for item in mtf_liquidity if htf_only(item)]
+                    execution_msnr = htf_msnr + [item for item in all_active_msnr if htf_only(item)]
                     execution_trend = htf_res.get("structure", {}).get("trend", "neutral")
 
         atr_s = self.engine.compute_atr(execution_df).ffill()
