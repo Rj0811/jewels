@@ -578,10 +578,14 @@ class ReversalStrategyEngine:
     def generate_signal(self, **analysis_inputs) -> Optional[Dict[str, Any]]:
         return build_execution_plan(**analysis_inputs)
 
-    def generate_typed_signal(self, **analysis_inputs):
-        from .strategy_signal import StrategySignal
+    def analyze(self, **analysis_inputs):
+        """Evaluate the established reversal rules and return the shared signal type."""
         plan = self.generate_signal(**analysis_inputs)
         return StrategySignal.from_execution_plan(plan, strategy=self.strategy_name)
+
+    def generate_typed_signal(self, **analysis_inputs):
+        """Backward-compatible alias for callers adopting the typed contract."""
+        return self.analyze(**analysis_inputs)
 
 
 class QuantAnalyzer:
