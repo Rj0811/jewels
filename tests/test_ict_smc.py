@@ -71,7 +71,7 @@ class TestScalpingStrategyEngine(unittest.TestCase):
                 "liquidityPools": [swept, target],
             },
             "current_price": float(frame.close.iloc[-1]),
-            "curr_atr": 0.1,
+            "curr_atr": 2.0,
         }
 
     def test_bullish_scalp_uses_5m_3m_alignment_and_1m_trigger(self):
