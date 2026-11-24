@@ -112,7 +112,9 @@ class SMCBacktester:
                     tp1_target = entry + (init_risk * self.tp1_r_target)
 
                     # Check TP1 milestone (take partial profit and secure Breakeven)
-                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_h >= tp1_target:
+                    # Conservative OHLC rule: if the original stop is also touched in this bar,
+                    # assume the adverse stop happened before TP1 (intrabar order is unknown).
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_h >= tp1_target and curr_l > open_trade.stop_loss:
                         open_trade.tp1_hit = True
                         open_trade.tp1_price = tp1_target
                         open_trade.tp1_time = t
@@ -160,7 +162,9 @@ class SMCBacktester:
                     tp1_target = entry - (init_risk * self.tp1_r_target)
 
                     # Check TP1 milestone
-                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_l <= tp1_target:
+                    # Conservative OHLC rule: if the original stop is also touched in this bar,
+                    # assume the adverse stop happened before TP1 (intrabar order is unknown).
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_l <= tp1_target and curr_h < open_trade.stop_loss:
                         open_trade.tp1_hit = True
                         open_trade.tp1_price = tp1_target
                         open_trade.tp1_time = t
