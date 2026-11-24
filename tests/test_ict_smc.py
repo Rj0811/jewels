@@ -6,6 +6,8 @@ import unittest
 import pandas as pd
 import numpy as np
 
+from ict_smc_system.trade_logger import resolve_paper_symbol
+
 from ict_smc_system import (
     DataEngine,
     DailyNarrativeEngine,
@@ -22,6 +24,15 @@ from ict_smc_system import (
 
 
 class TestICTSMCSystem(unittest.TestCase):
+
+    def test_paper_symbol_defaults_to_confirmed_xautusd(self):
+        self.assertEqual(resolve_paper_symbol("XAUTUSD", configured_symbol=""), "XAUTUSD")
+
+    def test_paper_symbol_rejects_mismatched_dashboard_selection(self):
+        self.assertEqual(resolve_paper_symbol("PAXGUSD", configured_symbol="XAUTUSD"), "")
+
+    def test_paper_symbol_environment_override_is_respected(self):
+        self.assertEqual(resolve_paper_symbol("PAXGUSD", configured_symbol="PAXGUSD"), "PAXGUSD")
 
     def setUp(self):
         self.df_5m = generate_synthetic_ict_data(n_bars=600, start_price=2000.0, timeframe_minutes=5, seed=42)
