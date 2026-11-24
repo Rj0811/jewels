@@ -43,8 +43,8 @@ class TradeLogger:
 
         return {
             "notional_usd": env_rate("JEWELS_PAPER_NOTIONAL_USD", 1000.0),
-            "taker_fee_rate": env_rate("JEWELS_TAKER_FEE_RATE", 0.0005),
-            "maker_fee_rate": env_rate("JEWELS_MAKER_FEE_RATE", 0.0002),
+            "taker_fee_rate": env_rate("JEWELS_TAKER_FEE_RATE", 0.0001),
+            "maker_fee_rate": env_rate("JEWELS_MAKER_FEE_RATE", 0.0001),
             "gst_rate": env_rate("JEWELS_FEE_GST_RATE", 0.18),
         }
 
