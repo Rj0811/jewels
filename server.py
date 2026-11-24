@@ -191,21 +191,33 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def _is_local_request(self):
-        """Reject cross-origin browser writes and unexpected Host headers."""
+        """Reject cross-origin browser writes while allowing local, IP, and Cloudflare tunnel requests."""
         host = (self.headers.get("Host") or "").split(":", 1)[0].lower()
-        if host not in {"127.0.0.1", "localhost"}:
+        is_allowed_host = (
+            host in {"127.0.0.1", "localhost", "161.33.160.34"}
+            or host.endswith(".trycloudflare.com")
+            or host.endswith(".cloudflare.com")
+        )
+        if not is_allowed_host:
             return False
+
         origin = self.headers.get("Origin")
         if origin:
             parsed_origin = urllib.parse.urlparse(origin)
+            origin_host = (parsed_origin.hostname or "").lower()
             if (
                 parsed_origin.scheme not in {"http", "https"}
-                or (parsed_origin.hostname or "").lower() not in {"127.0.0.1", "localhost"}
-                or parsed_origin.port not in (None, 3000)
+                or (
+                    origin_host != host
+                    and origin_host not in {"127.0.0.1", "localhost", "161.33.160.34"}
+                    and not origin_host.endswith(".trycloudflare.com")
+                    and not origin_host.endswith(".cloudflare.com")
+                )
             ):
                 return False
+
         fetch_site = (self.headers.get("Sec-Fetch-Site") or "").lower()
-        if fetch_site in {"cross-site", "same-site"}:
+        if fetch_site == "cross-site":
             return False
         return True
 
@@ -380,9 +392,9 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
 
 
 def run_server(port: int = 3000):
-    server_address = ("127.0.0.1", port)
+    server_address = ("0.0.0.0", port)
     httpd = ThreadingHTTPServer(server_address, JewelsRequestHandler)
-    logger.info(f"JEWELS Unified Quant Server running locally at http://127.0.0.1:{port}/jewels/index.html")
+    logger.info(f"JEWELS Unified Quant Server running at http://0.0.0.0:{port}/jewels/index.html")
     logger.info(f"API Endpoint active at http://localhost:{port}/api/analyze")
     try:
         httpd.serve_forever()
