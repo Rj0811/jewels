@@ -22,6 +22,7 @@ from .patterns import (
 )
 from .msnr import MSNREngine, MSNRStatus
 from .data_engine import DailyNarrativeEngine
+from .strategy_signal import StrategySignal
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -1166,6 +1167,6 @@ class QuantAnalyzer:
             "msnr": msnr_summary,
             "dailyNarrative": narrative_dict,
             "executionPlan": execution_plan,
-            "strategySignals": [signal.to_dict()] if (signal := __import__("ict_smc_system.strategy_signal", fromlist=["StrategySignal"]).StrategySignal.from_execution_plan(execution_plan, strategy="reversal")) else []
+            "strategySignals": [signal.to_dict()] if (signal := StrategySignal.from_execution_plan(execution_plan, strategy="reversal")) else []
         }
 
