@@ -565,6 +565,24 @@ def build_execution_plan(
     return None
 
 
+class ReversalStrategyEngine:
+    """Strategy-engine boundary around the established reversal implementation.
+
+    The underlying rules intentionally remain in build_execution_plan during
+    Phase 1. Later phases can replace this adapter without changing callers.
+    """
+
+    strategy_name = "reversal"
+
+    def generate_signal(self, **analysis_inputs) -> Optional[Dict[str, Any]]:
+        return build_execution_plan(**analysis_inputs)
+
+    def generate_typed_signal(self, **analysis_inputs):
+        from .strategy_signal import StrategySignal
+        plan = self.generate_signal(**analysis_inputs)
+        return StrategySignal.from_execution_plan(plan, strategy=self.strategy_name)
+
+
 class QuantAnalyzer:
     """
     Unified Quant Analysis Service.
@@ -579,6 +597,7 @@ class QuantAnalyzer:
             fvg_min_gap_pct=0.00015
         )
         self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
+        self.reversal_engine = ReversalStrategyEngine()
 
     def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:
         """Runs full SMC pattern recognition on a single timeframe DataFrame."""
@@ -1053,7 +1072,7 @@ class QuantAnalyzer:
 
         atr_s = self.engine.compute_atr(execution_df).ffill()
         curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
-        execution_plan = build_execution_plan(
+        execution_plan = self.reversal_engine.generate_signal(
             current_tf=execution_tf,
             current_price=execution_price,
             current_df=execution_df,
@@ -1146,6 +1165,7 @@ class QuantAnalyzer:
             },
             "msnr": msnr_summary,
             "dailyNarrative": narrative_dict,
-            "executionPlan": execution_plan
+            "executionPlan": execution_plan,
+            "strategySignals": [signal.to_dict()] if (signal := __import__("ict_smc_system.strategy_signal", fromlist=["StrategySignal"]).StrategySignal.from_execution_plan(execution_plan, strategy="reversal")) else []
         }
 
