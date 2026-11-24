@@ -325,7 +325,7 @@ class SMCPatternEngine:
         if not swings:
             return mss_events
 
-        atr = self.compute_atr(df).bfill().values
+        atr = self.compute_atr(df).values
         closes = df['close'].values
         opens = df['open'].values
         times = df.index
@@ -695,7 +695,7 @@ class SMCPatternEngine:
         df_lows = df['low'].values
         last_close = float(df['close'].iloc[-1])
 
-        atr_series = self.compute_atr(df).bfill()
+        atr_series = self.compute_atr(df)
         curr_atr = float(atr_series.iloc[-1]) if len(atr_series) > 0 and not np.isnan(atr_series.iloc[-1]) else 0.0
         min_span = max(curr_atr * 0.30, last_close * 0.0005)
 
