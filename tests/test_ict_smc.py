@@ -370,6 +370,39 @@ class TestICTSMCSystem(unittest.TestCase):
             self.assertAlmostEqual(trade["netPnlUsd"], 98.761, places=5)
             self.assertEqual(trade["fundingStatus"], "NOT_MODELED_NO_CONFIRMED_RATE_FEED")
 
+
+    def test_trade_logger_applies_funding_once_and_reconciles_closed_pnl(self):
+        from ict_smc_system.trade_logger import TradeLogger
+        trades = [{
+            "symbol": "XAUTUSD", "status": "TP_HIT", "direction": "LONG",
+            "openedAt": 1000, "closedAt": 1300, "paperQuantity": 2.0,
+            "entryPrice": 100.0, "initialStopLoss": 90.0,
+            "grossPnlUsd": 20.0, "feesUsd": 1.0, "netPnlUsd": 19.0,
+            "netPnlR": 0.95, "fundingPnlUsd": 0.0, "fundingEventIds": []
+        }]
+        event = {"eventId": "XAUT-1200", "symbol": "XAUTUSD",
+                 "time": 1200, "rate": 0.001, "markPrice": 110.0}
+        self.assertTrue(TradeLogger._apply_funding_events(trades, "XAUTUSD", [event]))
+        self.assertAlmostEqual(trades[0]["fundingPnlUsd"], -0.22, places=6)
+        self.assertAlmostEqual(trades[0]["netPnlUsd"], 18.78, places=6)
+        self.assertFalse(TradeLogger._apply_funding_events(trades, "XAUTUSD", [event]))
+
+    def test_trade_logger_funding_direction_and_snapshot_boundaries(self):
+        from ict_smc_system.trade_logger import TradeLogger
+        trades = [
+            {"symbol": "XAUTUSD", "direction": "SHORT", "openedAt": 1000,
+             "closedAt": None, "paperQuantity": 1.0, "fundingEventIds": []},
+            {"symbol": "XAUTUSD", "direction": "LONG", "openedAt": 1300,
+             "closedAt": None, "paperQuantity": 1.0, "fundingEventIds": []},
+            {"symbol": "XAUTUSD", "direction": "LONG", "openedAt": 1000,
+             "closedAt": 1200, "paperQuantity": 1.0, "fundingEventIds": []},
+        ]
+        event = {"eventId": "snap-1200", "time": 1200, "rate": 0.01, "markPrice": 100.0}
+        TradeLogger._apply_funding_events(trades, "XAUTUSD", [event])
+        self.assertAlmostEqual(trades[0]["fundingPnlUsd"], 1.0)
+        self.assertIsNone(trades[1].get("fundingPnlUsd"))
+        self.assertIsNone(trades[2].get("fundingPnlUsd"))
+
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
         import tempfile
