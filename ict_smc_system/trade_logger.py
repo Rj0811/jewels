@@ -258,6 +258,58 @@ class TradeLogger:
 
         return changed
 
+
+    @staticmethod
+    def _apply_funding_events(trades: List[Dict[str, Any]], symbol: str,
+                              funding_events: List[Dict[str, Any]]) -> bool:
+        """Apply normalized timestamped funding events once per eligible trade.
+
+        Required fields: eventId, time, rate (decimal fraction), markPrice.
+        Positive rates mean longs pay and shorts receive.
+        """
+        changed = False
+        for event in funding_events or []:
+            try:
+                event_id = str(event.get("eventId") or "").strip()
+                event_symbol = str(event.get("symbol") or symbol).strip().upper()
+                settled_at = TradeLogger._to_sec(event.get("time"))
+                rate = float(event.get("rate"))
+                mark_price = float(event.get("markPrice"))
+                if (not event_id or event_symbol != symbol or settled_at <= 0
+                        or not __import__("math").isfinite(rate)
+                        or not __import__("math").isfinite(mark_price) or mark_price <= 0):
+                    continue
+            except (TypeError, ValueError):
+                continue
+            for trade in trades:
+                if trade.get("symbol") != symbol:
+                    continue
+                opened_at = TradeLogger._to_sec(trade.get("openedAt"))
+                closed_at = TradeLogger._to_sec(trade.get("closedAt")) if trade.get("closedAt") else 0
+                if opened_at <= 0 or settled_at < opened_at or (closed_at and settled_at >= closed_at):
+                    continue
+                applied = trade.setdefault("fundingEventIds", [])
+                if event_id in applied:
+                    continue
+                quantity = float(trade.get("paperQuantity", 0.0))
+                tp1_at = TradeLogger._to_sec(trade.get("tp1HitAt"))
+                fraction = 0.5 if tp1_at and settled_at >= tp1_at else 1.0
+                notional = quantity * mark_price * fraction
+                pnl = -notional * rate if trade.get("direction") == "LONG" else notional * rate
+                trade["fundingPnlUsd"] = round(float(trade.get("fundingPnlUsd") or 0.0) + pnl, 8)
+                applied.append(event_id)
+                trade["fundingStatus"] = "MODELED_FROM_TIMESTAMPED_RATE_EVENTS"
+                trade["fundingLastSettledAt"] = settled_at
+                if trade.get("grossPnlUsd") is not None:
+                    trade["netPnlUsd"] = round(float(trade["grossPnlUsd"]) -
+                        float(trade.get("feesUsd", 0.0)) + trade["fundingPnlUsd"], 6)
+                    risk_usd = abs(float(trade.get("entryPrice", 0)) -
+                        float(trade.get("initialStopLoss", trade.get("stopLoss", 0)))) * quantity
+                    if risk_usd > 0:
+                        trade["netPnlR"] = round(trade["netPnlUsd"] / risk_usd, 4)
+                changed = True
+        return changed
+
     def process_analysis(
         self,
         symbol: str,
@@ -265,12 +317,14 @@ class TradeLogger:
         current_price: float,
         candles: List[Dict[str, Any]],
         execution_plan: Optional[Dict[str, Any]],
-        kill_zone: str = "Off-Session"
+        kill_zone: str = "Off-Session",
+        funding_events: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
-        """Updates open trade statuses and logs new TRIGGERED execution setups."""
+        """Updates outcomes, applies funding settlements, and logs new setups."""
         with self._lock:
             trades = self._load()
             changed = self._update_open_trades(trades, symbol, candles, current_price)
+            changed = self._apply_funding_events(trades, symbol, funding_events or []) or changed
 
             now_dt = datetime.datetime.now(datetime.timezone.utc)
             now_sec = int(now_dt.timestamp())
@@ -339,6 +393,7 @@ class TradeLogger:
                             "status": "OPEN",
                             "entryPrice": round(entry, 4),
                             "stopLoss": round(sl, 4),
+                            "initialStopLoss": round(sl, 4),
                             "takeProfit": round(tp, 4),
                             "riskReward": rr_num,
                             "htfZone": str(execution_plan.get("htfZone", "HTF POI")),
@@ -351,7 +406,11 @@ class TradeLogger:
                             "closedAt": None,
                             "closedAtIso": None,
                             "exitPrice": None,
-                            "pnlR": 0.0
+                            "pnlR": 0.0,
+                            "paperQuantity": self._paper_cost_config()["notional_usd"] / entry,
+                            "fundingPnlUsd": 0.0,
+                            "fundingStatus": "AWAITING_VERIFIED_RATE_EVENTS",
+                            "fundingEventIds": []
                         }
                         trades.append(new_trade)
                         open_active = new_trade
@@ -406,8 +465,9 @@ class TradeLogger:
                 "grossR": gross_r,
                 "feesUsd": fees_usd,
                 "netPnlUsd": net_usd,
-                "fundingModeled": False,
-                "netRLabel": "Net after estimated trading fees; funding excluded"
+                "fundingModeled": any(t.get("fundingStatus") == "MODELED_FROM_TIMESTAMPED_RATE_EVENTS" for t in trades),
+                "fundingPnlUsd": round(sum(float(t.get("fundingPnlUsd") or 0.0) for t in closed_trades), 4),
+                "netRLabel": "Net after estimated trading fees and recorded funding events; unobserved funding excluded"
             },
             "trades": list(reversed(trades[-100:]))
         }
