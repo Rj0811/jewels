@@ -177,7 +177,32 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         # Fallback to standard static file server
         super().do_GET()
 
+    def _is_local_request(self):
+        """Reject cross-origin browser writes and unexpected Host headers."""
+        host = (self.headers.get("Host") or "").split(":", 1)[0].lower()
+        if host not in {"127.0.0.1", "localhost"}:
+            return False
+        origin = self.headers.get("Origin")
+        if origin:
+            parsed_origin = urllib.parse.urlparse(origin)
+            if (
+                parsed_origin.scheme not in {"http", "https"}
+                or (parsed_origin.hostname or "").lower() not in {"127.0.0.1", "localhost"}
+                or parsed_origin.port not in (None, 3000)
+            ):
+                return False
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").lower()
+        if fetch_site in {"cross-site", "same-site"}:
+            return False
+        return True
+
     def do_POST(self):
+        if not self._is_local_request():
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status":"error","message":"Cross-origin or non-local request rejected"}')
+            return
         if self.path == "/api/trades/clear":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -243,8 +268,7 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length).decode("utf-8")
                 payload = json.loads(body) if body else {}
 
-                symbol = payload.get("symbol", "XAUTUSD")
-                candles = payload.get("candles", [])
+                # Do not silently choose a tokenized-gold contract. Until the\n                # operator confirms the exact Delta instrument, analysis may run\n                # but persistent paper-trade tracking remains disabled.\n                configured_symbol = (os.environ.get("JEWELS_SYMBOL") or "").strip().upper()\n                requested_symbol = (payload.get("symbol") or "").strip().upper()\n                symbol = configured_symbol if configured_symbol and requested_symbol == configured_symbol else ""\n                candles = payload.get("candles", [])
                 candles_by_tf = payload.get("candlesByTF", {})
                 current_tf = payload.get("currentTF", "15m")
 
@@ -253,14 +277,21 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
 
                 # Update open trade outcomes & log new TRIGGERED setups
                 kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
-                trade_log = trade_logger.process_analysis(
-                    symbol=symbol,
-                    current_tf=current_tf,
-                    current_price=result.get("currentPrice", 0.0),
-                    candles=candles,
-                    execution_plan=result.get("executionPlan"),
-                    kill_zone=kz_session,
-                )
+                if symbol:
+                    trade_log = trade_logger.process_analysis(
+                        symbol=symbol,
+                        current_tf=current_tf,
+                        current_price=result.get("currentPrice", 0.0),
+                        candles=candles,
+                        execution_plan=result.get("executionPlan"),
+                        kill_zone=kz_session,
+                    )
+                else:
+                    trade_log = {
+                        "activeTrade": None,
+                        "trackingEnabled": False,
+                        "message": "Paper-trade tracking is disabled until JEWELS_SYMBOL is configured and matches the selected Delta instrument."
+                    }
                 active_trade = trade_log.get("activeTrade")
                 if active_trade:
                     result["executionPlan"] = {
