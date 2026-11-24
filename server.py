@@ -301,6 +301,7 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                         candles=candles,
                         execution_plan=result.get("executionPlan"),
                         kill_zone=kz_session,
+                        strategy_signals=result.get("strategySignals", []),
                     )
                 else:
                     trade_log = {
