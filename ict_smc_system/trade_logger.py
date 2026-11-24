@@ -164,6 +164,7 @@ class TradeLogger:
                     if not tp1_hit and h >= tp1_target:
                         tp1_hit = True
                         tr["tp1Hit"] = True
+                        tr["tp1HitAt"] = ct
                         tr["stopLoss"] = entry
                         qty = float(tr.get("paperQuantity", 0.0))
                         tp1_notional = qty * tp1_target * self.TP1_POSITION_FRACTION
@@ -185,6 +186,7 @@ class TradeLogger:
                     if not tp1_hit and l <= tp1_target:
                         tp1_hit = True
                         tr["tp1Hit"] = True
+                        tr["tp1HitAt"] = ct
                         tr["stopLoss"] = entry
                         qty = float(tr.get("paperQuantity", 0.0))
                         tp1_notional = qty * tp1_target * self.TP1_POSITION_FRACTION
