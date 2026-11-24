@@ -20,7 +20,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from ict_smc_system.analyzer import QuantAnalyzer
-from ict_smc_system.trade_logger import TradeLogger
+from ict_smc_system.trade_logger import TradeLogger, resolve_paper_symbol
 from ict_smc_system.telegram_bot import telegram_notifier
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -268,7 +268,10 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length).decode("utf-8")
                 payload = json.loads(body) if body else {}
 
-                # Do not silently choose a tokenized-gold contract. Until the\n                # operator confirms the exact Delta instrument, analysis may run\n                # but persistent paper-trade tracking remains disabled.\n                configured_symbol = (os.environ.get("JEWELS_SYMBOL") or "").strip().upper()\n                requested_symbol = (payload.get("symbol") or "").strip().upper()\n                symbol = configured_symbol if configured_symbol and requested_symbol == configured_symbol else ""\n                candles = payload.get("candles", [])
+                # XAUTUSD is the confirmed dashboard default; JEWELS_SYMBOL can override it.
+                # Tracking remains off if the selected dashboard symbol does not match.
+                symbol = resolve_paper_symbol(payload.get("symbol"))
+                candles = payload.get("candles", [])
                 candles_by_tf = payload.get("candlesByTF", {})
                 current_tf = payload.get("currentTF", "15m")
 
