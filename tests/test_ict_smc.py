@@ -33,6 +33,23 @@ class TestICTSMCSystem(unittest.TestCase):
         self.assertIn('bar_close_time', df_1h.columns)
         self.assertTrue((df_1h['bar_close_time'] > df_1h['bar_open_time']).all())
 
+    def test_swing_is_not_confirmed_until_right_bars_close(self):
+        dates = pd.date_range("2026-03-01", periods=7, freq="5min", tz="UTC")
+        df = pd.DataFrame({
+            "open": [8.0, 9.0, 9.5, 9.0, 9.2, 9.0, 10.5],
+            "high": [9.0, 9.5, 10.0, 9.4, 9.6, 10.8, 11.0],
+            "low": [7.5, 8.5, 9.0, 8.6, 8.8, 8.9, 10.0],
+            "close": [8.5, 9.2, 9.4, 9.1, 9.3, 10.6, 10.8],
+            "volume": [100] * 7,
+        }, index=dates)
+        engine = SMCPatternEngine(swing_left_bars=2, swing_right_bars=2, displacement_threshold=0.5)
+        swings = engine.detect_swings(df)
+        pivot = next(s for s in swings if s.type == SwingType.HIGH and s.index == 2)
+        self.assertEqual(pivot.confirmed_index, 4)
+        self.assertEqual(pivot.confirmed_time, dates[4])
+        events = engine.detect_mss(df, swings)
+        self.assertTrue(all(event.index > pivot.confirmed_index for event in events if event.broken_swing.index == 2))
+
     def test_fvg_detection_and_mitigation(self):
         # Create explicit 3-candle bullish FVG: low[2] > high[0]
         dates = pd.date_range("2026-01-01", periods=4, freq="1h", tz="UTC")
