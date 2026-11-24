@@ -280,7 +280,7 @@ class TradeLogger:
                 priority = {"reversal": 0, "continuation": 1, "scalping": 2}
                 candidates = sorted(
                     [s for s in strategy_signals if str(s.get("status", "")).startswith("TRIGGERED")
-                     and s.get("riskApproved", True) is not False],
+                    ],
                     key=lambda s: (priority.get(str(s.get("strategy", "reversal")), 99),
                                    -(float(s.get("riskReward") or 0)))
                 )
