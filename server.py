@@ -26,6 +26,33 @@ from ict_smc_system.telegram_bot import telegram_notifier
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("JewelsServer")
 
+
+def is_allowed_delta_proxy_url(target_url):
+    """Return True only for the public Delta market-data URLs used by Jewels."""
+    try:
+        parsed = urllib.parse.urlparse(target_url)
+        allowed_hosts = {"api.india.delta.exchange", "api.delta.exchange"}
+        if (
+            parsed.scheme != "https"
+            or (parsed.hostname or "").lower() not in allowed_hosts
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port not in (None, 443)
+            or parsed.fragment
+        ):
+            return False
+        if parsed.path == "/v2/history/candles":
+            return True
+        parts = parsed.path.split("/")
+        return (
+            len(parts) == 4
+            and parts[1:3] == ["v2", "tickers"]
+            and bool(parts[3])
+            and all(ch.isalnum() or ch in "_-" for ch in parts[3])
+        )
+    except (TypeError, ValueError):
+        return False
+
 # Initialize Python Quant Analyzer & Persistent Trade Logger Singletons
 analyzer = QuantAnalyzer()
 trade_logger = TradeLogger(os.path.join(BASE_DIR, "logs", "trades.json"))
@@ -86,21 +113,7 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 # This proxy is only for the two public Delta API hosts and the
                 # market-data endpoints used by the dashboard. Reject arbitrary
                 # destinations to prevent SSRF against local/cloud services.
-                parsed_target = urllib.parse.urlparse(target_url)
-                allowed_hosts = {"api.india.delta.exchange", "api.delta.exchange"}
-                allowed_path = (
-                    parsed_target.path == "/v2/history/candles"
-                    or (parsed_target.path.startswith("/v2/tickers/")
-                        and len(parsed_target.path.split("/")) == 4)
-                )
-                if (
-                    parsed_target.scheme != "https"
-                    or parsed_target.hostname not in allowed_hosts
-                    or parsed_target.username is not None
-                    or parsed_target.password is not None
-                    or parsed_target.port not in (None, 443)
-                    or not allowed_path
-                ):
+                if not is_allowed_delta_proxy_url(target_url):
                     self.send_response(403)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
