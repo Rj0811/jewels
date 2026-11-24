@@ -385,6 +385,68 @@ class TestICTSMCSystem(unittest.TestCase):
             self.assertIsNotNone(result["activeTrade"])
             self.assertEqual(result["activeTrade"]["paperQuantity"], 10.0)
 
+
+    def test_trade_logger_books_tp1_then_full_take_profit_for_long(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
+            changed = logger._update_open_trades(trades, "XAUTUSD", [
+                {"time": 1060, "high": 121.0, "low": 101.0},
+                {"time": 1120, "high": 131.0, "low": 119.0}], current_price=125.0)
+            self.assertTrue(changed)
+            self.assertEqual(trades[0]["status"], "TP_HIT")
+            self.assertTrue(trades[0]["tp1Hit"])
+            self.assertAlmostEqual(trades[0]["grossPnlR"], 2.5)
+            self.assertAlmostEqual(trades[0]["grossPnlUsd"], 250.0)
+
+    def test_trade_logger_books_tp1_then_full_take_profit_for_short(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
+                "entryPrice": 100.0, "stopLoss": 110.0, "takeProfit": 70.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
+            changed = logger._update_open_trades(trades, "XAUTUSD", [
+                {"time": 1060, "high": 99.0, "low": 79.0},
+                {"time": 1120, "high": 81.0, "low": 69.0}], current_price=75.0)
+            self.assertTrue(changed)
+            self.assertEqual(trades[0]["status"], "TP_HIT")
+            self.assertTrue(trades[0]["tp1Hit"])
+            self.assertAlmostEqual(trades[0]["grossPnlR"], 2.5)
+            self.assertAlmostEqual(trades[0]["grossPnlUsd"], 250.0)
+
+    def test_trade_logger_persists_open_trade_across_instances(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "trades.json")
+            first = TradeLogger(path)
+            first.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=100.0,
+                candles=[], kill_zone="Test",
+                execution_plan={
+                    "status": "TRIGGERED", "setupType": "LONG",
+                    "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                    "riskReward": 3.0, "timestamp": 1000, "triggerTime": 1000
+                }
+            )
+            restarted = TradeLogger(path)
+            summary = restarted.get_summary()
+            self.assertEqual(summary["stats"]["open"], 1)
+            self.assertEqual(summary["trades"][0]["symbol"], "XAUTUSD")
+            self.assertEqual(summary["trades"][0]["status"], "OPEN")
+
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
         import tempfile
