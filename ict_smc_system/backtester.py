@@ -232,20 +232,32 @@ class SMCBacktester:
         # Close any lingering trade at the end of dataset
         if open_trade is not None:
             last_c = closes[-1]
-            open_trade.exit_time = times[-1]
-            open_trade.exit_price = last_c
-            open_trade.exit_reason = 'DATASET_END'
             entry = open_trade.entry_price
-            sl = open_trade.stop_loss
-            risk = abs(entry - sl)
+            # Use the original risk denominator even if TP1 moved the active stop
+            # to breakeven; otherwise end-of-data R is artificially inflated.
+            initial_risk = abs(entry - open_trade.initial_sl)
+            exit_fill = (
+                last_c * (1.0 - self.slippage_pct)
+                if open_trade.signal_type == 'BUY'
+                else last_c * (1.0 + self.slippage_pct)
+            )
+            open_trade.exit_time = times[-1]
+            open_trade.exit_price = exit_fill
+            open_trade.exit_reason = 'DATASET_END'
             if open_trade.signal_type == 'BUY':
-                open_trade.pnl_points = last_c - entry
-                open_trade.pnl_pct = (last_c - entry) / entry
-                open_trade.r_multiple = (last_c - entry) / risk if risk > 0 else 0.0
+                remaining_r = (exit_fill - entry) / initial_risk if initial_risk > 0 else 0.0
+                open_trade.pnl_points = exit_fill - entry
+                open_trade.pnl_pct = (exit_fill - entry) / entry
             else:
-                open_trade.pnl_points = entry - last_c
-                open_trade.pnl_pct = (entry - last_c) / entry
-                open_trade.r_multiple = (entry - last_c) / risk if risk > 0 else 0.0
+                remaining_r = (entry - exit_fill) / initial_risk if initial_risk > 0 else 0.0
+                open_trade.pnl_points = entry - exit_fill
+                open_trade.pnl_pct = (entry - exit_fill) / entry
+            if open_trade.tp1_hit:
+                open_trade.r_multiple = round(
+                    self.tp1_ratio * self.tp1_r_target + (1.0 - self.tp1_ratio) * remaining_r, 4
+                )
+            else:
+                open_trade.r_multiple = round(remaining_r, 4)
             open_trade.is_closed = True
             trades.append(open_trade)
 
