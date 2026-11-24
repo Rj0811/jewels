@@ -8,6 +8,7 @@ import os
 import json
 import uuid
 import datetime
+import math
 import threading
 from typing import Dict, List, Any, Optional
 
@@ -84,6 +85,17 @@ class TradeLogger:
         if risk > 0:
             return round(abs(tp - entry) / risk, 2)
         return 0.0
+
+    @staticmethod
+    def _paper_quantity(entry: float) -> float:
+        """Convert the local paper notional into quantity with a safe default."""
+        try:
+            notional = float(os.environ.get("JEWELS_PAPER_NOTIONAL_USD", "1000"))
+        except (TypeError, ValueError):
+            notional = 1000.0
+        if not math.isfinite(notional) or notional <= 0 or entry <= 0:
+            notional = 1000.0
+        return notional / entry if entry > 0 else 0.0
 
     def _update_open_trades(
         self,
@@ -272,9 +284,9 @@ class TradeLogger:
                 opened_at = self._to_sec(execution_plan.get("timestamp") or now_sec) or now_sec
                 rr_num = self._parse_rr(execution_plan.get("riskReward"), entry, sl, tp)
                 valid_levels = (
-                    direction == "LONG" and sl < entry < tp
+                    entry > 0 and direction == "LONG" and sl < entry < tp
                 ) or (
-                    direction == "SHORT" and tp < entry < sl
+                    entry > 0 and direction == "SHORT" and tp < entry < sl
                 )
 
                 if direction in {"LONG", "SHORT"} and valid_levels and rr_num >= 2.0:
@@ -305,7 +317,7 @@ class TradeLogger:
                             "closedAtIso": None,
                             "exitPrice": None,
                             "pnlR": 0.0,
-                            "paperQuantity": float(os.environ.get("JEWELS_PAPER_NOTIONAL_USD", "1000")) / entry
+                            "paperQuantity": self._paper_quantity(entry)
                         }
                         trades.append(new_trade)
                         open_active = new_trade
