@@ -233,5 +233,89 @@ class TestICTSMCSystem(unittest.TestCase):
         self.assertAlmostEqual(trade["r_multiple"], 1.5, places=4)
 
 
+    def test_ltf_signals_are_prefix_invariant(self):
+        # A historical signal must not change when later LTF/HTF candles arrive.
+        prefix_len = 420
+        full_htf = DataEngine.resample_candles(self.df_5m, "1h")
+        prefix_strategy = MTFICTStrategy(
+            htf_timeframe="1h", ltf_timeframe="5m", pattern_engine=self.pattern_engine
+        )
+        full_strategy = MTFICTStrategy(
+            htf_timeframe="1h", ltf_timeframe="5m", pattern_engine=self.pattern_engine
+        )
+        prefix = prefix_strategy.generate_signals(
+            self.df_5m.iloc[:prefix_len], full_htf
+        )
+        full = full_strategy.generate_signals(self.df_5m, full_htf)
+        columns = ["signal", "ltf_mss", "htf_bias", "htf_zone", "htf_active_poi"]
+        pd.testing.assert_frame_equal(
+            prefix[columns], full.iloc[:prefix_len][columns],
+            check_dtype=False
+        )
+
+    def test_trade_logger_does_not_replay_entry_candle(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{
+                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False
+            }]
+            changed = logger._update_open_trades(
+                trades, "XAUTUSD",
+                [{"time": 1000, "high": 125.0, "low": 95.0}],
+                current_price=100.0
+            )
+            self.assertFalse(changed)
+            self.assertEqual(trades[0]["status"], "OPEN")
+            self.assertFalse(trades[0].get("tp1Hit", False))
+
+    def test_trade_logger_prioritizes_stop_when_tp1_and_stop_share_candle(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            trades = [{
+                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False
+            }]
+            changed = logger._update_open_trades(
+                trades, "XAUTUSD",
+                [{"time": 1060, "high": 125.0, "low": 89.0}],
+                current_price=100.0
+            )
+            self.assertTrue(changed)
+            self.assertEqual(trades[0]["status"], "SL_HIT")
+            self.assertEqual(trades[0]["pnlR"], -1.0)
+            self.assertFalse(trades[0]["tp1Hit"])
+
+    def test_trade_logger_rejects_invalid_directional_levels(self):
+        import os
+        import tempfile
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            result = logger.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=100.0,
+                candles=[], kill_zone="Test",
+                execution_plan={
+                    "status": "TRIGGERED", "setupType": "LONG",
+                    "entryPrice": 100.0, "stopLoss": 105.0, "takeProfit": 130.0,
+                    "riskReward": 3.0, "timestamp": 1000, "triggerTime": 1000
+                }
+            )
+            self.assertIsNone(result["activeTrade"])
+            self.assertEqual(result["stats"]["total"], 0)
+
+
+
 if __name__ == '__main__':
     unittest.main()
