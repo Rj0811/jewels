@@ -50,6 +50,10 @@ class StrategySignal:
         rr_value = plan.get("riskReward")
         if isinstance(rr_value, str):
             rr_value = rr_value.strip().upper().removesuffix("R").strip()
+        def optional_int(value: Any) -> Optional[int]:
+            parsed = optional_float(value)
+            return int(parsed) if parsed is not None else None
+
         return cls(
             strategy=strategy,
             direction=direction,
@@ -61,8 +65,8 @@ class StrategySignal:
             stop_loss=optional_float(plan.get("stopLoss")),
             take_profit=optional_float(plan.get("takeProfit")),
             risk_reward=optional_float(rr_value),
-            trigger_time=optional_float(plan.get("triggerTime")),
-            timestamp=optional_float(plan.get("timestamp")),
+            trigger_time=optional_int(plan.get("triggerTime")),
+            timestamp=optional_int(plan.get("timestamp")),
             rationale=str(plan.get("rationale", "")),
             confluences=list(plan.get("confluences") or []),
             metadata={
