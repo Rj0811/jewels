@@ -178,6 +178,57 @@ def enrich_manipulation_sd(
     return enriched
 
 
+def _select_post_choch_fvg_retest(
+    current_df: pd.DataFrame,
+    fvgs: List[Dict[str, Any]],
+    choch_event: Dict[str, Any],
+    direction: str,
+) -> Optional[Dict[str, Any]]:
+    """Select an unbroken FVG formed after CHoCH, retested, then rejected on the latest candle."""
+    if current_df is None or len(current_df) < 2 or direction not in ("bullish", "bearish"):
+        return None
+
+    choch_time = ts_to_sec(choch_event.get("time", 0))
+    latest = current_df.iloc[-1]
+    latest_open = float(latest["open"])
+    latest_close = float(latest["close"])
+
+    for fvg in sorted(fvgs, key=lambda item: ts_to_sec(item.get("time", 0)), reverse=True):
+        if fvg.get("type") != direction or fvg.get("broken") or fvg.get("mitigated"):
+            continue
+        fvg_time = ts_to_sec(fvg.get("time", 0))
+        # The imbalance must be created strictly after the CHoCH event, not at the
+        # swing's startTime (which predates the actual structure break).
+        if fvg_time <= choch_time:
+            continue
+
+        low, high = float(fvg["low"]), float(fvg["high"])
+        if high < low:
+            low, high = high, low
+        mid = float(fvg.get("midPrice", (low + high) / 2.0))
+        post_fvg = [i for i, ts in enumerate(current_df.index) if ts_to_sec(ts) > fvg_time]
+        if not post_fvg:
+            continue
+
+        # Require at least one subsequent candle to trade back into the FVG.
+        retested = any(
+            float(current_df["low"].iloc[i]) <= high
+            and float(current_df["high"].iloc[i]) >= low
+            for i in post_fvg
+        )
+        if not retested:
+            continue
+
+        # Entry is only confirmed when the latest completed candle rejects the
+        # FVG in the intended direction. A wick-only touch is not sufficient.
+        bullish_rejection = direction == "bullish" and latest_close > latest_open and latest_close > mid
+        bearish_rejection = direction == "bearish" and latest_close < latest_open and latest_close < mid
+        if bullish_rejection or bearish_rejection:
+            return fvg
+
+    return None
+
+
 def build_execution_plan(
     current_tf: str,
     current_price: float,
@@ -354,36 +405,23 @@ def build_execution_plan(
             trigger_ev = chochs[-1]
             e_idx = int(trigger_ev.get("index", n - 1))
             micro_idx = max(0, n - 6)
-            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and f["time"] >= trigger_ev.get("startTime", 0)]
-            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and o["time"] >= trigger_ev.get("startTime", 0)]
-
-            # Strict Imbalance Footprint: Price must leave an FVG or Order Block displacement
-            if not recent_fvgs and not recent_obs:
+            # Require a genuine post-CHoCH FVG, a later revisit into that gap,
+            # and a completed directional rejection candle before entry.
+            rf = _select_post_choch_fvg_retest(current_df, ltf_fvgs, trigger_ev, poi["direction"])
+            if rf is None:
                 continue
 
             entry = current_price
-            ltf_tag = f"{current_tf} {trigger_ev['type']}"
+            ltf_tag = f"{current_tf} {trigger_ev['type']} + FVG retest rejection"
             atr_pad = max(curr_atr * 0.25, current_price * 0.00015)
-            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH"]
-
-            if recent_fvgs:
-                rf = recent_fvgs[-1]
-                ltf_tag += " + FVG"
-                confluences.append("LTF FVG")
-                if rf["low"] <= current_price <= rf["high"]:
-                    entry = current_price
-                elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
-                    entry = float(rf["midPrice"])
-                elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
-                    entry = float(rf["midPrice"])
-                sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
-            elif recent_obs:
-                ro = recent_obs[-1]
-                ltf_tag += " + OB"
-                confluences.append("LTF OB")
-                sl_anchor = (float(ro["low"]) - atr_pad) if is_long else (float(ro["high"]) + atr_pad)
-            else:
-                sl_anchor = (float(current_df['low'].iloc[micro_idx:].min()) - atr_pad) if is_long else (float(current_df['high'].iloc[micro_idx:].max()) + atr_pad)
+            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH", "LTF FVG", "FVG retest rejection"]
+            if rf["low"] <= current_price <= rf["high"]:
+                entry = current_price
+            elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
+                entry = float(rf["midPrice"])
+            elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
+                entry = float(rf["midPrice"])
+            sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
 
             # Tally Confluences
             if (is_long and (pd_z == "DISCOUNT" or pd_pct <= 45.0)) or ((not is_long) and (pd_z == "PREMIUM" or pd_pct >= 55.0)):
