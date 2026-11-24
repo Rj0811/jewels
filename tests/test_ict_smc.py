@@ -314,94 +314,54 @@ class TestICTSMCSystem(unittest.TestCase):
             self.assertEqual(trades[0]["pnlR"], -1.0)
             self.assertFalse(trades[0]["tp1Hit"])
 
-    def test_trade_logger_calculates_fee_adjusted_stop_loss_pnl(self):
+    def test_trade_logger_records_gross_only_stop_loss_pnl(self):
         import os
         import tempfile
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
             logger = TradeLogger(os.path.join(tmp, "trades.json"))
-            trades = [{
-                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+            trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
                 "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
-                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False,
-                "paperQuantity": 10.0, "entryFeeUsd": 0.59,
-                "feeRateExit": 0.0005, "feeGstRate": 0.18
-            }]
-            logger._update_open_trades(
-                trades, "XAUTUSD",
-                [{"time": 1060, "high": 105.0, "low": 89.0}],
-                current_price=95.0
-            )
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
+            logger._update_open_trades(trades, "XAUTUSD",
+                [{"time": 1060, "high": 105.0, "low": 89.0}], current_price=95.0)
             trade = trades[0]
             self.assertEqual(trade["status"], "SL_HIT")
-            self.assertAlmostEqual(trade["grossPnlR"], -1.0, places=4)
-            self.assertAlmostEqual(trade["feesUsd"], 1.121, places=6)
-            self.assertAlmostEqual(trade["netPnlUsd"], -101.121, places=5)
-            self.assertLess(trade["netPnlR"], trade["grossPnlR"])
-            self.assertIsNone(trade["fundingPnlUsd"])
+            self.assertAlmostEqual(trade["grossPnlR"], -1.0)
+            self.assertAlmostEqual(trade["grossPnlUsd"], -100.0)
+            self.assertNotIn("feesUsd", trade)
+            self.assertNotIn("fundingPnlUsd", trade)
 
-    def test_trade_logger_accounts_for_tp1_partial_exit_fees(self):
+    def test_trade_logger_records_gross_tp1_partial_exit_pnl(self):
         import os
         import tempfile
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
             logger = TradeLogger(os.path.join(tmp, "trades.json"))
-            trades = [{
-                "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+            trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
                 "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
-                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False,
-                "paperQuantity": 10.0, "entryFeeUsd": 0.59,
-                "feeRateExit": 0.0005, "feeGstRate": 0.18
-            }]
-            logger._update_open_trades(
-                trades, "XAUTUSD",
-                [
-                    {"time": 1060, "high": 125.0, "low": 101.0},
-                    {"time": 1120, "high": 110.0, "low": 100.0},
-                ],
-                current_price=100.0
-            )
+                "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
+            logger._update_open_trades(trades, "XAUTUSD", [
+                {"time": 1060, "high": 125.0, "low": 101.0},
+                {"time": 1120, "high": 110.0, "low": 100.0}], current_price=100.0)
             trade = trades[0]
             self.assertEqual(trade["status"], "PARTIAL_TP1_BE")
-            self.assertAlmostEqual(trade["grossPnlR"], 1.0, places=4)
-            self.assertAlmostEqual(trade["feesUsd"], 1.239, places=6)
-            self.assertAlmostEqual(trade["netPnlUsd"], 98.761, places=5)
-            self.assertEqual(trade["fundingStatus"], "NOT_MODELED_NO_CONFIRMED_RATE_FEED")
+            self.assertAlmostEqual(trade["grossPnlR"], 1.0)
+            self.assertAlmostEqual(trade["grossPnlUsd"], 100.0)
+            self.assertNotIn("feesUsd", trade)
+            self.assertNotIn("fundingStatus", trade)
 
-
-    def test_trade_logger_applies_funding_once_and_reconciles_closed_pnl(self):
+    def test_trade_logger_summary_reports_gross_pnl_only(self):
         from ict_smc_system.trade_logger import TradeLogger
-        trades = [{
-            "symbol": "XAUTUSD", "status": "TP_HIT", "direction": "LONG",
-            "openedAt": 1000, "closedAt": 1300, "paperQuantity": 2.0,
-            "entryPrice": 100.0, "initialStopLoss": 90.0,
-            "grossPnlUsd": 20.0, "feesUsd": 1.0, "netPnlUsd": 19.0,
-            "netPnlR": 0.95, "fundingPnlUsd": 0.0, "fundingEventIds": []
-        }]
-        event = {"eventId": "XAUT-1200", "symbol": "XAUTUSD",
-                 "time": 1200, "rate": 0.001, "markPrice": 110.0}
-        self.assertTrue(TradeLogger._apply_funding_events(trades, "XAUTUSD", [event]))
-        self.assertAlmostEqual(trades[0]["fundingPnlUsd"], -0.22, places=6)
-        self.assertAlmostEqual(trades[0]["netPnlUsd"], 18.78, places=6)
-        self.assertFalse(TradeLogger._apply_funding_events(trades, "XAUTUSD", [event]))
-
-    def test_trade_logger_funding_direction_and_snapshot_boundaries(self):
-        from ict_smc_system.trade_logger import TradeLogger
-        trades = [
-            {"symbol": "XAUTUSD", "direction": "SHORT", "openedAt": 1000,
-             "closedAt": None, "paperQuantity": 1.0, "fundingEventIds": []},
-            {"symbol": "XAUTUSD", "direction": "LONG", "openedAt": 1300,
-             "closedAt": None, "paperQuantity": 1.0, "fundingEventIds": []},
-            {"symbol": "XAUTUSD", "direction": "LONG", "openedAt": 1000,
-             "closedAt": 1200, "paperQuantity": 1.0, "fundingEventIds": []},
-        ]
-        event = {"eventId": "snap-1200", "time": 1200, "rate": 0.01, "markPrice": 100.0}
-        TradeLogger._apply_funding_events(trades, "XAUTUSD", [event])
-        self.assertAlmostEqual(trades[0]["fundingPnlUsd"], 1.0)
-        self.assertIsNone(trades[1].get("fundingPnlUsd"))
-        self.assertIsNone(trades[2].get("fundingPnlUsd"))
+        summary = TradeLogger._build_summary([{"status": "TP_HIT", "grossPnlR": 2.0,
+            "grossPnlUsd": 20.0, "feesUsd": 999.0, "netPnlUsd": -979.0}])
+        stats = summary["stats"]
+        self.assertEqual(stats["grossR"], 2.0)
+        self.assertEqual(stats["grossPnlUsd"], 20.0)
+        self.assertNotIn("netR", stats)
+        self.assertNotIn("netPnlUsd", stats)
 
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
