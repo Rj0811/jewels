@@ -1044,7 +1044,7 @@ class QuantAnalyzer:
             manip_sd=execution_manip_sd,
             trend=execution_trend,
         )
-        if execution_tf == "5m":
+        if execution_tf == "5m" and execution_plan is not None:
             execution_plan["executionTimeframe"] = "5m"
             execution_plan["contextTimeframe"] = "4h"
             execution_plan["setupTimeframe"] = "15m" if (tf_candles.get("15m") or tf_candles.get("15M")) else None
