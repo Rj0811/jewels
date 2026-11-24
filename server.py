@@ -332,9 +332,9 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
 
 
 def run_server(port: int = 3000):
-    server_address = ("", port)
+    server_address = ("127.0.0.1", port)
     httpd = ThreadingHTTPServer(server_address, JewelsRequestHandler)
-    logger.info(f"JEWELS Unified Quant Server running at http://localhost:{port}/jewels/index.html")
+    logger.info(f"JEWELS Unified Quant Server running locally at http://127.0.0.1:{port}/jewels/index.html")
     logger.info(f"API Endpoint active at http://localhost:{port}/api/analyze")
     try:
         httpd.serve_forever()
