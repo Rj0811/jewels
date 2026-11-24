@@ -14,6 +14,17 @@ from typing import Dict, List, Any, Optional
 from .telegram_bot import telegram_notifier
 
 
+def resolve_paper_symbol(requested_symbol: Optional[str], configured_symbol: Optional[str] = None) -> str:
+    """Return the configured paper symbol only when it matches the dashboard selection.
+
+    XAUTUSD is the confirmed Jewels dashboard default. Deployments may override it
+    with JEWELS_SYMBOL; a different selected instrument never inherits that default.
+    """
+    configured = (configured_symbol or os.environ.get("JEWELS_SYMBOL") or "XAUTUSD").strip().upper()
+    requested = (requested_symbol or "").strip().upper()
+    return configured if requested and requested == configured else ""
+
+
 class TradeLogger:
     """Thread-safe JSON trade journal with automatic TP/SL outcome tracking."""
 
