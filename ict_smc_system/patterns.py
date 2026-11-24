@@ -33,6 +33,8 @@ class SwingPoint:
     timestamp: pd.Timestamp
     price: float
     type: SwingType
+    confirmed_index: Optional[int] = None
+    confirmed_time: Optional[pd.Timestamp] = None
     broken: bool = False
     broken_by_time: Optional[pd.Timestamp] = None
 
@@ -220,7 +222,9 @@ class SMCPatternEngine:
                     index=i,
                     timestamp=timestamps[i],
                     price=float(curr_h),
-                    type=SwingType.HIGH
+                    type=SwingType.HIGH,
+                    confirmed_index=i + rb,
+                    confirmed_time=timestamps[i + rb]
                 ))
 
             # Check Swing Low
@@ -239,7 +243,9 @@ class SMCPatternEngine:
                     index=i,
                     timestamp=timestamps[i],
                     price=float(curr_l),
-                    type=SwingType.LOW
+                    type=SwingType.LOW,
+                    confirmed_index=i + rb,
+                    confirmed_time=timestamps[i + rb]
                 ))
 
         swings.sort(key=lambda s: s.index)
@@ -336,7 +342,7 @@ class SMCPatternEngine:
             disp_ratio = body_size / curr_atr if curr_atr > 0 else 1.0
 
             # 1. Bullish MSS: Candle closes above the most recent unviolated Swing High
-            prior_highs = [s for s in swing_highs if s.index < i and not s.broken]
+            prior_highs = [s for s in swing_highs if (s.confirmed_index if s.confirmed_index is not None else s.index) < i and not s.broken]
             if prior_highs:
                 target_high = prior_highs[-1]
                 # Break confirmed by close and displacement
@@ -353,7 +359,7 @@ class SMCPatternEngine:
                     ))
 
             # 2. Bearish MSS: Candle closes below the most recent unviolated Swing Low
-            prior_lows = [s for s in swing_lows if s.index < i and not s.broken]
+            prior_lows = [s for s in swing_lows if (s.confirmed_index if s.confirmed_index is not None else s.index) < i and not s.broken]
             if prior_lows:
                 target_low = prior_lows[-1]
                 if curr_c < target_low.price and disp_ratio >= self.displacement_threshold and curr_c < curr_o:
