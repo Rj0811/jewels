@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 
 from ict_smc_system.trade_logger import resolve_paper_symbol
+from ict_smc_system.analyzer import _select_post_choch_fvg_retest
 from server import is_allowed_delta_proxy_url
 
 from ict_smc_system import (
@@ -46,6 +47,46 @@ class TestDeltaProxyAllowlist(unittest.TestCase):
         self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/XAUTUSD/extra"))
         self.assertFalse(is_allowed_delta_proxy_url("https://api.india.delta.exchange/v2/tickers/%2Fetc%2Fpasswd"))
         self.assertFalse(is_allowed_delta_proxy_url(None))
+
+
+class TestPostChochFvgRetest(unittest.TestCase):
+
+    def setUp(self):
+        self.times = pd.date_range("2026-11-01", periods=5, freq="5min", tz="UTC")
+        self.fvg = {"type": "bullish", "low": 100.0, "high": 102.0, "midPrice": 101.0,
+                    "time": int(self.times[1].timestamp()), "broken": False, "mitigated": False}
+        self.choch = {"type": "CHoCH", "direction": "bullish",
+                      "time": int(self.times[0].timestamp()),
+                      "startTime": int((self.times[0] - pd.Timedelta(minutes=10)).timestamp())}
+        self.df = pd.DataFrame({
+            "open": [99.0, 103.0, 102.5, 101.0, 101.2],
+            "high": [100.0, 104.0, 103.0, 102.0, 103.0],
+            "low": [98.0, 102.5, 100.5, 100.2, 100.8],
+            "close": [99.5, 103.5, 101.0, 101.1, 102.2],
+        }, index=self.times)
+
+    def test_accepts_fvg_created_after_choch_retested_then_rejected(self):
+        selected = _select_post_choch_fvg_retest(self.df, [self.fvg], self.choch, "bullish")
+        self.assertEqual(selected, self.fvg)
+
+    def test_rejects_fvg_that_predates_choch_even_if_start_time_is_earlier(self):
+        old_fvg = {**self.fvg, "time": int((self.times[0] - pd.Timedelta(minutes=1)).timestamp())}
+        self.assertIsNone(_select_post_choch_fvg_retest(self.df, [old_fvg], self.choch, "bullish"))
+
+    def test_rejects_fvg_without_a_post_creation_retest(self):
+        no_retest = self.df.copy()
+        no_retest.loc[self.times[2]:, "low"] = 102.1
+        no_retest.loc[self.times[2]:, "high"] = 104.0
+        self.assertIsNone(_select_post_choch_fvg_retest(no_retest, [self.fvg], self.choch, "bullish"))
+
+    def test_rejects_retest_without_directional_rejection_close(self):
+        no_rejection = self.df.copy()
+        no_rejection.loc[self.times[-1], ["open", "close"]] = [102.5, 101.2]
+        self.assertIsNone(_select_post_choch_fvg_retest(no_rejection, [self.fvg], self.choch, "bullish"))
+
+    def test_rejects_broken_or_mitigated_fvg(self):
+        self.assertIsNone(_select_post_choch_fvg_retest(self.df, [{**self.fvg, "broken": True}], self.choch, "bullish"))
+        self.assertIsNone(_select_post_choch_fvg_retest(self.df, [{**self.fvg, "mitigated": True}], self.choch, "bullish"))
 
 
 class TestICTSMCSystem(unittest.TestCase):
