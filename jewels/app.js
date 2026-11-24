@@ -2124,7 +2124,7 @@ const JewelsApp = (() => {
 
     if (countEl) countEl.textContent = String(stats.total || trades.length || 0);
     if (statsEl) {
-      const grossR = Number(stats.grossR ?? stats.netR ?? 0);
+      const grossR = Number(stats.grossR ?? 0);
       const grossStr = (grossR >= 0 ? '+' : '') + grossR.toFixed(2) + 'R';
       const winPct = (stats.wins || 0) + (stats.losses || 0) > 0 ? `${stats.winRate}%` : '—';
       const grossUsd = Number(stats.grossPnlUsd || 0).toFixed(2);
@@ -2139,10 +2139,10 @@ const JewelsApp = (() => {
     listEl.innerHTML = trades.slice(0, 40).map(t => {
       const st = t.status || 'OPEN';
       const cls = st === 'TP_HIT' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
-      const resultR = Number(t.netPnlR !== undefined ? t.netPnlR : t.pnlR || 0);
+      const resultR = Number(t.grossPnlR !== undefined ? t.grossPnlR : t.pnlR || 0);
       const badgeTxt = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE'
-        ? `${st === 'TP_HIT' ? 'TP' : 'TP1/BE'} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R net`
-        : (st === 'SL_HIT' ? `SL ${resultR.toFixed(2)}R net` : 'OPEN');
+        ? `${st === 'TP_HIT' ? 'TP' : 'TP1/BE'} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R gross`
+        : (st === 'SL_HIT' ? `SL ${resultR.toFixed(2)}R gross` : 'OPEN');
       const dirColor = t.direction === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
       const tsMs = (t.openedAt || t.triggerTime || 0) * 1000;
       const timeStr = tsMs > 0 ? new Date(tsMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
@@ -2153,7 +2153,7 @@ const JewelsApp = (() => {
             <span class="trade-status-badge ${cls}">${badgeTxt}</span>
           </div>
           <div class="trade-log-prices">E: ${formatPrice(t.entryPrice)} | SL: ${formatPrice(t.stopLoss)} | TP: ${formatPrice(t.takeProfit)} (${t.riskReward}R)</div>
-          <div class="trade-log-meta">${timeStr} IST · ${t.htfZone || 'POI'} → ${t.ltfTrigger || 'MSS'}${t.status !== 'OPEN' && t.feesUsd !== undefined ? ` · fees ${Number(t.feesUsd).toFixed(2)}` : ''}</div>
+          <div class="trade-log-meta">${timeStr} IST · ${t.htfZone || 'POI'} → ${t.ltfTrigger || 'MSS'}</div>
         </div>
       `;
     }).join('');
