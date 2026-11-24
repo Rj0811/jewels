@@ -294,8 +294,10 @@ class SMCBacktester:
 
         # Drawdown calculation
         cum_r = trades_df['r_multiple'].cumsum()
-        running_max = np.maximum.accumulate(cum_r)
-        drawdown = running_max - cum_r
+        # Include starting equity (0R) in the running peak so an initial loss
+        # is counted as drawdown rather than becoming the new high-water mark.
+        running_max = np.maximum.accumulate(np.concatenate(([0.0], cum_r.to_numpy())))[1:]
+        drawdown = running_max - cum_r.to_numpy()
         max_dd_r = float(drawdown.max()) if len(drawdown) > 0 else 0.0
 
         avg_bars = float(trades_df['bars_held'].mean()) if total_trades > 0 else 0.0
