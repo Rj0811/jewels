@@ -26,6 +26,80 @@ from ict_smc_system import (
 
 
 
+class TestContinuationStrategyEngine(unittest.TestCase):
+
+    def _inputs(self, direction="bullish"):
+        import pandas as pd
+        index = pd.date_range("2026-03-01", periods=5, freq="5min", tz="UTC")
+        if direction == "bullish":
+            rows = [
+                {"open": 100, "high": 101, "low": 99, "close": 100},
+                {"open": 100, "high": 103, "low": 100, "close": 102},
+                {"open": 102, "high": 106, "low": 102, "close": 105},
+                {"open": 103, "high": 104, "low": 101, "close": 102},
+                {"open": 103, "high": 106, "low": 102.5, "close": 105.5},
+            ]
+            zone = {"type": "bullish", "low": 101, "high": 102,
+                    "time": int(index[2].timestamp()), "tf": "15m"}
+            pool = {"type": "buy_side", "price": 116, "swept": False}
+        else:
+            rows = [
+                {"open": 100, "high": 101, "low": 99, "close": 100},
+                {"open": 100, "high": 100, "low": 97, "close": 98},
+                {"open": 98, "high": 98, "low": 94, "close": 95},
+                {"open": 97, "high": 99, "low": 96, "close": 98},
+                {"open": 97, "high": 97.5, "low": 94, "close": 94.5},
+            ]
+            zone = {"type": "bearish", "low": 98, "high": 99,
+                    "time": int(index[2].timestamp()), "tf": "15m"}
+            pool = {"type": "sell_side", "price": 84, "swept": False}
+        frame = pd.DataFrame(rows, index=index)
+        bos = {"type": "BOS", "direction": direction,
+               "index": 1, "time": int(index[1].timestamp())}
+        return {
+            "current_tf": "5m", "current_price": float(frame.close.iloc[-1]),
+            "current_df": frame,
+            "current_res": {"structure": {"events": [bos]},
+                            "liquidityPools": [pool]},
+            "mtf_obs": [], "mtf_fvgs": [zone], "curr_atr": 0.1,
+        }
+
+    def test_bullish_continuation_uses_bos_without_choch(self):
+        from ict_smc_system.continuation_engine import ContinuationStrategyEngine
+        engine = ContinuationStrategyEngine()
+        plan = engine.generate_signal(**self._inputs("bullish"))
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan["setupType"], "LONG")
+        self.assertEqual(plan["status"], "TRIGGERED_CONTINUATION")
+        self.assertGreaterEqual(float(plan["riskReward"].split()[0]), 2.0)
+        self.assertIn("BOS", plan["ltfTrigger"])
+        self.assertNotIn("CHoCH", plan["rationale"])
+
+    def test_bearish_continuation_uses_bos_without_choch(self):
+        from ict_smc_system.continuation_engine import ContinuationStrategyEngine
+        plan = ContinuationStrategyEngine().generate_signal(**self._inputs("bearish"))
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan["setupType"], "SHORT")
+        self.assertGreaterEqual(float(plan["riskReward"].split()[0]), 2.0)
+
+    def test_continuation_rejects_choch_only_and_missing_target(self):
+        from ict_smc_system.continuation_engine import ContinuationStrategyEngine
+        engine = ContinuationStrategyEngine()
+        inputs = self._inputs("bullish")
+        inputs["current_res"]["structure"]["events"][0]["type"] = "CHoCH"
+        self.assertIsNone(engine.generate_signal(**inputs))
+        inputs = self._inputs("bullish")
+        inputs["current_res"]["liquidityPools"] = []
+        self.assertIsNone(engine.generate_signal(**inputs))
+
+    def test_continuation_rejects_zone_created_before_bos(self):
+        from ict_smc_system.continuation_engine import ContinuationStrategyEngine
+        inputs = self._inputs("bullish")
+        inputs["mtf_fvgs"][0]["time"] = inputs["current_res"]["structure"]["events"][0]["time"] - 60
+        self.assertIsNone(ContinuationStrategyEngine().generate_signal(**inputs))
+
+
+
 class TestIndependentReversalEngine(unittest.TestCase):
 
     def _frame(self, rows):
