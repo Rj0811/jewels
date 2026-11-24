@@ -414,7 +414,7 @@ def build_execution_plan(
             entry = current_price
             ltf_tag = f"{current_tf} {trigger_ev['type']} + FVG retest rejection"
             atr_pad = max(curr_atr * 0.25, current_price * 0.00015)
-            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH", "LTF FVG", "FVG retest rejection"]
+            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH", "LTF FVG retest rejection"]
             if rf["low"] <= current_price <= rf["high"]:
                 entry = current_price
             elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
