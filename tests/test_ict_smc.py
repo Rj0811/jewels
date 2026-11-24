@@ -363,6 +363,28 @@ class TestICTSMCSystem(unittest.TestCase):
         self.assertNotIn("netR", stats)
         self.assertNotIn("netPnlUsd", stats)
 
+
+    def test_trade_logger_uses_safe_paper_notional_default(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        from ict_smc_system.trade_logger import TradeLogger
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            with patch.dict(os.environ, {"JEWELS_PAPER_NOTIONAL_USD": "not-a-number"}):
+                result = logger.process_analysis(
+                    symbol="XAUTUSD", current_tf="5m", current_price=100.0,
+                    candles=[], kill_zone="Test",
+                    execution_plan={
+                        "status": "TRIGGERED", "setupType": "LONG",
+                        "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
+                        "riskReward": 3.0, "timestamp": 1000, "triggerTime": 1000
+                    }
+                )
+            self.assertIsNotNone(result["activeTrade"])
+            self.assertEqual(result["activeTrade"]["paperQuantity"], 10.0)
+
     def test_trade_logger_rejects_invalid_directional_levels(self):
         import os
         import tempfile
