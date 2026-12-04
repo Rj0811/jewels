@@ -35,7 +35,8 @@ class OpportunityRiskManager:
         for signal in signals:
             if not signal.status.startswith("TRIGGERED") or not self._valid(signal):
                 continue
-            if signal.risk_reward is None or signal.risk_reward < self.min_rr:
+            min_required_rr = 1.5 if signal.strategy == "scalping" else (1.8 if signal.status in ("TRIGGERED_MSNR", "TRIGGERED_PO3_REVERSAL", "TRIGGERED_CONTINUATION") else self.min_rr)
+            if signal.risk_reward is None or signal.risk_reward < min_required_rr:
                 continue
             key = (signal.strategy, signal.direction, signal.trigger_time,
                    signal.execution_timeframe, signal.entry_price, signal.stop_loss)

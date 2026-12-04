@@ -27,6 +27,7 @@ import os
 from .continuation_engine import ContinuationStrategyEngine
 from .scalping_engine import ScalpingStrategyEngine
 from .regime_engine import DataDrivenTradeScorer
+from .pro_trader_brain import ProTraderBrain
 from .opportunity_manager import OpportunityRiskManager
 
 
@@ -607,6 +608,7 @@ class QuantAnalyzer:
             fvg_min_gap_pct=0.00015
         )
         self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
+        self.pro_brain = ProTraderBrain()
         self.trade_scorer = DataDrivenTradeScorer()
         csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "xauusd_6m_simulation_trades.csv")
         self.trade_scorer.fit_from_csv(csv_path)
@@ -1151,10 +1153,15 @@ class QuantAnalyzer:
                             zone_res = self.analyze_tf(zone_df, zone_tf)
                             cont_fvgs.extend([dict(z, tf=zone_tf) for z in zone_res.get("fvg", [])])
                             cont_obs.extend([dict(z, tf=zone_tf) for z in zone_res.get("orderBlocks", [])])
+                blocking_pois = [
+                    p for p in (mtf_order_blocks + mtf_fvg)
+                    if not p.get("broken", False) and not p.get("mitigated", False)
+                ]
                 continuation_plan = ContinuationStrategyEngine().generate_signal(
                     current_tf="5m", current_price=float(cont_df["close"].iloc[-1]),
                     current_df=cont_df, current_res=cont_res,
-                    mtf_obs=cont_obs, mtf_fvgs=cont_fvgs, curr_atr=cont_atr
+                    mtf_obs=cont_obs, mtf_fvgs=cont_fvgs, curr_atr=cont_atr,
+                    blocking_pois=blocking_pois,
                 )
                 cont_signal = StrategySignal.from_execution_plan(continuation_plan, strategy="continuation")
                 if cont_signal:
@@ -1171,16 +1178,19 @@ class QuantAnalyzer:
                 scalp_res = self.analyze_tf(scalp_df, "1m")
                 scalp_atr_series = self.engine.compute_atr(scalp_df).ffill()
                 scalp_atr = float(scalp_atr_series.iloc[-1]) if len(scalp_atr_series) and not np.isnan(scalp_atr_series.iloc[-1]) else 0.0
+                blocking_pois = [
+                    p for p in (mtf_order_blocks + mtf_fvg)
+                    if not p.get("broken", False) and not p.get("mitigated", False)
+                ]
                 scalp_plan = ScalpingStrategyEngine().generate_signal(
                     context_5m=context_res, setup_3m=setup_res,
                     execution_1m_df=scalp_df, execution_1m=scalp_res,
-                    current_price=float(scalp_df["close"].iloc[-1]), curr_atr=scalp_atr
+                    current_price=float(scalp_df["close"].iloc[-1]), curr_atr=scalp_atr,
+                    blocking_pois=blocking_pois,
                 )
                 scalp_signal = StrategySignal.from_execution_plan(scalp_plan, strategy="scalping")
                 if scalp_signal:
                     strategy_signals.append(scalp_signal)
-
-        opportunity_candidates = OpportunityRiskManager().aggregate(strategy_signals)
 
         # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
         narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
@@ -1203,11 +1213,48 @@ class QuantAnalyzer:
                 "drawOnLiquidity": narrative_obj.draw_on_liquidity
             }
 
+        # H. Pro-Trader Situational Brain (PO3 Midnight Fibs, Trend OTE, Fresh MSNR, Key-Level Scalp)
+        pro_eval = self.pro_brain.evaluate(
+            current_tf=execution_tf,
+            current_df=execution_df,
+            current_res=execution_res,
+            curr_atr=curr_atr,
+            all_obs=current_res.get("orderBlocks", []) + mtf_order_blocks,
+            all_fvgs=current_res.get("fvg", []) + mtf_fvg,
+            all_liquidity=execution_liquidity,
+            all_msnr=execution_msnr,
+            narrative=narrative_dict,
+            kz_dict=kz_dict,
+        )
+        existing_strategies = {s.strategy for s in strategy_signals if s.status.startswith("TRIGGERED")}
+        for cand in pro_eval.get("candidates", []):
+            cand_strat = str(cand.get("strategy", "reversal"))
+            if cand_strat not in existing_strategies:
+                cand_signal = StrategySignal.from_execution_plan(cand, strategy=cand_strat)
+                if cand_signal:
+                    strategy_signals.append(cand_signal)
+                    existing_strategies.add(cand_strat)
+
+        if (execution_plan is None or not str(execution_plan.get("status", "")).startswith("TRIGGERED")) and pro_eval.get("bestPlan"):
+            execution_plan = pro_eval["bestPlan"]
+
+        opportunity_candidates = OpportunityRiskManager().aggregate(strategy_signals)
+
         # Attach learned winProbability to executionPlan and strategySignals
+        def _safe_rr_float(val: Any) -> float:
+            if isinstance(val, (int, float)):
+                return float(val)
+            if isinstance(val, str):
+                try:
+                    return float(val.upper().replace("R", "").strip())
+                except ValueError:
+                    return 2.0
+            return 2.0
+
         hour_utc = int(pd.Timestamp(current_df.index[-1]).hour) if len(current_df) > 0 else 12
         if execution_plan and execution_plan.get("entryPrice") and execution_plan.get("stopLoss"):
             execution_plan["winProbability"] = self.trade_scorer.predict_win_probability(
-                float(execution_plan.get("riskReward") or 2.0),
+                _safe_rr_float(execution_plan.get("riskReward")),
                 float(execution_plan["entryPrice"]),
                 float(execution_plan["stopLoss"]),
                 str(execution_plan.get("setupType", "BUY")),
@@ -1219,7 +1266,7 @@ class QuantAnalyzer:
             s_dict = signal.to_dict()
             if s_dict.get("entryPrice") and s_dict.get("stopLoss"):
                 s_dict["winProbability"] = self.trade_scorer.predict_win_probability(
-                    float(s_dict.get("riskReward") or 2.0),
+                    _safe_rr_float(s_dict.get("riskReward")),
                     float(s_dict["entryPrice"]),
                     float(s_dict["stopLoss"]),
                     str(s_dict.get("direction", "BUY")),
@@ -1230,6 +1277,7 @@ class QuantAnalyzer:
         return {
             "status": "ok",
             "engine": "python_ict_smc",
+            "proTraderContext": pro_eval.get("context"),
             "currentTF": current_tf,
             "currentPrice": current_price,
             "structure": current_res["structure"],

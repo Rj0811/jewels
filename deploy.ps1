@@ -21,6 +21,7 @@ Write-Host "📦 Syncing all project files..." -ForegroundColor Yellow
     "$LOCAL\server.py" `
     "$LOCAL\run_system.py" `
     "$LOCAL\run_xauusd_simulation.py" `
+    "$LOCAL\xauusd_6m_simulation_trades.csv" `
     "${REMOTE}:${DEST}/"
 
 if ($LASTEXITCODE -ne 0) {

@@ -296,7 +296,8 @@ class TradeLogger:
                     ) or (
                         entry > 0 and direction == "SHORT" and tp < entry < sl
                     )
-                    if levels_valid and rr >= 2.0:
+                    min_rr = 1.5 if str(signal.get("strategy", "")) == "scalping" else 1.8
+                    if levels_valid and rr >= min_rr:
                         candidate = dict(signal)
                         candidate["riskReward"] = rr
                         valid_candidates.append(candidate)
@@ -345,7 +346,8 @@ class TradeLogger:
                     entry > 0 and direction == "SHORT" and tp < entry < sl
                 )
 
-                if direction in {"LONG", "SHORT"} and valid_levels and rr_num >= 2.0:
+                min_rr = 1.5 if selected_strategy == "scalping" else 1.8
+                if direction in {"LONG", "SHORT"} and valid_levels and rr_num >= min_rr:
                     sig_key = f"{symbol}|{current_tf}|{direction}|{trig_time}|{round(sl, 2)}"
                     already_logged = any(t.get("sigKey") == sig_key for t in trades)
 
