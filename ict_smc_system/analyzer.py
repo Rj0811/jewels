@@ -610,8 +610,10 @@ class QuantAnalyzer:
         self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
         self.pro_brain = ProTraderBrain()
         self.trade_scorer = DataDrivenTradeScorer()
-        csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "xauusd_6m_simulation_trades.csv")
-        self.trade_scorer.fit_from_csv(csv_path)
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        csv_path = os.path.join(root_dir, "xauusd_6m_simulation_trades.csv")
+        journal_path = os.path.join(root_dir, "logs", "trades.json")
+        self.trade_scorer.fit_from_csv(csv_path, journal_path=journal_path)
         self.reversal_engine = ReversalStrategyEngine()
 
     def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:

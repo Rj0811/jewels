@@ -3,6 +3,7 @@
 Learns setup weights directly from historical trade outcomes (e.g.
 xauusd_6m_simulation_trades.csv) instead of using hardcoded manual weights.
 """
+import json
 import math
 import os
 from typing import Any, Dict, List, Optional
@@ -49,33 +50,53 @@ class DataDrivenTradeScorer:
         z = np.clip(z, -30.0, 30.0)
         return 1.0 / (1.0 + np.exp(-z))
 
-    def fit_from_csv(self, csv_path: str) -> Dict[str, Any]:
-        """Train model weights from a historical trade CSV."""
-        if not os.path.exists(csv_path):
-            return {"fitted": False, "reason": "csv_not_found"}
-
-        df = pd.read_csv(csv_path)
-        if df.empty or "r_multiple" not in df.columns:
-            return {"fitted": False, "reason": "invalid_csv"}
-
-        df = df[df["is_closed"] == True].copy()
-        if len(df) < 10:
-            return {"fitted": False, "reason": "insufficient_samples"}
-
+    def fit_from_csv(self, csv_path: str, journal_path: Optional[str] = None) -> Dict[str, Any]:
+        """Train model weights from historical trade CSV plus closed live paper trades."""
         X_rows: List[List[float]] = []
         y_rows: List[float] = []
-        for _, row in df.iterrows():
-            sl = float(row.get("initial_sl") or row.get("stop_loss") or 0.0)
-            entry = float(row.get("entry_price") or 0.0)
-            rr = float(row.get("planned_rr") or 2.0)
-            if entry <= 0 or sl <= 0:
-                continue
-            ts = pd.to_datetime(row["entry_time"], utc=True, errors="coerce")
-            hour = int(ts.hour) if pd.notna(ts) else 12
-            X_rows.append(
-                self._extract_features(rr, entry, sl, str(row.get("signal_type", "BUY")), hour)
-            )
-            y_rows.append(1.0 if float(row["r_multiple"]) > 0 else 0.0)
+
+        if os.path.exists(csv_path):
+            df = pd.read_csv(csv_path)
+            if not df.empty and "r_multiple" in df.columns:
+                df = df[df["is_closed"] == True].copy()
+                for _, row in df.iterrows():
+                    sl = float(row.get("initial_sl") or row.get("stop_loss") or 0.0)
+                    entry = float(row.get("entry_price") or 0.0)
+                    rr = float(row.get("planned_rr") or 2.0)
+                    if entry <= 0 or sl <= 0:
+                        continue
+                    ts = pd.to_datetime(row["entry_time"], utc=True, errors="coerce")
+                    hour = int(ts.hour) if pd.notna(ts) else 12
+                    X_rows.append(
+                        self._extract_features(rr, entry, sl, str(row.get("signal_type", "BUY")), hour)
+                    )
+                    y_rows.append(1.0 if float(row["r_multiple"]) > 0 else 0.0)
+
+        if journal_path and os.path.exists(journal_path):
+            try:
+                with open(journal_path, "r", encoding="utf-8") as f:
+                    journal = json.load(f)
+                if isinstance(journal, list):
+                    for tr in journal:
+                        if tr.get("status") not in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE"):
+                            continue
+                        entry = float(tr.get("entryPrice") or 0.0)
+                        sl = float(tr.get("initialStopLoss") or tr.get("stopLoss") or 0.0)
+                        rr = float(tr.get("riskReward") or 2.0)
+                        if entry <= 0 or sl <= 0:
+                            continue
+                        ts = pd.to_datetime(tr.get("openedAtIso"), utc=True, errors="coerce")
+                        hour = int(ts.hour) if pd.notna(ts) else 12
+                        pnl_r = float(tr.get("grossPnlR", tr.get("pnlR", 0.0)))
+                        X_rows.append(
+                            self._extract_features(rr, entry, sl, str(tr.get("direction", "LONG")), hour)
+                        )
+                        y_rows.append(1.0 if pnl_r > 0 else 0.0)
+            except Exception:
+                pass
+
+        if len(X_rows) < 10:
+            return {"fitted": False, "reason": "insufficient_samples"}
 
         X = np.asarray(X_rows, dtype=float)
         y = np.asarray(y_rows, dtype=float)
