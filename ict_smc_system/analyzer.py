@@ -23,8 +23,10 @@ from .patterns import (
 from .msnr import MSNREngine, MSNRStatus
 from .data_engine import DailyNarrativeEngine
 from .strategy_signal import StrategySignal
+import os
 from .continuation_engine import ContinuationStrategyEngine
 from .scalping_engine import ScalpingStrategyEngine
+from .regime_engine import DataDrivenTradeScorer
 from .opportunity_manager import OpportunityRiskManager
 
 
@@ -605,6 +607,9 @@ class QuantAnalyzer:
             fvg_min_gap_pct=0.00015
         )
         self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
+        self.trade_scorer = DataDrivenTradeScorer()
+        csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "xauusd_6m_simulation_trades.csv")
+        self.trade_scorer.fit_from_csv(csv_path)
         self.reversal_engine = ReversalStrategyEngine()
 
     def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:
@@ -1198,6 +1203,30 @@ class QuantAnalyzer:
                 "drawOnLiquidity": narrative_obj.draw_on_liquidity
             }
 
+        # Attach learned winProbability to executionPlan and strategySignals
+        hour_utc = int(pd.Timestamp(current_df.index[-1]).hour) if len(current_df) > 0 else 12
+        if execution_plan and execution_plan.get("entryPrice") and execution_plan.get("stopLoss"):
+            execution_plan["winProbability"] = self.trade_scorer.predict_win_probability(
+                float(execution_plan.get("riskReward") or 2.0),
+                float(execution_plan["entryPrice"]),
+                float(execution_plan["stopLoss"]),
+                str(execution_plan.get("setupType", "BUY")),
+                hour_utc,
+            )
+
+        serialized_signals = []
+        for signal in strategy_signals:
+            s_dict = signal.to_dict()
+            if s_dict.get("entryPrice") and s_dict.get("stopLoss"):
+                s_dict["winProbability"] = self.trade_scorer.predict_win_probability(
+                    float(s_dict.get("riskReward") or 2.0),
+                    float(s_dict["entryPrice"]),
+                    float(s_dict["stopLoss"]),
+                    str(s_dict.get("direction", "BUY")),
+                    hour_utc,
+                )
+            serialized_signals.append(s_dict)
+
         return {
             "status": "ok",
             "engine": "python_ict_smc",
@@ -1229,7 +1258,7 @@ class QuantAnalyzer:
             "msnr": msnr_summary,
             "dailyNarrative": narrative_dict,
             "executionPlan": execution_plan,
-            "strategySignals": [signal.to_dict() for signal in strategy_signals],
+            "strategySignals": serialized_signals,
             "opportunityCandidates": opportunity_candidates,
             "strategyEngineStatus": {
                 "reversal": "evaluated",

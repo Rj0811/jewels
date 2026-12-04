@@ -38,6 +38,7 @@ class ContinuationStrategyEngine:
         mtf_obs: Optional[List[Dict[str, Any]]] = None,
         mtf_fvgs: Optional[List[Dict[str, Any]]] = None,
         curr_atr: float = 0.0,
+        blocking_pois: Optional[List[Dict[str, Any]]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Return a triggered continuation plan, or None when confirmation is absent."""
         if current_df is None or len(current_df) < 3 or current_price <= 0:
@@ -112,12 +113,35 @@ class ContinuationStrategyEngine:
                 if not retested or not confirmed:
                     continue
 
+                # Use 50% zone midpoint limit entry if the confirmation candle displaced far beyond the zone
                 entry = float(current_price)
+                if curr_atr > 0 and candle_range > curr_atr * 1.2:
+                    if is_long and z_high < current_price:
+                        entry = float(midpoint)
+                    elif (not is_long) and z_low > current_price:
+                        entry = float(midpoint)
+
                 atr_pad = max(float(curr_atr) * 0.2, entry * 0.00015)
                 stop = z_low - atr_pad if is_long else z_high + atr_pad
                 risk = entry - stop if is_long else stop - entry
                 if risk <= 0:
                     continue
+
+                # Reject if an opposing unmitigated HTF POI sits directly in front of entry
+                if blocking_pois:
+                    blocked = False
+                    for bp in blocking_pois:
+                        bp_dir = str(bp.get("direction", "")).lower()
+                        bp_low = float(bp.get("low", bp.get("price", 0)))
+                        bp_high = float(bp.get("high", bp.get("price", 0)))
+                        if is_long and bp_dir == "bearish" and entry < bp_low <= entry + risk * 0.5:
+                            blocked = True
+                            break
+                        if (not is_long) and bp_dir == "bullish" and entry - risk * 0.5 <= bp_high < entry:
+                            blocked = True
+                            break
+                    if blocked:
+                        continue
 
                 # Use a visible opposing liquidity pool as target. Do not invent a
                 # fallback target when structure offers no target with the required RR.

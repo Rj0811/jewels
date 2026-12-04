@@ -73,7 +73,15 @@ class MSNREngine:
         valleys: List[Dict[str, Any]] = []
 
         # 1. Detect A-Shape (Resistance) and V-Shape (Support) junctions
-        dep_pct = 0.0020  # Minimum 0.20% departure required to confirm a genuine swing
+        # Use ATR(14)-normalized departure so MSNR adapts across 1m, 15m, 1h, and 4h timeframes
+        prev_closes = np.roll(closes, 1)
+        prev_closes[0] = closes[0]
+        tr = np.maximum(
+            highs - lows,
+            np.maximum(np.abs(highs - prev_closes), np.abs(lows - prev_closes))
+        )
+        atr_series = pd.Series(tr).rolling(14, min_periods=1).mean().values
+        dep_pct = 0.0020  # Fallback minimum departure percentage
 
         for i in range(2, n - 2):
             prev_bull = closes[i - 1] > opens[i - 1]
@@ -93,11 +101,13 @@ class MSNREngine:
 
                     # Evaluate departure and subsequent price action
                     departed = False
-                    dep_threshold = body_line * (1 - dep_pct)
+                    atr_dep = max(float(atr_series[i]) * 0.8, body_line * 0.0005) if atr_series[i] > 0 else body_line * dep_pct
+                    dep_threshold = body_line - atr_dep
                     test_count = 0
                     in_zone = False
                     broken = False
                     broken_t = None
+                    break_idx = i + 1
 
                     for k in range(i + 1, n):
                         if not departed:
@@ -115,6 +125,7 @@ class MSNREngine:
                             if closes[k] > wick_line:
                                 broken = True
                                 broken_t = times[k]
+                                break_idx = k
                                 break
 
                     # Must have confirmed departure away from the peak to qualify as a key level
@@ -134,7 +145,6 @@ class MSNREngine:
                         rbs_tests = 0
                         rbs_in_zone = False
                         rbs_broken = False
-                        break_idx = list(times).index(broken_t) if broken_t in times else k
                         for m in range(break_idx + 1, n):
                             touching_rbs = lows[m] <= body_line * (1 + self.rel_tolerance)
                             if touching_rbs and not rbs_in_zone:

@@ -41,6 +41,7 @@ class ScalpingStrategyEngine:
         execution_1m: Dict[str, Any],
         current_price: float,
         curr_atr: float,
+        blocking_pois: Optional[list] = None,
     ) -> Optional[Dict[str, Any]]:
         if execution_1m_df is None or len(execution_1m_df) < 4 or current_price <= 0 or curr_atr <= 0:
             return None
@@ -118,12 +119,30 @@ class ScalpingStrategyEngine:
         if not retest or not rejected:
             return None
 
+        # Use 50% FVG midpoint limit entry if the confirmation candle displaced far beyond the zone
         entry = float(current_price)
+        if candle_range > curr_atr * 1.2:
+            if is_long and z_high < current_price:
+                entry = float(midpoint)
+            elif (not is_long) and z_low > current_price:
+                entry = float(midpoint)
+
         pad = max(curr_atr * 0.15, entry * 0.0001)
         stop = z_low - pad if is_long else z_high + pad
         risk = entry - stop if is_long else stop - entry
         if risk <= 0:
             return None
+
+        # Reject if an opposing unmitigated HTF POI sits directly in front of entry
+        if blocking_pois:
+            for bp in blocking_pois:
+                bp_dir = str(bp.get("direction", "")).lower()
+                bp_low = float(bp.get("low", bp.get("price", 0)))
+                bp_high = float(bp.get("high", bp.get("price", 0)))
+                if is_long and bp_dir == "bearish" and entry < bp_low <= entry + risk * 0.5:
+                    return None
+                if (not is_long) and bp_dir == "bullish" and entry - risk * 0.5 <= bp_high < entry:
+                    return None
 
         pools = [
             p for p in (execution_1m or {}).get("liquidityPools", [])

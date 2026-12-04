@@ -59,10 +59,7 @@ class OpportunityRiskManager:
             return None
         if trades_today >= self.max_trades_per_day or in_cooldown:
             return None
-        open_directions = set(open_directions or [])
         for candidate in candidates:
-            if open_directions and candidate["direction"] not in open_directions:
-                continue
             approved = dict(candidate)
             approved["riskApproved"] = True
             return approved
