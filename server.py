@@ -58,6 +58,7 @@ def is_allowed_delta_proxy_url(target_url):
 # Initialize Python Quant Analyzer & Persistent Trade Logger Singletons
 analyzer = QuantAnalyzer()
 trade_logger = TradeLogger(os.path.join(BASE_DIR, "logs", "trades.json"))
+scanner_status = {"active": False, "scanCount": 0, "lastScanAt": None, "lastScanPrice": None, "lastPlaybook": None}
 
 
 class JewelsRequestHandler(SimpleHTTPRequestHandler):
@@ -94,7 +95,8 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
             resp = {
                 "status": "ok",
                 "engine": "Python ict_smc_system Core v1.0",
-                "message": "Unified Quant Engine Connected"
+                "message": "Unified Quant Engine Connected",
+                "scanner": dict(scanner_status),
             }
             self.wfile.write(json.dumps(resp).encode("utf-8"))
             return
@@ -419,6 +421,7 @@ def _background_scanner_loop(interval_seconds: int = 60):
     """Continuously scan XAUTUSD in the background so signals & Telegram alerts run 24/7."""
     symbol = (os.environ.get("JEWELS_SYMBOL") or "XAUTUSD").strip().upper()
     delta_sym = f"MARK:{symbol}"
+    scanner_status["active"] = True
     logger.info(f"24/7 Background Scanner started for {symbol} (every {interval_seconds}s)")
     time.sleep(5)
     while True:
@@ -433,10 +436,16 @@ def _background_scanner_loop(interval_seconds: int = 60):
                 candles_by_tf = {"5m": c5, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d}
                 result = analyzer.run_full_analysis(c5, candles_by_tf, "5m")
                 kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
+                price = float(result.get("currentPrice", 0.0))
+                pb = (result.get("proTraderContext") or {}).get("activePlaybook")
+                scanner_status["scanCount"] += 1
+                scanner_status["lastScanAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                scanner_status["lastScanPrice"] = round(price, 4)
+                scanner_status["lastPlaybook"] = pb
                 trade_logger.process_analysis(
                     symbol=symbol,
                     current_tf="5m",
-                    current_price=float(result.get("currentPrice", 0.0)),
+                    current_price=price,
                     candles=c5,
                     execution_plan=result.get("executionPlan"),
                     kill_zone=kz_session,

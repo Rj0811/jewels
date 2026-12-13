@@ -34,8 +34,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "✅ Files transferred successfully." -ForegroundColor Green
 
-Write-Host "🔄 Restarting Jewels server..." -ForegroundColor Yellow
-& ssh -i "$KEY" -o StrictHostKeyChecking=no $REMOTE "bash /home/ubuntu/start_server.sh"
+Write-Host "🔄 Restarting Jewels server (systemd)..." -ForegroundColor Yellow
+& ssh -i "$KEY" -o StrictHostKeyChecking=no $REMOTE "pkill -f 'python3 server.py' 2>/dev/null; sleep 1; sudo systemctl restart jewels.service; sleep 3; sudo systemctl status jewels.service --no-pager | head -n 12"
 
 Write-Host ""
 Write-Host "🏥 Running health check..." -ForegroundColor Yellow
