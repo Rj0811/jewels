@@ -217,6 +217,13 @@ class TelegramNotifier:
         risk_pts = abs(entry - sl)
         tp1_target = (entry + (risk_pts * 2.0)) if is_long else (entry - (risk_pts * 2.0))
 
+        tp_lines = (
+            f"⚡ <b>TP1 (50% + BE):</b> <code>{tp1_target:,.4f}</code> (+2.00 R)\n"
+            f"🏁 <b>TP2 (Final Target):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
+            if rr > 2.0
+            else f"🏁 <b>Take Profit (TP):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
+        )
+
         msg = (
             f"💎 <b>JEWELS PRO — NEW EXECUTION ALERT</b>\n"
             f"══════════════════════════════════\n"
@@ -226,8 +233,7 @@ class TelegramNotifier:
             f"\n"
             f"🎯 <b>Entry Price:</b> <code>{entry:,.4f}</code>\n"
             f"🛑 <b>Invalidation (SL):</b> <code>{sl:,.4f}</code> (Risk: {risk_pts:,.2f} pts)\n"
-            f"⚡ <b>TP1 (50% + BE):</b> <code>{tp1_target:,.4f}</code> (+2.00 R)\n"
-            f"🏁 <b>TP2 (Final Target):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
+            f"{tp_lines}"
             f"⚖️ <b>Planned R:R:</b> <code>1 : {rr:.2f}</code>\n"
             f"\n"
             f"🏛 <b>HTF POI:</b> {htf_zone}\n"
