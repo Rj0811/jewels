@@ -10,10 +10,10 @@ from .strategy_signal import StrategySignal
 
 class OpportunityRiskManager:
     def __init__(self, min_rr: float = 2.0, max_open_positions: int = 1,
-                 max_trades_per_day: int = 2, cooldown_seconds: int = 1200):
+                 max_trades_per_day: Optional[int] = None, cooldown_seconds: int = 1200):
         self.min_rr = float(min_rr)
         self.max_open_positions = int(max_open_positions)
-        self.max_trades_per_day = int(max_trades_per_day)
+        self.max_trades_per_day = int(max_trades_per_day) if max_trades_per_day is not None else None
         self.cooldown_seconds = int(cooldown_seconds)
 
     @staticmethod
@@ -58,7 +58,7 @@ class OpportunityRiskManager:
                                open_directions: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
         if open_positions >= self.max_open_positions:
             return None
-        if trades_today >= self.max_trades_per_day or in_cooldown:
+        if (self.max_trades_per_day is not None and self.max_trades_per_day > 0 and trades_today >= self.max_trades_per_day) or in_cooldown:
             return None
         for candidate in candidates:
             approved = dict(candidate)

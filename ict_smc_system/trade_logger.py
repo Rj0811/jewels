@@ -250,13 +250,17 @@ class TradeLogger:
                 None
             )
 
-            # 2. Hard Daily Limit Check: Max 2 trades per day per symbol
+            # 2. Optional Daily Limit Check (0 / unset = unlimited for paper testing)
             today_trades = [
                 t for t in trades
                 if t.get("symbol") == symbol
                 and (str(t.get("openedAtIso", "")).startswith(today_str) or str(t.get("closedAtIso", "")).startswith(today_str))
             ]
-            daily_limit_reached = len(today_trades) >= 2
+            try:
+                max_daily_trades = int(os.environ.get("JEWELS_MAX_TRADES_PER_DAY", "0") or 0)
+            except (TypeError, ValueError):
+                max_daily_trades = 0
+            daily_limit_reached = max_daily_trades > 0 and len(today_trades) >= max_daily_trades
 
             # 3. Post-Trade Cooldown: 20 minutes to prevent revenge trading or immediate whipsaw flips
             last_closed = next(
@@ -305,7 +309,7 @@ class TradeLogger:
                     key=lambda item: (priority.get(str(item.get("strategy", "reversal")), 99),
                                       -float(item.get("riskReward") or 0))
                 )
-                approved = OpportunityRiskManager().select_paper_candidate(
+                approved = OpportunityRiskManager(max_trades_per_day=max_daily_trades).select_paper_candidate(
                     valid_candidates,
                     open_positions=1 if open_active else 0,
                     trades_today=len(today_trades),
