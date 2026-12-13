@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 # Jewels Trading - Fast Deploy to Oracle Cloud
 # Usage: powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 # ============================================================
@@ -23,6 +23,10 @@ Write-Host "📦 Syncing all project files..." -ForegroundColor Yellow
     "$LOCAL\run_xauusd_simulation.py" `
     "$LOCAL\xauusd_6m_simulation_trades.csv" `
     "${REMOTE}:${DEST}/"
+
+if (Test-Path "$LOCAL\.env") {
+    & scp -i "$KEY" -o StrictHostKeyChecking=no "$LOCAL\.env" "${REMOTE}:${DEST}/.env"
+}
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "❌ File transfer failed!" -ForegroundColor Red

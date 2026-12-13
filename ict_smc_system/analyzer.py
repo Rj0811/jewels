@@ -1215,7 +1215,7 @@ class QuantAnalyzer:
                 "drawOnLiquidity": narrative_obj.draw_on_liquidity
             }
 
-        # H. Pro-Trader Situational Brain (PO3 Midnight Fibs, Trend OTE, Fresh MSNR, Key-Level Scalp)
+        # H. Pro-Trader Situational Brain (15m+ Fresh MSNR + Midnight/OTE Fib Confluences)
         pro_eval = self.pro_brain.evaluate(
             current_tf=execution_tf,
             current_df=execution_df,
@@ -1223,8 +1223,8 @@ class QuantAnalyzer:
             curr_atr=curr_atr,
             all_obs=current_res.get("orderBlocks", []) + mtf_order_blocks,
             all_fvgs=current_res.get("fvg", []) + mtf_fvg,
-            all_liquidity=execution_liquidity,
-            all_msnr=execution_msnr,
+            all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
+            all_msnr=all_active_msnr,
             narrative=narrative_dict,
             kz_dict=kz_dict,
         )

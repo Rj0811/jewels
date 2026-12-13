@@ -6,6 +6,8 @@ backed directly by the Python ict_smc_system quant engine.
 
 import os
 import sys
+import time
+import threading
 import datetime
 import json
 import logging
@@ -391,7 +393,63 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
 
+def _fetch_delta_candles(resolution: str, lookback_mins: int, symbol: str = "MARK:XAUTUSD"):
+    """Fetch sorted OHLCV candles from Delta Exchange for background 24/7 scanning."""
+    end = int(time.time())
+    start = end - lookback_mins * 60
+    encoded_sym = urllib.parse.quote(symbol, safe="")
+    for host in ("https://api.india.delta.exchange", "https://api.delta.exchange"):
+        url = f"{host}/v2/history/candles?resolution={resolution}&symbol={encoded_sym}&start={start}&end={end}"
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 JewelsScanner/1.0", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+                rows = payload.get("result") or []
+                if rows:
+                    return sorted(rows, key=lambda x: x.get("time", 0))
+        except Exception as exc:
+            logger.debug(f"Delta fetch fallback ({host} {resolution}): {exc}")
+    return []
+
+
+def _background_scanner_loop(interval_seconds: int = 60):
+    """Continuously scan XAUTUSD in the background so signals & Telegram alerts run 24/7."""
+    symbol = (os.environ.get("JEWELS_SYMBOL") or "XAUTUSD").strip().upper()
+    delta_sym = f"MARK:{symbol}"
+    logger.info(f"24/7 Background Scanner started for {symbol} (every {interval_seconds}s)")
+    time.sleep(5)
+    while True:
+        try:
+            c5 = _fetch_delta_candles("5m", 1500, delta_sym)
+            c15 = _fetch_delta_candles("15m", 10000, delta_sym)
+            c1h = _fetch_delta_candles("1h", 30000, delta_sym)
+            c4h = _fetch_delta_candles("4h", 120000, delta_sym)
+            c1d = _fetch_delta_candles("1d", 400000, delta_sym)
+
+            if len(c5) >= 20:
+                candles_by_tf = {"5m": c5, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d}
+                result = analyzer.run_full_analysis(c5, candles_by_tf, "5m")
+                kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
+                trade_logger.process_analysis(
+                    symbol=symbol,
+                    current_tf="5m",
+                    current_price=float(result.get("currentPrice", 0.0)),
+                    candles=c5,
+                    execution_plan=result.get("executionPlan"),
+                    kill_zone=kz_session,
+                    strategy_signals=result.get("strategySignals", []),
+                )
+        except Exception as exc:
+            logger.warning(f"Background scanner cycle error: {exc}")
+        time.sleep(interval_seconds)
+
+
 def run_server(port: int = 3000):
+    scanner_thread = threading.Thread(target=_background_scanner_loop, kwargs={"interval_seconds": 60}, daemon=True)
+    scanner_thread.start()
     server_address = ("0.0.0.0", port)
     httpd = ThreadingHTTPServer(server_address, JewelsRequestHandler)
     logger.info(f"JEWELS Unified Quant Server running at http://0.0.0.0:{port}/jewels/index.html")
