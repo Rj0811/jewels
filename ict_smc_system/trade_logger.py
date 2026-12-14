@@ -116,6 +116,7 @@ class TradeLogger:
 
             entry = float(tr.get("entryPrice", 0))
             sl = float(tr.get("stopLoss", 0))
+            initial_sl = float(tr.get("initialStopLoss") or sl)
             tp = float(tr.get("takeProfit", 0))
             direction = tr.get("direction", "LONG")
             opened_sec = int(tr.get("openedAt", 0))
@@ -124,21 +125,22 @@ class TradeLogger:
             if entry <= 0 or sl <= 0 or tp <= 0:
                 continue
 
-            # Scan candles from when trade was opened (or current price fallback)
-            # Entry is recorded at the signal candle close. Never replay that
-            # candle's earlier OHLC range against a trade not yet open.
+            tp1_hit = bool(tr.get("tp1Hit", False))
+            tp1_hit_at = int(tr.get("tp1HitAt") or 0)
+            # Once TP1 has hit, only evaluate candles strictly after tp1HitAt so
+            # pre-TP1 price fluctuations near entry cannot falsely trigger BE stops.
+            min_eval_sec = tp1_hit_at if (tp1_hit and tp1_hit_at > 0) else opened_sec
             post_candles = [
                 c for c in (candles or [])
-                if self._to_sec(c.get("time")) > opened_sec
+                if self._to_sec(c.get("time")) > min_eval_sec
             ]
 
             outcome = None
             exit_p = None
             close_sec = now_sec
 
-            init_risk = abs(entry - sl)
+            init_risk = abs(entry - initial_sl)
             tp1_target = (entry + init_risk * self.TP1_R_TARGET) if direction == "LONG" else (entry - init_risk * self.TP1_R_TARGET)
-            tp1_hit = tr.get("tp1Hit", False)
             tp1_just_triggered = False
 
             for c in post_candles:
@@ -208,7 +210,7 @@ class TradeLogger:
                     gross_r = -1.0 if outcome == "SL_HIT" else abs(rr_num)
 
                 qty = float(tr.get("paperQuantity", 0.0))
-                risk_usd = abs(entry - sl) * qty
+                risk_usd = abs(entry - initial_sl) * qty
                 gross_pnl_usd = gross_r * risk_usd
                 tr["grossPnlR"] = round(gross_r, 4)
                 tr["pnlR"] = round(gross_r, 4)

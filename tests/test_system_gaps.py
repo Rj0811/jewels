@@ -197,6 +197,39 @@ class TestSystemGaps(unittest.TestCase):
         self.assertIsNotNone(out["executionPlan"])
         self.assertIn("winProbability", out["executionPlan"])
 
+    def test_trade_logger_does_not_replay_pre_tp1_candles_for_breakeven_and_computes_usd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            # SHORT opened at 1000 (entry=100, initialSL=110, TP=70 -> TP1=80).
+            # Candle 1 (1060) bounced near entry (high=102) BEFORE TP1 hit at 1120 (low=79).
+            candles = [
+                {"time": 1060, "high": 102.0, "low": 95.0},
+                {"time": 1120, "high": 99.0, "low": 79.0},
+            ]
+            trades = [{
+                "symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
+                "entryPrice": 100.0, "stopLoss": 110.0, "initialStopLoss": 110.0,
+                "takeProfit": 70.0, "riskReward": 3.0, "openedAt": 1000,
+                "tp1Hit": False, "paperQuantity": 10.0,
+            }]
+            # Scan 1: hits TP1 at 1120, moves SL to 100.0, remains OPEN
+            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=82.0)
+            self.assertEqual(trades[0]["status"], "OPEN")
+            self.assertTrue(trades[0]["tp1Hit"])
+            self.assertEqual(trades[0]["tp1HitAt"], 1120)
+            self.assertEqual(trades[0]["stopLoss"], 100.0)
+
+            # Scan 2 (next minute with same history): must NOT falsely close on candle 1060!
+            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=82.0)
+            self.assertEqual(trades[0]["status"], "OPEN")
+
+            # Scan 3: a NEW candle after tp1HitAt (1180) returns to entry -> closes as PARTIAL_TP1_BE with positive USD PnL
+            candles.append({"time": 1180, "high": 100.5, "low": 90.0})
+            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=100.0)
+            self.assertEqual(trades[0]["status"], "PARTIAL_TP1_BE")
+            self.assertAlmostEqual(trades[0]["grossPnlR"], 1.0)
+            self.assertAlmostEqual(trades[0]["grossPnlUsd"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()
