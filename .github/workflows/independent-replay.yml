@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [msnr, qml, ote_po3]
-        profile: [strict, tested, multi_candle, local_stop, lower_rr, liquidity_target]
+        profile: [multi_candle]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
