@@ -108,6 +108,8 @@ class MSS:
     broken_swing: SwingPoint
     displacement_ratio: float
     has_fvg: bool = False
+    event_type: str = 'BOS'
+    displaced: bool = False
 
 
 @dataclass
@@ -321,60 +323,34 @@ class SMCPatternEngine:
         Detects Market Structure Shifts (MSS / CHoCH) where price aggressively breaks
         a prior significant swing point with displacement (candle body close beyond level).
         """
-        mss_events: List[MSS] = []
-        if not swings:
-            return mss_events
-
-        atr = self.compute_atr(df).values
-        closes = df['close'].values
-        opens = df['open'].values
-        times = df.index
-        n = len(df)
-
-        swing_highs = [s for s in swings if s.type == SwingType.HIGH]
-        swing_lows = [s for s in swings if s.type == SwingType.LOW]
-
-        for i in range(len(df)):
-            curr_c = closes[i]
-            curr_o = opens[i]
-            curr_atr = atr[i] if i < len(atr) and not np.isnan(atr[i]) else (abs(curr_c - curr_o) or 1.0)
-            body_size = abs(curr_c - curr_o)
-            disp_ratio = body_size / curr_atr if curr_atr > 0 else 1.0
-
-            # 1. Bullish MSS: Candle closes above the most recent unviolated Swing High
-            prior_highs = [s for s in swing_highs if (s.confirmed_index if s.confirmed_index is not None else s.index) < i and not s.broken]
-            if prior_highs:
-                target_high = prior_highs[-1]
-                # Break confirmed by close and displacement
-                if curr_c > target_high.price and disp_ratio >= self.displacement_threshold and curr_c > curr_o:
-                    target_high.broken = True
-                    target_high.broken_by_time = times[i]
-                    mss_events.append(MSS(
-                        index=i,
-                        timestamp=times[i],
-                        direction=Direction.BULLISH,
-                        break_price=float(curr_c),
-                        broken_swing=target_high,
-                        displacement_ratio=float(disp_ratio)
-                    ))
-
-            # 2. Bearish MSS: Candle closes below the most recent unviolated Swing Low
-            prior_lows = [s for s in swing_lows if (s.confirmed_index if s.confirmed_index is not None else s.index) < i and not s.broken]
-            if prior_lows:
-                target_low = prior_lows[-1]
-                if curr_c < target_low.price and disp_ratio >= self.displacement_threshold and curr_c < curr_o:
-                    target_low.broken = True
-                    target_low.broken_by_time = times[i]
-                    mss_events.append(MSS(
-                        index=i,
-                        timestamp=times[i],
-                        direction=Direction.BEARISH,
-                        break_price=float(curr_c),
-                        broken_swing=target_low,
-                        displacement_ratio=float(disp_ratio)
-                    ))
-
-        return mss_events
+        # Recompute from confirmed pivots; never reuse prior mutable break state.
+        from dataclasses import replace
+        pivots = [replace(p, broken=False, broken_by_time=None) for p in swings]
+        events = []
+        trend = None
+        atr = self.compute_atr(df).shift(1)
+        for i, (t, row) in enumerate(df.iterrows()):
+            close, op = float(row.close), float(row.open)
+            baseline = atr.iloc[i]
+            ratio = abs(close - op) / baseline if pd.notna(baseline) and baseline > 0 else 0.0
+            for kind, direction in ((SwingType.HIGH, Direction.BULLISH), (SwingType.LOW, Direction.BEARISH)):
+                eligible = [p for p in pivots if p.type == kind and not p.broken
+                            and (p.confirmed_index if p.confirmed_index is not None else p.index) < i]
+                crossed = [p for p in eligible if (close > p.price if kind == SwingType.HIGH else close < p.price)]
+                if not crossed:
+                    continue
+                for p in crossed:
+                    p.broken = True
+                    p.broken_by_time = t
+                if not eligible or eligible[-1] not in crossed:
+                    continue
+                target = eligible[-1]
+                displaced = bool(ratio >= self.displacement_threshold and (close > op if kind == SwingType.HIGH else close < op))
+                event_type = "BOS" if trend is None or trend == direction else "CHoCH"
+                trend = direction
+                events.append(MSS(i, t, direction, close, target, float(ratio),
+                                  event_type=event_type, displaced=displaced))
+        return events
 
     def detect_order_blocks(
         self,
@@ -397,7 +373,8 @@ class SMCPatternEngine:
         # Build candidate triggers from MSS events and FVGs
         triggers: List[Tuple[int, Direction, float]] = []
         for m in mss_events:
-            triggers.append((m.index, m.direction, m.displacement_ratio))
+            if m.displaced:
+                triggers.append((m.index, m.direction, m.displacement_ratio))
         for f in fvgs:
             middle = f.created_index - 1
             atr = self.compute_atr(df).iloc[middle]
