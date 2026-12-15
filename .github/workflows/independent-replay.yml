@@ -1,7 +1,7 @@
-name: Phase 2.4 warmed replay validation
+name: Phase 2.5 signal lifecycle validation
 on:
   push:
-    branches: [codex/phase-2.4-replay-optimization]
+    branches: [codex/phase-2.5-signal-lifecycle]
     paths: ['.github/workflows/independent-replay.yml']
   workflow_dispatch:
 permissions:
