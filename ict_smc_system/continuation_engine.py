@@ -78,6 +78,8 @@ class ContinuationStrategyEngine:
 
         for bos in reversed(recent_bos):
             direction = bos["direction"]
+            if any(int(e.get("index", -1)) > int(bos["index"]) and e.get("direction") in ("bullish", "bearish") and e.get("direction") != direction for e in events):
+                continue
             is_long = direction == "bullish"
             bos_time = self._seconds(bos.get("time", 0))
             post_bos = [
