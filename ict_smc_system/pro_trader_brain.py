@@ -12,6 +12,7 @@ rather than firing standalone low-edge counter-trend or tight 1.5R scalps.
 from typing import Any, Dict, List, Optional
 import pandas as pd
 from .patterns import SMCPatternEngine, Direction
+from .reaction_profiles import STRICT, ReactionProfile
 
 
 class ProTraderBrain:
@@ -207,6 +208,7 @@ class ProTraderBrain:
         narrative: Optional[Dict[str, Any]] = None,
         kz_dict: Optional[Dict[str, Any]] = None,
         diagnostics: Optional[Dict[str, int]] = None,
+        profile: ReactionProfile = STRICT,
     ) -> Dict[str, Any]:
         """Evaluate 15m+ Fresh MSNR reactions enriched with ICT & Midnight Fib confluences."""
         if current_df is None or len(current_df) < 5:
@@ -222,8 +224,8 @@ class ProTraderBrain:
         kz_session = (kz_dict or {}).get("currentSession", "Off-Session")
 
         candidates: List[Dict[str, Any]] = []
-        recent_low = float(current_df["low"].tail(6).min())
-        recent_high = float(current_df["high"].tail(6).max())
+        recent_low = float(current_df["low"].tail(profile.stop_bars).min())
+        recent_high = float(current_df["high"].tail(profile.stop_bars).max())
 
         def count(key):
             if diagnostics is not None:
@@ -232,7 +234,10 @@ class ProTraderBrain:
         # Core Edge: Untouched 15m+ FRESH MSNR / QML / RBS / SBR Reaction
         for lvl in all_msnr:
             count("levels_examined")
-            if lvl.get("broken") or not (lvl.get("status") == "FRESH" or (lvl.get("testCount") == 1 and lvl.get("firstTouchTime") == latest_ts)):
+            if lvl.get("broken") or lvl.get("status") == "BROKEN":
+                count("reject_broken")
+                continue
+            if not (lvl.get("status") == "FRESH" or (lvl.get("testCount") == 1 and lvl.get("firstTouchTime") == latest_ts) or (profile.allow_tested and lvl.get("status") == "TESTED")):
                 count("reject_freshness")
                 continue
             lvl_tf = str(lvl.get("tf", "")).lower()
@@ -252,7 +257,12 @@ class ProTraderBrain:
             is_long = is_sup
             zone_lo = min(lvl_price, wick_price) - curr_atr * 0.25
             zone_hi = max(lvl_price, wick_price) + curr_atr * 0.25
-            tapped = float(current_df["low"].iloc[-1]) <= zone_hi and float(current_df["high"].iloc[-1]) >= zone_lo and (current_price > lvl_price if is_long else current_price < lvl_price)
+            reaction = current_df.tail(profile.reaction_bars)
+            confirmed = self._sec(lvl.get("time", 0))
+            overlaps = (reaction.low <= zone_hi) & (reaction.high >= zone_lo)
+            if profile.reaction_bars > 1:
+                overlaps &= [self._sec(t) >= confirmed for t in reaction.index]
+            tapped = bool(overlaps.any()) and (current_price > lvl_price if is_long else current_price < lvl_price)
             if not tapped:
                 count("reject_tap_reclaim")
                 continue
@@ -263,13 +273,16 @@ class ProTraderBrain:
             pad = max(curr_atr * 0.2, current_price * 0.00015)
             sl = (min(lvl_price, wick_price, recent_low) - pad) if is_long else (max(lvl_price, wick_price, recent_high) + pad)
             risk = abs(current_price - sl)
-            tp = self._nearest_target(is_long, current_price, risk, 1.8, 3.5, all_liquidity, all_msnr, all_fvgs, narrative)
+            liquidity_only = profile.target_mode == "liquidity_only"
+            tp = self._nearest_target(is_long, current_price, risk, profile.min_rr, profile.max_rr,
+                all_liquidity, [] if liquidity_only else all_msnr,
+                [] if liquidity_only else all_fvgs, None if liquidity_only else narrative)
             if tp is None or risk <= 0:
                 count("reject_target_risk")
                 continue
 
             rr = round(abs(tp - current_price) / risk, 2)
-            confluences = [f"FRESH {lvl_type}", f"{lvl_tf.upper()} Key Level", "Rejection Candle"]
+            confluences = [f"{lvl.get('status', 'UNKNOWN')} {lvl_type}", f"{lvl_tf.upper()} Key Level", "Rejection Candle"]
             score = 80
             direction_str = "bullish" if is_long else "bearish"
 
