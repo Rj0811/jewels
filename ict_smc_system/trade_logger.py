@@ -30,11 +30,23 @@ def resolve_paper_symbol(requested_symbol: Optional[str], configured_symbol: Opt
 class TradeLogger:
     """Thread-safe JSON trade journal with automatic TP/SL outcome tracking."""
 
-    TP1_R_TARGET = 2.0
+    TP1_R_TARGET = 1.0
     TP1_POSITION_FRACTION = 0.5
+    TRAIL_TRIGGER_R = 1.5
+    TRAIL_LOCK_R = 1.0
 
-    def __init__(self, log_file: str, shadow_log_file: Optional[str] = None):
+    def __init__(
+        self,
+        log_file: str,
+        shadow_log_file: Optional[str] = None,
+        tp1_r_target: float = TP1_R_TARGET,
+        trail_trigger_r: float = TRAIL_TRIGGER_R,
+        trail_lock_r: float = TRAIL_LOCK_R,
+    ):
         self.log_file = log_file
+        self.tp1_r_target = float(tp1_r_target)
+        self.trail_trigger_r = float(trail_trigger_r)
+        self.trail_lock_r = float(trail_lock_r)
         if shadow_log_file is None:
             parent = os.path.dirname(log_file)
             self.shadow_log_file = os.path.join(parent, "strategy_trades.json") if parent else "strategy_trades.json"
@@ -162,9 +174,19 @@ class TradeLogger:
 
             tp1_hit = bool(tr.get("tp1Hit", False))
             tp1_hit_at = int(tr.get("tp1HitAt") or 0)
-            # Once TP1 has hit, only evaluate candles strictly after tp1HitAt so
-            # pre-TP1 price fluctuations near entry cannot falsely trigger BE stops.
-            min_eval_sec = tp1_hit_at if (tp1_hit and tp1_hit_at > 0) else opened_sec
+            trail_locked = bool(tr.get("trailLocked", False))
+            trail_locked_at = int(tr.get("trailLockedAt") or 0)
+            tp1_r = float(tr.get("tp1RTarget", self.tp1_r_target))
+            trail_trig_r = float(tr.get("trailTriggerR", self.trail_trigger_r))
+            trail_lock_r = float(tr.get("trailLockR", self.trail_lock_r))
+
+            # Skip candles at/before the latest protective milestone so prior price
+            # fluctuations cannot prematurely trigger CTC or trailed stop levels.
+            min_eval_sec = max(
+                opened_sec,
+                tp1_hit_at if (tp1_hit and tp1_hit_at > 0) else 0,
+                trail_locked_at if (trail_locked and trail_locked_at > 0) else 0,
+            )
             post_candles = [
                 c for c in (candles or [])
                 if self._to_sec(c.get("time")) > min_eval_sec
@@ -175,8 +197,11 @@ class TradeLogger:
             close_sec = now_sec
 
             init_risk = abs(entry - initial_sl)
-            tp1_target = (entry + init_risk * self.TP1_R_TARGET) if direction == "LONG" else (entry - init_risk * self.TP1_R_TARGET)
+            tp1_target = (entry + init_risk * tp1_r) if direction == "LONG" else (entry - init_risk * tp1_r)
+            trail_trig_px = (entry + init_risk * trail_trig_r) if direction == "LONG" else (entry - init_risk * trail_trig_r)
+            trail_lock_px = (entry + init_risk * trail_lock_r) if direction == "LONG" else (entry - init_risk * trail_lock_r)
             tp1_just_triggered = False
+            trail_just_triggered = False
 
             for c in post_candles:
                 h = float(c.get("high", current_price))
@@ -185,7 +210,7 @@ class TradeLogger:
 
                 if direction == "LONG":
                     active_sl = float(tr.get("stopLoss", sl))
-                    # OHLC cannot reveal intrabar ordering: if stop and TP1
+                    # OHLC cannot reveal intrabar ordering: if stop and TP1/TP
                     # share a candle, conservatively assume the stop happened first.
                     if l <= active_sl:
                         outcome, exit_p, close_sec = "SL_HIT", active_sl, ct
@@ -194,8 +219,15 @@ class TradeLogger:
                         tp1_hit = True
                         tr["tp1Hit"] = True
                         tr["tp1HitAt"] = ct
-                        tr["stopLoss"] = entry
+                        tr["stopLoss"] = max(active_sl, entry)
                         tp1_just_triggered = True
+                        changed = True
+                    if trail_trig_r > tp1_r and tp1_hit and not trail_locked and h >= trail_trig_px:
+                        trail_locked = True
+                        tr["trailLocked"] = True
+                        tr["trailLockedAt"] = ct
+                        tr["stopLoss"] = max(float(tr.get("stopLoss", entry)), trail_lock_px)
+                        trail_just_triggered = True
                         changed = True
                     if h >= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
@@ -209,8 +241,15 @@ class TradeLogger:
                         tp1_hit = True
                         tr["tp1Hit"] = True
                         tr["tp1HitAt"] = ct
-                        tr["stopLoss"] = entry
+                        tr["stopLoss"] = min(active_sl, entry)
                         tp1_just_triggered = True
+                        changed = True
+                    if trail_trig_r > tp1_r and tp1_hit and not trail_locked and l <= trail_trig_px:
+                        trail_locked = True
+                        tr["trailLocked"] = True
+                        tr["trailLockedAt"] = ct
+                        tr["stopLoss"] = min(float(tr.get("stopLoss", entry)), trail_lock_px)
+                        trail_just_triggered = True
                         changed = True
                     if l <= tp:
                         outcome, exit_p, close_sec = "TP_HIT", tp, ct
@@ -229,18 +268,30 @@ class TradeLogger:
                     elif current_price <= tp:
                         outcome, exit_p = "TP_HIT", tp
 
-            if tp1_just_triggered and not outcome and notify:
-                telegram_notifier.notify_tp1_secured(tr, tp1_target)
+            if not outcome and notify:
+                if trail_just_triggered:
+                    if hasattr(telegram_notifier, "notify_trail_locked"):
+                        telegram_notifier.notify_trail_locked(tr, trail_trig_px, float(tr.get("stopLoss", trail_lock_px)))
+                    else:
+                        telegram_notifier.notify_tp1_secured(tr, tp1_target)
+                elif tp1_just_triggered:
+                    telegram_notifier.notify_tp1_secured(tr, tp1_target)
 
             if outcome:
-                tr["status"] = "PARTIAL_TP1_BE" if outcome == "SL_HIT" and tp1_hit else outcome
+                if outcome == "SL_HIT" and tp1_hit:
+                    tr["status"] = "PARTIAL_TP1_TRAIL" if trail_locked else "PARTIAL_TP1_BE"
+                else:
+                    tr["status"] = outcome
                 tr["exitPrice"] = round(float(exit_p), 4)
 
-                # Gross R includes the 50% scale-out at +2R and the remaining exit.
-                if tp1_hit:
-                    gross_r = self.TP1_POSITION_FRACTION * self.TP1_R_TARGET
+                # Gross R blends the 50% TP1 scale-out (+tp1_r) with the runner exit (CTC, trailed SL, or full TP).
+                if tp1_hit and init_risk > 0:
+                    half = self.TP1_POSITION_FRACTION
                     if outcome == "TP_HIT":
-                        gross_r += (1.0 - self.TP1_POSITION_FRACTION) * abs(rr_num)
+                        rem_r = abs(rr_num)
+                    else:
+                        rem_r = ((float(exit_p) - entry) / init_risk) if direction == "LONG" else ((entry - float(exit_p)) / init_risk)
+                    gross_r = half * tp1_r + (1.0 - half) * rem_r
                 else:
                     gross_r = -1.0 if outcome == "SL_HIT" else abs(rr_num)
 
@@ -441,6 +492,9 @@ class TradeLogger:
                             "initialStopLoss": round(sl, 4),
                             "takeProfit": round(tp, 4),
                             "riskReward": rr_num,
+                            "tp1RTarget": self.tp1_r_target,
+                            "trailTriggerR": self.trail_trigger_r,
+                            "trailLockR": self.trail_lock_r,
                             "htfZone": str(execution_plan.get("htfZone") or plan_meta.get("htfZone") or "HTF POI"),
                             "ltfTrigger": str(execution_plan.get("ltfTrigger") or plan_meta.get("ltfTrigger") or f"{current_tf} CHoCH"),
                             "killZone": kill_zone,
@@ -574,6 +628,9 @@ class TradeLogger:
                 "initialStopLoss": round(sl, 4),
                 "takeProfit": round(tp, 4),
                 "riskReward": rr_num,
+                "tp1RTarget": self.tp1_r_target,
+                "trailTriggerR": self.trail_trigger_r,
+                "trailLockR": self.trail_lock_r,
                 "htfZone": str(sig.get("htfZone") or meta.get("htfZone") or "HTF POI"),
                 "ltfTrigger": str(sig.get("ltfTrigger") or meta.get("ltfTrigger") or f"{exec_tf} CHoCH"),
                 "killZone": kill_zone,
@@ -606,6 +663,29 @@ class TradeLogger:
                 self._save([], path=self.shadow_log_file, max_items=2000)
             return self._build_summary([], shadow_trades=[])
 
+    @staticmethod
+    def _aggregate_counts(items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        wins = sum(1 for t in items if t.get("status") == "TP_HIT")
+        partials = sum(1 for t in items if t.get("status") in ("PARTIAL_TP1_BE", "PARTIAL_TP1_TRAIL"))
+        losses = sum(1 for t in items if t.get("status") == "SL_HIT")
+        open_count = sum(1 for t in items if t.get("status") == "OPEN")
+        closed = wins + partials + losses
+        win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
+        closed_items = [t for t in items if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE", "PARTIAL_TP1_TRAIL")]
+        gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_items), 2)
+        gross_usd = round(sum(float(t.get("grossPnlUsd", 0.0)) for t in closed_items), 4)
+        return {
+            "total": len(items),
+            "open": open_count,
+            "wins": wins + partials,
+            "fullWins": wins,
+            "partialWins": partials,
+            "losses": losses,
+            "winRate": win_rate,
+            "grossR": gross_r,
+            "grossPnlUsd": gross_usd,
+        }
+
     @classmethod
     def _build_strategy_stats(cls, trades: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         buckets: Dict[str, List[Dict[str, Any]]] = {}
@@ -618,27 +698,7 @@ class TradeLogger:
 
         rows: List[Dict[str, Any]] = []
         for tag, items in buckets.items():
-            wins = sum(1 for t in items if t.get("status") == "TP_HIT")
-            partials = sum(1 for t in items if t.get("status") == "PARTIAL_TP1_BE")
-            losses = sum(1 for t in items if t.get("status") == "SL_HIT")
-            open_count = sum(1 for t in items if t.get("status") == "OPEN")
-            closed = wins + partials + losses
-            win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
-            closed_items = [t for t in items if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
-            gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_items), 2)
-            gross_usd = round(sum(float(t.get("grossPnlUsd", 0.0)) for t in closed_items), 4)
-            rows.append({
-                "strategy": tag,
-                "total": len(items),
-                "open": open_count,
-                "wins": wins + partials,
-                "fullWins": wins,
-                "partialWins": partials,
-                "losses": losses,
-                "winRate": win_rate,
-                "grossR": gross_r,
-                "grossPnlUsd": gross_usd,
-            })
+            rows.append({"strategy": tag, **cls._aggregate_counts(items)})
 
         rows.sort(key=lambda r: (r["grossR"], r["winRate"], r["total"]), reverse=True)
         return rows
@@ -649,30 +709,11 @@ class TradeLogger:
         trades: List[Dict[str, Any]],
         shadow_trades: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        wins = sum(1 for t in trades if t.get("status") == "TP_HIT")
-        partials = sum(1 for t in trades if t.get("status") == "PARTIAL_TP1_BE")
-        losses = sum(1 for t in trades if t.get("status") == "SL_HIT")
-        open_count = sum(1 for t in trades if t.get("status") == "OPEN")
-        closed = wins + partials + losses
-        # A TP1-then-breakeven trade is a realized positive partial outcome.
-        win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
-        closed_trades = [t for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
-        gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
-        gross_usd = round(sum(float(t.get("grossPnlUsd", 0.0)) for t in closed_trades), 4)
         shadow = shadow_trades or []
 
         return {
             "stats": {
-                "total": len(trades),
-                "open": open_count,
-                "wins": wins + partials,
-                "fullWins": wins,
-                "partialWins": partials,
-                "losses": losses,
-                "winRate": win_rate,
-
-                "grossR": gross_r,
-                "grossPnlUsd": gross_usd,
+                **cls._aggregate_counts(trades),
                 "pnlLabel": "Gross simulated P&L; costs excluded"
             },
             "strategyStats": cls._build_strategy_stats(shadow),

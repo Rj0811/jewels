@@ -717,7 +717,7 @@ class TestICTSMCSystem(unittest.TestCase):
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
-            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            logger = TradeLogger(os.path.join(tmp, "trades.json"), tp1_r_target=2.0, trail_trigger_r=0.0)
             trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
                 "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
                 "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
@@ -770,7 +770,7 @@ class TestICTSMCSystem(unittest.TestCase):
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
-            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            logger = TradeLogger(os.path.join(tmp, "trades.json"), tp1_r_target=2.0, trail_trigger_r=0.0)
             trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
                 "entryPrice": 100.0, "stopLoss": 90.0, "takeProfit": 130.0,
                 "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
@@ -789,7 +789,7 @@ class TestICTSMCSystem(unittest.TestCase):
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
-            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            logger = TradeLogger(os.path.join(tmp, "trades.json"), tp1_r_target=2.0, trail_trigger_r=0.0)
             trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
                 "entryPrice": 100.0, "stopLoss": 110.0, "takeProfit": 70.0,
                 "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]
@@ -832,7 +832,7 @@ class TestICTSMCSystem(unittest.TestCase):
         from ict_smc_system.trade_logger import TradeLogger
 
         with tempfile.TemporaryDirectory() as tmp:
-            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            logger = TradeLogger(os.path.join(tmp, "trades.json"), tp1_r_target=2.0, trail_trigger_r=0.0)
             trades = [{"symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
                 "entryPrice": 100.0, "stopLoss": 110.0, "takeProfit": 70.0,
                 "riskReward": 3.0, "openedAt": 1000, "tp1Hit": False, "paperQuantity": 10.0}]

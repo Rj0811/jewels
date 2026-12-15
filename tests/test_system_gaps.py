@@ -131,22 +131,23 @@ class TestSystemGaps(unittest.TestCase):
         with patch.object(notifier, "send_message", side_effect=lambda msg, **kw: sent.append(msg)):
             notifier.notify_trade_opened({
                 "symbol": "XAUTUSD", "direction": "LONG", "entryPrice": 3700.0,
-                "stopLoss": 3690.0, "takeProfit": 3718.0, "riskReward": 1.80, "timeframe": "5m",
+                "stopLoss": 3690.0, "takeProfit": 3710.0, "riskReward": 1.00, "timeframe": "5m",
             })
             notifier.notify_trade_opened({
                 "symbol": "XAUTUSD", "direction": "LONG", "entryPrice": 3700.0,
-                "stopLoss": 3690.0, "takeProfit": 3730.0, "riskReward": 3.00, "timeframe": "5m",
+                "stopLoss": 3690.0, "takeProfit": 3720.0, "riskReward": 2.00, "timeframe": "5m",
             })
             notifier.notify_trade_closed({
                 "symbol": "XAUTUSD", "direction": "LONG", "entryPrice": 3700.0,
-                "exitPrice": 3718.0, "status": "TP_HIT", "pnlR": 1.80,
+                "exitPrice": 3718.0, "status": "PARTIAL_TP1_TRAIL", "pnlR": 1.00,
             })
-        self.assertNotIn("TP1 (50% + BE)", sent[0])
-        self.assertIn("3,718.0000", sent[0])
-        self.assertIn("TP1 (50% + BE)", sent[1])
-        self.assertIn("3,730.0000", sent[1])
-        self.assertIn("3,718.0000", sent[2])
-        self.assertIn("+1.80 R", sent[2])
+        self.assertNotIn("TP1 (50% + CTC)", sent[0])
+        self.assertIn("3,710.0000", sent[0])
+        self.assertIn("TP1 (50% + CTC)", sent[1])
+        self.assertIn("Trail SL (+1.00 R)", sent[1])
+        self.assertIn("3,720.0000", sent[1])
+        self.assertIn("TRAILED PROFIT LOCKED", sent[2])
+        self.assertIn("+1.00 R", sent[2])
 
     def test_analyzer_passes_15m_msnr_to_pro_brain_and_parses_rr_string(self):
         qa = QuantAnalyzer()
@@ -200,35 +201,36 @@ class TestSystemGaps(unittest.TestCase):
     def test_trade_logger_does_not_replay_pre_tp1_candles_for_breakeven_and_computes_usd(self):
         with tempfile.TemporaryDirectory() as tmp:
             logger = TradeLogger(os.path.join(tmp, "trades.json"))
-            # SHORT opened at 1000 (entry=100, initialSL=110, TP=70 -> TP1=80).
-            # Candle 1 (1060) bounced near entry (high=102) BEFORE TP1 hit at 1120 (low=79).
+            # SHORT opened at 1000 (entry=100, initialSL=110, TP=80 -> TP1=90 (+1R), trailTrigger=85 (+1.5R)).
+            # Candle 1 (1060) bounced near entry (high=102) BEFORE TP1 hit at 1120 (low=88 -> +1.2R, stays CTC!).
             candles = [
                 {"time": 1060, "high": 102.0, "low": 95.0},
-                {"time": 1120, "high": 99.0, "low": 79.0},
+                {"time": 1120, "high": 99.0, "low": 88.0},
             ]
             trades = [{
                 "symbol": "XAUTUSD", "status": "OPEN", "direction": "SHORT",
                 "entryPrice": 100.0, "stopLoss": 110.0, "initialStopLoss": 110.0,
-                "takeProfit": 70.0, "riskReward": 3.0, "openedAt": 1000,
+                "takeProfit": 80.0, "riskReward": 2.0, "openedAt": 1000,
                 "tp1Hit": False, "paperQuantity": 10.0,
             }]
-            # Scan 1: hits TP1 at 1120, moves SL to 100.0, remains OPEN
-            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=82.0)
+            # Scan 1: hits 1:1 TP1 at 1120 (low=88 <= 90, > 85 trail trigger), moves SL to CTC (100.0), remains OPEN
+            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=89.0)
             self.assertEqual(trades[0]["status"], "OPEN")
             self.assertTrue(trades[0]["tp1Hit"])
+            self.assertFalse(trades[0].get("trailLocked", False))
             self.assertEqual(trades[0]["tp1HitAt"], 1120)
             self.assertEqual(trades[0]["stopLoss"], 100.0)
 
             # Scan 2 (next minute with same history): must NOT falsely close on candle 1060!
-            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=82.0)
+            logger._update_open_trades(trades, "XAUTUSD", candles, current_price=89.0)
             self.assertEqual(trades[0]["status"], "OPEN")
 
-            # Scan 3: a NEW candle after tp1HitAt (1180) returns to entry -> closes as PARTIAL_TP1_BE with positive USD PnL
-            candles.append({"time": 1180, "high": 100.5, "low": 90.0})
+            # Scan 3: a NEW candle after tp1HitAt (1180) returns to entry -> closes as PARTIAL_TP1_BE (+0.5R, +$50)
+            candles.append({"time": 1180, "high": 100.5, "low": 92.0})
             logger._update_open_trades(trades, "XAUTUSD", candles, current_price=100.0)
             self.assertEqual(trades[0]["status"], "PARTIAL_TP1_BE")
-            self.assertAlmostEqual(trades[0]["grossPnlR"], 1.0)
-            self.assertAlmostEqual(trades[0]["grossPnlUsd"], 100.0)
+            self.assertAlmostEqual(trades[0]["grossPnlR"], 0.5)
+            self.assertAlmostEqual(trades[0]["grossPnlUsd"], 50.0)
 
     def test_trade_logger_allows_opposite_direction_while_blocking_same_direction_stack(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -343,11 +345,64 @@ class TestSystemGaps(unittest.TestCase):
                 by_strat = {r["strategy"]: r for r in res2["strategyStats"]}
                 self.assertEqual(by_strat["MSNR_QML_REACTION"]["wins"], 1)
                 self.assertEqual(by_strat["CONTINUATION"]["wins"], 1)
-                self.assertAlmostEqual(by_strat["CONTINUATION"]["grossR"], 2.0)
+                # 50% booked at 1:1 (+1.0R) + 50% booked at 1:2 TP (+2.0R) = +1.50R blended
+                self.assertAlmostEqual(by_strat["CONTINUATION"]["grossR"], 1.5)
                 self.assertEqual(by_strat["SCALPING"]["losses"], 1)
                 self.assertAlmostEqual(by_strat["SCALPING"]["grossR"], -1.0)
                 # Shadow trades must NEVER fire notify_trade_closed on CONTINUATION / SCALPING
                 self.assertEqual(tg_mock.notify_trade_closed.call_count, 1)
+
+    def test_one_to_one_ctc_and_15r_trail_to_1_to_2_outcomes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            with patch("ict_smc_system.trade_logger.telegram_notifier") as tg_mock:
+                # 1) LONG reaches +1.0R -> CTC, then +1.5R -> trails SL to +1.0R, then hits trailed SL -> PARTIAL_TP1_TRAIL (+1.0R)
+                t_trail = [{
+                    "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                    "entryPrice": 3600.0, "stopLoss": 3590.0, "initialStopLoss": 3590.0,
+                    "takeProfit": 3620.0, "riskReward": 2.0, "openedAt": 1000,
+                    "tp1Hit": False, "paperQuantity": 10.0,
+                }]
+                # Bar 1 hits 1:1 (3610) -> SL moves to CTC (3600)
+                logger._update_open_trades(t_trail, "XAUTUSD", [{"time": 1060, "high": 3611.0, "low": 3599.0}], current_price=3611.0)
+                self.assertTrue(t_trail[0]["tp1Hit"])
+                self.assertFalse(t_trail[0].get("trailLocked", False))
+                self.assertEqual(t_trail[0]["stopLoss"], 3600.0)
+                tg_mock.notify_tp1_secured.assert_called_once()
+
+                # Bar 2 hits +1.5R (3615) -> SL trails to +1.0R (3610)
+                logger._update_open_trades(t_trail, "XAUTUSD", [{"time": 1120, "high": 3616.0, "low": 3602.0}], current_price=3616.0)
+                self.assertTrue(t_trail[0]["trailLocked"])
+                self.assertEqual(t_trail[0]["stopLoss"], 3610.0)
+                tg_mock.notify_trail_locked.assert_called_once()
+
+                # Bar 3 pulls back to trailed SL (3610) -> PARTIAL_TP1_TRAIL (+1.0R, +$100)
+                logger._update_open_trades(t_trail, "XAUTUSD", [{"time": 1180, "high": 3612.0, "low": 3609.0}], current_price=3609.5)
+                self.assertEqual(t_trail[0]["status"], "PARTIAL_TP1_TRAIL")
+                self.assertAlmostEqual(t_trail[0]["grossPnlR"], 1.0)
+                self.assertAlmostEqual(t_trail[0]["grossPnlUsd"], 100.0)
+
+                # 2) LONG hits 1:1 then reaches 1:2 TP -> TP_HIT (+1.50R)
+                t_tp2 = [{
+                    "symbol": "XAUTUSD", "status": "OPEN", "direction": "LONG",
+                    "entryPrice": 3600.0, "stopLoss": 3590.0, "initialStopLoss": 3590.0,
+                    "takeProfit": 3620.0, "riskReward": 2.0, "openedAt": 2000,
+                    "tp1Hit": False, "paperQuantity": 10.0,
+                }]
+                logger._update_open_trades(
+                    t_tp2, "XAUTUSD",
+                    [{"time": 2060, "high": 3612.0, "low": 3599.0}, {"time": 2120, "high": 3621.0, "low": 3605.0}],
+                    current_price=3620.5,
+                )
+                self.assertEqual(t_tp2[0]["status"], "TP_HIT")
+                self.assertAlmostEqual(t_tp2[0]["grossPnlR"], 1.5)
+                self.assertAlmostEqual(t_tp2[0]["grossPnlUsd"], 150.0)
+
+                summary = TradeLogger._build_summary([t_trail[0], t_tp2[0]])
+                self.assertEqual(summary["stats"]["wins"], 2)
+                self.assertEqual(summary["stats"]["fullWins"], 1)
+                self.assertEqual(summary["stats"]["partialWins"], 1)
+                self.assertAlmostEqual(summary["stats"]["grossR"], 2.5)
 
 
 if __name__ == "__main__":

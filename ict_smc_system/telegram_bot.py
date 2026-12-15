@@ -215,14 +215,19 @@ class TelegramNotifier:
         dir_icon = "🟢" if is_long else "🔴"
         dir_badge = "LONG / BUY" if is_long else "SHORT / SELL"
         risk_pts = abs(entry - sl)
-        tp1_target = (entry + (risk_pts * 2.0)) if is_long else (entry - (risk_pts * 2.0))
+        tp1_r = float(trade.get("tp1RTarget", 1.0))
+        trail_trig_r = float(trade.get("trailTriggerR", 1.5))
+        trail_lock_r = float(trade.get("trailLockR", 1.0))
+        tp1_target = (entry + (risk_pts * tp1_r)) if is_long else (entry - (risk_pts * tp1_r))
+        trail_trig_px = (entry + (risk_pts * trail_trig_r)) if is_long else (entry - (risk_pts * trail_trig_r))
 
-        tp_lines = (
-            f"⚡ <b>TP1 (50% + BE):</b> <code>{tp1_target:,.4f}</code> (+2.00 R)\n"
-            f"🏁 <b>TP2 (Final Target):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
-            if rr > 2.0
-            else f"🏁 <b>Take Profit (TP):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
-        )
+        if rr > tp1_r:
+            tp_lines = f"⚡ <b>TP1 (50% + CTC):</b> <code>{tp1_target:,.4f}</code> (+{tp1_r:.2f} R)\n"
+            if trail_trig_r > tp1_r and rr > trail_trig_r:
+                tp_lines += f"📈 <b>Trail SL (+{trail_lock_r:.2f} R):</b> at +{trail_trig_r:.2f} R (<code>{trail_trig_px:,.4f}</code>)\n"
+            tp_lines += f"🏁 <b>TP2 (Final Target):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
+        else:
+            tp_lines = f"🏁 <b>Take Profit (TP):</b> <code>{tp:,.4f}</code> (+{rr:.2f} R)\n"
 
         msg = (
             f"💎 <b>JEWELS PRO — NEW EXECUTION ALERT</b>\n"
@@ -247,7 +252,7 @@ class TelegramNotifier:
         self.send_message(msg)
 
     def notify_tp1_secured(self, trade: Dict[str, Any], tp1_price: float):
-        """Dispatches alert when TP1 is hit and SL is moved to Breakeven."""
+        """Dispatches alert when TP1 is hit and SL is moved to CTC (Breakeven)."""
         if not self.enabled:
             return
 
@@ -255,25 +260,50 @@ class TelegramNotifier:
         symbol = trade.get("symbol", "PAXGUSD")
         entry = float(trade.get("entryPrice", 0.0))
         tp2 = float(trade.get("takeProfit", 0.0))
+        tp1_r = float(trade.get("tp1RTarget", 1.0))
         dir_icon = "🟢" if direction == "LONG" else "🔴"
 
         msg = (
             f"💎 <b>JEWELS PRO — TRADE UPDATE</b>\n"
             f"══════════════════════════════════\n"
             f"🪙 <b>Symbol:</b> #{symbol} ({dir_icon} {direction})\n"
-            f"🎯 <b>Milestone:</b> ⚡ <b>TP1 HIT (+2.00 R SECURED)</b>\n"
+            f"🎯 <b>Milestone:</b> ⚡ <b>TP1 HIT (+{tp1_r:.2f} R SECURED)</b>\n"
             f"\n"
             f"💰 <b>Partial Profit:</b> 50% Closed @ <code>{tp1_price:,.4f}</code>\n"
-            f"🛡 <b>Capital Protection:</b> Stop Loss Trailed to <b>BREAKEVEN</b> (<code>{entry:,.4f}</code>)\n"
-            f"🏃 <b>Runner:</b> 50% holding for TP2 Target (<code>{tp2:,.4f}</code>)\n"
+            f"🛡 <b>Capital Protection:</b> Stop Loss moved to <b>CTC / Entry</b> (<code>{entry:,.4f}</code>)\n"
+            f"🏃 <b>Runner:</b> 50% trailing for TP2 Target (<code>{tp2:,.4f}</code>)\n"
             f"\n"
-            f"✅ <i>Risk is now 0.00 R — Trade is 100% Risk-Free!</i>\n"
+            f"✅ <i>Cost-to-cost protected — Trade is now 100% Risk-Free!</i>\n"
+            f"══════════════════════════════════"
+        )
+        self.send_message(msg)
+
+    def notify_trail_locked(self, trade: Dict[str, Any], trigger_price: float, new_sl: float):
+        """Dispatches alert when step-trail locks +1.0R after price hits +1.5R."""
+        if not self.enabled:
+            return
+
+        direction = trade.get("direction", "LONG").upper()
+        symbol = trade.get("symbol", "PAXGUSD")
+        tp2 = float(trade.get("takeProfit", 0.0))
+        trail_trig_r = float(trade.get("trailTriggerR", 1.5))
+        trail_lock_r = float(trade.get("trailLockR", 1.0))
+        dir_icon = "🟢" if direction == "LONG" else "🔴"
+
+        msg = (
+            f"💎 <b>JEWELS PRO — TRAIL LOCKED</b>\n"
+            f"══════════════════════════════════\n"
+            f"🪙 <b>Symbol:</b> #{symbol} ({dir_icon} {direction})\n"
+            f"📈 <b>Milestone:</b> +{trail_trig_r:.2f} R reached @ <code>{trigger_price:,.4f}</code>\n"
+            f"\n"
+            f"🛡 <b>Trailed Stop Loss:</b> Locked at <b>+{trail_lock_r:.2f} R</b> (<code>{new_sl:,.4f}</code>)\n"
+            f"🏁 <b>Runner Target:</b> Holding remaining 50% for TP2 (<code>{tp2:,.4f}</code>)\n"
             f"══════════════════════════════════"
         )
         self.send_message(msg)
 
     def notify_trade_closed(self, trade: Dict[str, Any]):
-        """Dispatches alert when a trade is fully completed (TP, BE, or SL)."""
+        """Dispatches alert when a trade is fully completed (TP, Trail, CTC, or SL)."""
         if not self.enabled:
             return
 
@@ -283,6 +313,8 @@ class TelegramNotifier:
         exit_p = float(trade.get("exitPrice") or trade.get("currentPrice") or entry)
         status = trade.get("status", "CLOSED")
         pnl_r = float(trade.get("pnlR", 0.0))
+        tp1_r = float(trade.get("tp1RTarget", 1.0))
+        trail_lock_r = float(trade.get("trailLockR", 1.0))
 
         dir_icon = "🟢" if direction == "LONG" else "🔴"
 
@@ -291,11 +323,16 @@ class TelegramNotifier:
             color = "🟢"
             r_str = f"+{abs(pnl_r):.2f} R"
             note = "Textbook institutional expansion reached final liquidity target!"
+        elif status == "PARTIAL_TP1_TRAIL":
+            header = "🛡️ <b>TRAILED PROFIT LOCKED</b>"
+            color = "🟢"
+            r_str = f"{pnl_r:+.2f} R"
+            note = f"50% booked at +{tp1_r:.2f}R, runner closed at +{trail_lock_r:.2f}R trailed stop!"
         elif status == "PARTIAL_TP1_BE" or "BREAKEVEN" in status:
-            header = "✅ <b>TP1 SECURED + BREAKEVEN RUNNER</b>"
+            header = "✅ <b>TP1 SECURED + CTC RUNNER</b>"
             color = "🔵"
-            r_str = "+1.00 R"
-            note = "50% locked at +2.0R, runner closed at Breakeven. Profit preserved!"
+            r_str = f"{pnl_r:+.2f} R"
+            note = f"50% locked at +{tp1_r:.2f}R, runner closed at CTC (Breakeven). Profit preserved!"
         elif status == "SL_HIT" or status == "STOP_LOSS":
             header = "❌ <b>STOP LOSS HIT</b>"
             color = "🔴"

@@ -2221,10 +2221,12 @@ const JewelsApp = (() => {
 
     listEl.innerHTML = trades.slice(0, 60).map(t => {
       const st = t.status || 'OPEN';
-      const cls = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
+      const isWin = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE' || st === 'PARTIAL_TP1_TRAIL';
+      const cls = isWin ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
       const resultR = Number(t.grossPnlR !== undefined ? t.grossPnlR : t.pnlR || 0);
-      const badgeTxt = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE'
-        ? `${st === 'TP_HIT' ? 'TP' : 'TP1/BE'} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R gross`
+      const winLabel = st === 'TP_HIT' ? 'TP' : (st === 'PARTIAL_TP1_TRAIL' ? 'TRAIL' : 'TP1/CTC');
+      const badgeTxt = isWin
+        ? `${winLabel} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R gross`
         : (st === 'SL_HIT' ? `SL ${resultR.toFixed(2)}R gross` : 'OPEN');
       const dirColor = t.direction === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
       const tsMs = (t.openedAt || t.triggerTime || 0) * 1000;

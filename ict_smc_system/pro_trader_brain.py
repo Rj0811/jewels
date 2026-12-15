@@ -222,11 +222,14 @@ class ProTraderBrain:
             pad = max(curr_atr * 0.2, current_price * 0.00015)
             sl = (min(lvl_price, wick_price, recent_low) - pad) if is_long else (max(lvl_price, wick_price, recent_high) + pad)
             risk = abs(current_price - sl)
-            tp = self._nearest_target(is_long, current_price, risk, 1.8, 3.5, all_liquidity, all_msnr, all_fvgs, narrative)
-            if tp is None or risk <= 0:
+            raw_tp = self._nearest_target(is_long, current_price, risk, 1.8, 3.5, all_liquidity, all_msnr, all_fvgs, narrative)
+            if raw_tp is None or risk <= 0:
                 continue
 
-            rr = round(abs(tp - current_price) / risk, 2)
+            # Require >= 1.8R clean room, and cap final target at 1:2 (2.0R) for consistent execution
+            capped_dist = min(abs(raw_tp - current_price), 2.0 * risk)
+            tp = (current_price + capped_dist) if is_long else (current_price - capped_dist)
+            rr = round(capped_dist / risk, 2)
             confluences = [f"FRESH {lvl_type}", f"{lvl_tf.upper()} Key Level", "Rejection Candle"]
             score = 80
             direction_str = "bullish" if is_long else "bearish"
