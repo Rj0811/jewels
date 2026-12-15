@@ -56,7 +56,7 @@ class ScalpingStrategyEngine:
         wanted = [
             event for event in events
             if event.get("direction") == direction
-            and event.get("type") in ("CHoCH", "BOS")
+            and event.get("type") == "CHoCH"
             and 0 <= len(execution_1m_df) - 1 - int(event.get("index", -1)) <= self.max_mss_age_bars
         ]
         if not wanted:
@@ -69,7 +69,8 @@ class ScalpingStrategyEngine:
         swept = [
             pool for pool in (execution_1m or {}).get("liquidityPools", [])
             if pool.get("swept")
-            and 0 <= self._sec(execution_1m_df.index[-1]) - self._sec(pool.get("time", 0)) <= 12 * 60
+            and pool.get("type") == ("sell_side" if is_long else "buy_side")
+            and 0 < mss_time - self._sec(pool.get("sweptTime", pool.get("swept_time", 0))) <= 12 * 60
         ]
         if not swept:
             return None
@@ -105,7 +106,7 @@ class ScalpingStrategyEngine:
         retest = any(
             float(execution_1m_df["low"].iloc[i]) <= z_high
             and float(execution_1m_df["high"].iloc[i]) >= z_low
-            for i in post_zone
+            for i in post_zone if i == len(execution_1m_df) - 1
         )
         last = execution_1m_df.iloc[-1]
         o, h, low, close = (float(last[k]) for k in ("open", "high", "low", "close"))
@@ -151,14 +152,14 @@ class ScalpingStrategyEngine:
         if is_long:
             targets = [float(p["price"]) for p in pools
                        if p.get("type") == "buy_side" and float(p["price"]) > entry
-                       and (float(p["price"]) - entry) / risk >= self.min_rr]
+                       ]
             target = min(targets) if targets else None
         else:
             targets = [float(p["price"]) for p in pools
                        if p.get("type") == "sell_side" and float(p["price"]) < entry
-                       and (entry - float(p["price"])) / risk >= self.min_rr]
+                       ]
             target = max(targets) if targets else None
-        if target is None:
+        if target is None or abs(target - entry) / risk < self.min_rr:
             return None
 
         rr = abs(target - entry) / risk
