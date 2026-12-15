@@ -39,11 +39,11 @@ class TestScalpingStrategyEngine(unittest.TestCase):
                 {"open": 101, "high": 104, "low": 101, "close": 103},
                 {"open": 102, "high": 103, "low": 100.5, "close": 101.5},
                 {"open": 101, "high": 103, "low": 100, "close": 102},
-                {"open": 103, "high": 106, "low": 102.5, "close": 105.5},
+                {"open": 103, "high": 106, "low": 102, "close": 105.5},
             ]
             zone = {"type": "bullish", "low": 101, "high": 102,
                     "time": int(index[2].timestamp()), "broken": False, "mitigated": False}
-            swept = {"type": "sell_side", "price": 99, "time": int(index[4].timestamp()), "swept": True}
+            swept = {"type": "sell_side", "price": 99, "time": int(index[0].timestamp()), "raidTime": int(index[0].timestamp()), "swept": True}
             target = {"type": "buy_side", "price": 116, "swept": False}
         else:
             rows = [
@@ -52,14 +52,14 @@ class TestScalpingStrategyEngine(unittest.TestCase):
                 {"open": 99, "high": 99, "low": 96, "close": 97},
                 {"open": 98, "high": 99.5, "low": 97, "close": 99},
                 {"open": 99, "high": 100, "low": 97, "close": 98},
-                {"open": 97, "high": 97.5, "low": 94, "close": 94.5},
+                {"open": 97, "high": 98, "low": 94, "close": 94.5},
             ]
             zone = {"type": "bearish", "low": 98, "high": 99,
                     "time": int(index[2].timestamp()), "broken": False, "mitigated": False}
-            swept = {"type": "buy_side", "price": 101, "time": int(index[4].timestamp()), "swept": True}
+            swept = {"type": "buy_side", "price": 101, "time": int(index[0].timestamp()), "raidTime": int(index[0].timestamp()), "swept": True}
             target = {"type": "sell_side", "price": 84, "swept": False}
         frame = pd.DataFrame(rows, index=index)
-        mss = {"type": "CHoCH", "direction": direction, "index": 1,
+        mss = {"type": "CHoCH", "direction": direction, "index": 1, "displaced": True,
                "time": int(index[1].timestamp())}
         return {
             "context_5m": {"structure": {"trend": direction}},
@@ -123,7 +123,7 @@ class TestContinuationStrategyEngine(unittest.TestCase):
                 {"open": 100, "high": 103, "low": 100, "close": 102},
                 {"open": 102, "high": 106, "low": 102, "close": 105},
                 {"open": 103, "high": 104, "low": 101, "close": 102},
-                {"open": 103, "high": 106, "low": 102.5, "close": 105.5},
+                {"open": 103, "high": 106, "low": 102, "close": 105.5},
             ]
             zone = {"type": "bullish", "low": 101, "high": 102,
                     "time": int(index[2].timestamp()), "tf": "15m"}
@@ -134,14 +134,14 @@ class TestContinuationStrategyEngine(unittest.TestCase):
                 {"open": 100, "high": 100, "low": 97, "close": 98},
                 {"open": 98, "high": 98, "low": 94, "close": 95},
                 {"open": 97, "high": 99, "low": 96, "close": 98},
-                {"open": 97, "high": 97.5, "low": 94, "close": 94.5},
+                {"open": 97, "high": 98, "low": 94, "close": 94.5},
             ]
             zone = {"type": "bearish", "low": 98, "high": 99,
                     "time": int(index[2].timestamp()), "tf": "15m"}
             pool = {"type": "sell_side", "price": 84, "swept": False}
         frame = pd.DataFrame(rows, index=index)
         bos = {"type": "BOS", "direction": direction,
-               "index": 1, "time": int(index[1].timestamp())}
+               "index": 1, "displaced": True, "time": int(index[1].timestamp())}
         return {
             "current_tf": "5m", "current_price": float(frame.close.iloc[-1]),
             "current_df": frame,
