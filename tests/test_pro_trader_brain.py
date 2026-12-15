@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+from ict_smc_system.patterns import Direction
 import pandas as pd
 
 from ict_smc_system.pro_trader_brain import ProTraderBrain
@@ -19,14 +22,23 @@ class TestProTraderBrain(unittest.TestCase):
             (102.0, 103.0, 101.8, 102.8, 100),
         ]
         df = _make_df(rows)
-        fibs = ProTraderBrain.compute_midnight_fibs(
-            df,
+        # Supply the complete NY accumulation window and isolate structure detection.
+        idx = pd.date_range("2026-12-04 01:00", periods=90, freq="5min", tz="UTC")
+        session = pd.DataFrame({"open": 105., "high": 108., "low": 102., "close": 105.}, index=idx)
+        session.loc[idx[73], ["low", "close"]] = [101., 103.]
+        shift = SimpleNamespace(displaced=True, event_type="CHoCH", direction=Direction.BULLISH, timestamp=idx[75])
+        with patch("ict_smc_system.pro_trader_brain.SMCPatternEngine") as engine:
+            engine.return_value.detect_mss.return_value = [shift]
+            engine.return_value.calculate_dealing_range.return_value = SimpleNamespace(swing_high=110., swing_low=100.)
+            fibs = ProTraderBrain.compute_midnight_fibs(
+            session,
             {"midnightOpen": 106.0, "asianHigh": 108.0, "asianLow": 102.0},
             current_price=102.8,
         )
         self.assertIsNotNone(fibs)
         self.assertEqual(fibs["po3Bias"], "DISCOUNT_BELOW_MIDNIGHT")
         self.assertTrue(fibs["inBullishOte"])
+        self.assertEqual(fibs["po3State"], "BULLISH_DISTRIBUTION")
 
     def test_fresh_msnr_reaction_enriched_with_midnight_and_ote_confluences(self):
         rows = [
@@ -38,7 +50,8 @@ class TestProTraderBrain(unittest.TestCase):
         ]
         df = _make_df(rows)
         brain = ProTraderBrain()
-        res = brain.evaluate(
+        with patch.object(brain, "compute_midnight_fibs", return_value={"inBullishOte": True, "inBearishOte": False, "sweptAsianLow": True, "sweptAsianHigh": False, "po3Bias": "DISCOUNT_BELOW_MIDNIGHT", "po3State": "BULLISH_DISTRIBUTION"}):
+            res = brain.evaluate(
             current_tf="5m",
             current_df=df,
             current_res={"structure": {"trend": "bullish", "events": [{"type": "CHoCH", "direction": "bullish", "index": 4}]}},
@@ -47,14 +60,14 @@ class TestProTraderBrain(unittest.TestCase):
             all_fvgs=[],
             all_liquidity=[{"type": "buy_side", "price": 105.5, "swept": False}],
             all_msnr=[{"type": "V_SUPPORT", "status": "FRESH", "direction": "bullish", "price": 100.1, "wickPrice": 99.6, "tf": "15m", "broken": False}],
-            narrative={"midnightOpen": 104.0, "asianHigh": 105.5, "asianLow": 100.2},
+            narrative={"midnightOpen": 105.5, "asianHigh": 105.5, "asianLow": 100.2},
             kz_dict={"currentSession": "London Open"},
         )
         self.assertIsNotNone(res["bestPlan"])
         self.assertEqual(res["bestPlan"]["playbook"], "MSNR_QML_REACTION")
         self.assertEqual(res["bestPlan"]["setupType"], "LONG")
         self.assertIn("OTE Fib 61.8-78.6%", res["bestPlan"]["confluences"])
-        self.assertIn("PO3 Midnight Alignment", res["bestPlan"]["confluences"])
+        self.assertIn("PO3 distribution", res["bestPlan"]["confluences"])
 
     def test_ignores_5m_msnr_and_naked_15m_ob_without_fresh_htf_msnr(self):
         rows = [
