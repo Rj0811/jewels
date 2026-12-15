@@ -41,6 +41,7 @@ class MSNRLevel:
     broken_time: Optional[pd.Timestamp] = None
     tf: str = "15m"
     is_htf: bool = False
+    confirmed_time: Optional[pd.Timestamp] = None
     direction: str = "neutral"  # "bearish" (resistance/QML-res), "bullish" (support/QML-sup)
 
 
@@ -186,7 +187,8 @@ class MSNREngine:
                     wick_line = valley_low
 
                     departed = False
-                    dep_threshold = body_line * (1 + dep_pct)
+                    atr_dep = max(float(atr_series[i]) * 0.8, body_line * 0.0005) if atr_series[i] > 0 else body_line * dep_pct
+                    dep_threshold = body_line + atr_dep
                     test_count = 0
                     in_zone = False
                     broken = False
@@ -268,7 +270,7 @@ class MSNREngine:
                     l2_break_idx = None
                     l2_break_time = None
                     for k in range(p2['index'] + 1, min(n, p2['index'] + 60)):
-                        if closes[k] < v1['body'] or lows[k] < v1['wick']:
+                        if closes[k] < v1['wick']:
                             l2_break_idx = k
                             l2_break_time = times[k]
                             break
@@ -306,7 +308,8 @@ class MSNREngine:
                         test_count=test_count,
                         broken_time=broken_t,
                         tf=tf,
-                        direction="bearish"
+                        direction="bearish",
+                        confirmed_time=l2_break_time
                     ))
                     break
 
@@ -320,7 +323,7 @@ class MSNREngine:
                     h2_break_idx = None
                     h2_break_time = None
                     for k in range(v2['index'] + 1, min(n, v2['index'] + 60)):
-                        if closes[k] > p1['body'] or highs[k] > p1['wick']:
+                        if closes[k] > p1['wick']:
                             h2_break_idx = k
                             h2_break_time = times[k]
                             break
@@ -358,7 +361,8 @@ class MSNREngine:
                         test_count=test_count,
                         broken_time=broken_t,
                         tf=tf,
-                        direction="bullish"
+                        direction="bullish",
+                        confirmed_time=h2_break_time
                     ))
                     break
 
