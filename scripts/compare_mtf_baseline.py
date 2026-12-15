@@ -18,7 +18,7 @@ if args.clock == "closed":
     raw.index = raw.index + pd.Timedelta(minutes=5)
 strategy = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0)
 signals = strategy.generate_signals(ltf_df=raw, htf_df=htf)
-cutoff_unseen = pd.Timestamp("2026-11-16", tz="UTC")
+cutoff_unseen = pd.Timestamp("2026-01-15", tz="UTC")
 signals = signals.loc[signals.index > cutoff_unseen].copy()
 raw = raw.loc[raw.index > cutoff_unseen]
 result = SMCBacktester(initial_capital=100000, risk_per_trade_pct=0.01, slippage_pct=0.0001).run_backtest(signals)
