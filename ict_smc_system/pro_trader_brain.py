@@ -206,6 +206,7 @@ class ProTraderBrain:
         all_msnr: List[Dict[str, Any]],
         narrative: Optional[Dict[str, Any]] = None,
         kz_dict: Optional[Dict[str, Any]] = None,
+        diagnostics: Optional[Dict[str, int]] = None,
     ) -> Dict[str, Any]:
         """Evaluate 15m+ Fresh MSNR reactions enriched with ICT & Midnight Fib confluences."""
         if current_df is None or len(current_df) < 5:
@@ -224,12 +225,19 @@ class ProTraderBrain:
         recent_low = float(current_df["low"].tail(6).min())
         recent_high = float(current_df["high"].tail(6).max())
 
+        def count(key):
+            if diagnostics is not None:
+                diagnostics[key] = diagnostics.get(key, 0) + 1
+
         # Core Edge: Untouched 15m+ FRESH MSNR / QML / RBS / SBR Reaction
         for lvl in all_msnr:
+            count("levels_examined")
             if lvl.get("broken") or not (lvl.get("status") == "FRESH" or (lvl.get("testCount") == 1 and lvl.get("firstTouchTime") == latest_ts)):
+                count("reject_freshness")
                 continue
             lvl_tf = str(lvl.get("tf", "")).lower()
             if lvl_tf not in ("15m", "30m", "1h", "4h", "1d"):
+                count("reject_timeframe")
                 continue
 
             lvl_price = float(lvl.get("price", 0))
@@ -238,13 +246,18 @@ class ProTraderBrain:
             is_sup = lvl.get("direction") == "bullish" or lvl_type in ("V_SUPPORT", "RBS")
             is_res = lvl.get("direction") == "bearish" or lvl_type in ("A_RESISTANCE", "SBR")
             if is_sup == is_res:
+                count("reject_direction")
                 continue
 
             is_long = is_sup
             zone_lo = min(lvl_price, wick_price) - curr_atr * 0.25
             zone_hi = max(lvl_price, wick_price) + curr_atr * 0.25
             tapped = float(current_df["low"].iloc[-1]) <= zone_hi and float(current_df["high"].iloc[-1]) >= zone_lo and (current_price > lvl_price if is_long else current_price < lvl_price)
-            if not tapped or not self._candle_rejection(current_df, is_long):
+            if not tapped:
+                count("reject_tap_reclaim")
+                continue
+            if not self._candle_rejection(current_df, is_long):
+                count("reject_candle")
                 continue
 
             pad = max(curr_atr * 0.2, current_price * 0.00015)
@@ -252,6 +265,7 @@ class ProTraderBrain:
             risk = abs(current_price - sl)
             tp = self._nearest_target(is_long, current_price, risk, 1.8, 3.5, all_liquidity, all_msnr, all_fvgs, narrative)
             if tp is None or risk <= 0:
+                count("reject_target_risk")
                 continue
 
             rr = round(abs(tp - current_price) / risk, 2)
@@ -279,6 +293,7 @@ class ProTraderBrain:
                 confluences.append("LTF CHoCH")
                 score += 5
 
+            count("qualified_levels")
             candidates.append({
                 "playbook": "MSNR_QML_REACTION",
                 "strategy": "reversal",
