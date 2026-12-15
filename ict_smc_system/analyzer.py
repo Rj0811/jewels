@@ -715,7 +715,11 @@ class QuantAnalyzer:
                     "tf": tf_label,
                     "strength": float(ob.displacement_ratio),
                     "mitigated": bool(ob.mitigated),
-                    "broken": False
+                    "lifecycle": ob.lifecycle,
+                    "touchedTime": ts_to_sec(ob.touched_time) if ob.touched_time is not None else None,
+                    "filledTime": ts_to_sec(ob.filled_time) if ob.filled_time is not None else None,
+                    "invalidatedTime": ts_to_sec(ob.invalidated_time) if ob.invalidated_time is not None else None,
+                    "broken": ob.invalidated_time is not None
                 })
 
         # 5. Formatted FVGs (with body-close invalidation check)
@@ -738,6 +742,10 @@ class QuantAnalyzer:
                 "midPrice": float(f.midpoint),
                 "time": ts_to_sec(f.created_time),
                 "mitigated": bool(f.mitigated),
+                    "lifecycle": f.lifecycle,
+                    "touchedTime": ts_to_sec(f.touched_time) if f.touched_time is not None else None,
+                    "filledTime": ts_to_sec(f.filled_time) if f.filled_time is not None else None,
+                    "invalidatedTime": ts_to_sec(f.invalidated_time) if f.invalidated_time is not None else None,
                 "broken": fvg_broken,
                 "tf": tf_label
             })
