@@ -28,4 +28,10 @@ if saved.exists():
     if "r_multiple" in old:
         report["saved_reference"] = {"trades":len(old),"net_r":float(old.r_multiple.sum()),"win_rate":float((old.r_multiple>0).mean()),"strategy_labels":old.strategy.value_counts().to_dict() if "strategy" in old else {}}
 Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
+from conservative_execution import execute, summarize
+for bps in (0, 1, 2, 5):
+    trades = execute(signals, cost_bps=bps)
+    trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
+    report[f"execution_{bps}bps"] = summarize(trades)
+Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
 print(json.dumps(report,indent=2,default=str))
