@@ -11,6 +11,7 @@ Implements:
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Any
+import os
 import numpy as np
 import pandas as pd
 
@@ -321,6 +322,26 @@ class MTFICTStrategy:
             # 4. Check for localized LTF MSS trigger
             if t in ltf_mss_by_time:
                 m = ltf_mss_by_time[t]
+                profile = os.getenv("PROFILE", "")
+                if profile == "displacement" and m.displacement_ratio < 1.5:
+                    continue
+                if profile == "sweep":
+                    # A confirmed local swing must be raided and reclaimed
+                    # within the preceding six completed bars, before MSS.
+                    side = SwingType.LOW if m.direction == Direction.BULLISH else SwingType.HIGH
+                    swept = False
+                    for j in range(max(0, i-6), i):
+                        eligible = [p for p in ltf_swings if p.type == side and p.index + self.engine.swing_right_bars < j]
+                        if not eligible:
+                            continue
+                        level = eligible[-1].price
+                        bar = ltf_clean.iloc[j]
+                        if side == SwingType.LOW:
+                            swept |= bool(bar.low < level < bar.close)
+                        else:
+                            swept |= bool(bar.high > level > bar.close)
+                    if not swept:
+                        continue
                 ltf_mss_col[i] = m.direction.value
 
                 # Optional Killzone gate
