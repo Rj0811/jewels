@@ -40,10 +40,15 @@ def choose(signals, mode, now, seen, counts=None):
             counts["not_triggered"] += 1
             continue
         if mode != "combined" and s.get("strategy") != mode:
+            counts["other_strategy"] += 1
             continue
-        trigger = s.get("triggerTime") or s.get("timestamp")
-        if trigger != now:
+        trigger = s.get("triggerTime")
+        available = s.get("timestamp")
+        if available != now:
             counts["timestamp_mismatch"] += 1
+            continue
+        if trigger is None or trigger > available:
+            counts["invalid_setup_time"] += 1
             continue
         e, sl, tp = (s.get(k) for k in ("entryPrice", "stopLoss", "takeProfit"))
         if None in (e, sl, tp) or not all(math.isfinite(v) for v in (e, sl, tp)):
@@ -51,9 +56,11 @@ def choose(signals, mode, now, seen, counts=None):
         direction = s.get("direction")
         if not ((direction == "LONG" and sl < e < tp) or (direction == "SHORT" and tp < e < sl)):
             continue
-        key = (s.get("strategy"), direction, trigger, sl, tp)
+        key = (s.get("strategy"), direction, trigger, s.get("executionTimeframe"))
         if key not in seen:
             eligible.append((s, key))
+        else:
+            counts["duplicate_setup"] += 1
     if not eligible:
         return None
     s, key = eligible[0]
@@ -72,6 +79,8 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
         raise ValueError("No candles in evaluation window")
     out["signal"] = "HOLD"
     out["strategy"] = mode
+    out["setup_time"] = float("nan")
+    out["available_time"] = float("nan")
     for col in ("entry_price", "stop_loss", "take_profit", "risk_reward"):
         out[col] = float("nan")
     analyzer = QuantAnalyzer()
@@ -134,6 +143,8 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
         signal = choose(signals, mode, int(t.timestamp()), seen, counts)
         if signal:
             counts["signals"] += 1
+            out.loc[t, "setup_time"] = signal["triggerTime"]
+            out.loc[t, "available_time"] = signal["timestamp"]
             out.loc[t, ["signal", "strategy", "entry_price", "stop_loss", "take_profit", "risk_reward"]] = [
                 "BUY" if signal["direction"] == "LONG" else "SELL", signal["strategy"],
                 signal["entryPrice"], signal["stopLoss"], signal["takeProfit"], signal["riskReward"]]
