@@ -1,0 +1,31 @@
+import sys, json, argparse
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pandas as pd
+from run_xauusd_simulation import load_xauusd_dataset
+from ict_smc_system import DataEngine, MTFICTStrategy, SMCBacktester
+
+p = argparse.ArgumentParser()
+p.add_argument("--clock", choices=["legacy", "closed"], required=True)
+p.add_argument("--bars", type=int, default=6000)
+args = p.parse_args()
+raw = load_xauusd_dataset("5m")
+if args.bars:
+    raw = raw.iloc[:args.bars]
+htf = DataEngine.resample_candles(raw, timeframe="1h")
+if args.clock == "closed":
+    htf.index = htf.index + pd.Timedelta(hours=1)
+    raw.index = raw.index + pd.Timedelta(minutes=5)
+strategy = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0)
+signals = strategy.generate_signals(ltf_df=raw, htf_df=htf)
+result = SMCBacktester(initial_capital=100000, risk_per_trade_pct=0.01, slippage_pct=0.0001).run_backtest(signals)
+signals.to_csv("comparison_signals.csv")
+result["trades_df"].to_csv("comparison_trades.csv", index=False)
+report = {"clock":args.clock,"bars":len(raw),"start":str(raw.index[0]),"end":str(raw.index[-1]),"signals":int(signals.signal.isin(["BUY","SELL"]).sum()),"summary":result["summary"],"diagnostics":getattr(strategy,"diagnostics",{})}
+saved = Path("xauusd_6m_simulation_trades.csv")
+if saved.exists():
+    old = pd.read_csv(saved)
+    if "r_multiple" in old:
+        report["saved_reference"] = {"trades":len(old),"net_r":float(old.r_multiple.sum()),"win_rate":float((old.r_multiple>0).mean()),"strategy_labels":old.strategy.value_counts().to_dict() if "strategy" in old else {}}
+Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
+print(json.dumps(report,indent=2,default=str))
