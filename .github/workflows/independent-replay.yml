@@ -1,18 +1,19 @@
-name: Phase 2.6 rule audit baseline
+name: Phase 2.7 reaction profile experiments
 on:
   push:
-    branches: [codex/phase-2.6-strategy-architecture]
+    branches: [codex/phase-2.7-configurable-strategies]
     paths: ['.github/workflows/independent-replay.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   replay:
-    name: ${{ matrix.mode }}
+    name: ${{ matrix.mode }}-${{ matrix.profile }}
     strategy:
       fail-fast: false
       matrix:
         mode: [msnr, qml, ote_po3]
+        profile: [strict, tested, multi_candle, local_stop, lower_rr, liquidity_target]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -29,11 +30,11 @@ jobs:
       - run: |
           mkdir -p data/xauusd
           cp -r historical-source/data/xauusd/tickerlayer data/xauusd/
-      - run: python -u run_independent_replay.py --mode ${{ matrix.mode }} --warmup-days 14 --days 2
+      - run: python -u run_independent_replay.py --mode ${{ matrix.mode }} --warmup-days 14 --days 2 --profile ${{ matrix.profile }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: replay-${{ matrix.mode }}
+          name: replay-${{ matrix.mode }}-${{ matrix.profile }}
           path: |
             report.json
             signals.csv
