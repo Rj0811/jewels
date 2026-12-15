@@ -78,6 +78,7 @@ class OrderBlock:
     candle_time: pd.Timestamp
     candle_index: int
     displacement_ratio: float
+    confirmed_time: Optional[pd.Timestamp] = None
     mitigated: bool = False
     mitigated_time: Optional[pd.Timestamp] = None
 
@@ -160,6 +161,7 @@ class LiquidityPool:
     touch_count: int
     swept: bool = False
     swept_time: Optional[pd.Timestamp] = None
+    raid_time: Optional[pd.Timestamp] = None
 
 
 class SMCPatternEngine:
@@ -414,7 +416,8 @@ class SMCPatternEngine:
                     bottom=float(lows[ob_found_idx]),
                     candle_time=times[ob_found_idx],
                     candle_index=ob_found_idx,
-                    displacement_ratio=float(disp)
+                    displacement_ratio=float(disp),
+                    confirmed_time=times[idx]
                 )
 
                 # Check subsequent mitigation
@@ -643,6 +646,13 @@ class SMCPatternEngine:
                 pool.swept_time = swept_t
                 pools.append(pool)
 
+        for pool in pools:
+            if pool.swept_time is not None:
+                candle = df.loc[pool.swept_time]
+                if pool.type == 'BSL' and candle.high > pool.price and candle.close < pool.price:
+                    pool.raid_time = pool.swept_time
+                elif pool.type == 'SSL' and candle.low < pool.price and candle.close > pool.price:
+                    pool.raid_time = pool.swept_time
         return pools
 
     def detect_manipulation_sd(
