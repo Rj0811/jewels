@@ -1,7 +1,7 @@
-name: Phase 3.6 causal repair
+name: Phase 3.7 edge reconstruction
 on:
   push:
-    branches: [codex/phase-3.6-causal-repair]
+    branches: [codex/phase-3.7-edge-reconstruction]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -13,6 +13,7 @@ jobs:
       matrix:
         ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
         clock: [closed]
+        profile: [macro, session]
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -45,9 +46,11 @@ jobs:
           cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py scripts/test_conservative_execution.py model/scripts/
           python model/scripts/test_conservative_execution.py
       - working-directory: model
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: python -u scripts/compare_mtf_baseline.py --clock ${{ matrix.clock }} --bars 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: comparison-${{ matrix.ref }}-${{ matrix.clock }}
+          name: comparison-${{ matrix.profile }}-${{ matrix.clock }}
           path: model/comparison*
