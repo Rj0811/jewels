@@ -3,6 +3,7 @@ import argparse
 import json
 import time
 import math
+import copy
 from collections import Counter
 import pandas as pd
 from ict_smc_system.analyzer import QuantAnalyzer
@@ -86,10 +87,11 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
             counts["analysis_cache_miss"] += 1
         else:
             counts["analysis_cache_hit"] += 1
-        return cache[key]
+        return copy.deepcopy(cache[key])
     analyzer.analyze_tf = cached_analyze
     for i, t in enumerate(out.index):
-        cache.clear()
+        if len(cache) > 64:
+            cache.clear()
         counts["evaluated"] += 1
         windows = {}
         slices = {}
@@ -127,6 +129,8 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
                 signals = result.get("opportunityCandidates", [])
             elif mode == "reversal":
                 signals = [s for s in signals if s.get("status") != "TRIGGERED_MSNR"]
+        if not signals:
+            counts['no_candidate'] += 1
         signal = choose(signals, mode, int(t.timestamp()), seen, counts)
         if signal:
             counts["signals"] += 1
