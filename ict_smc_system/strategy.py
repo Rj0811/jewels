@@ -112,7 +112,7 @@ class MTFICTStrategy:
             else:
                 bias = "NEUTRAL"
 
-        dealing_range = self.engine.calculate_dealing_range(swings)
+        dealing_range = self.engine.calculate_dealing_range(swings, htf_df, mss_events)
         return bias, dealing_range
 
     def get_active_htf_pois(
