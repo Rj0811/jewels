@@ -64,8 +64,14 @@ class MTFICTStrategy:
         enforce_killzones: bool = False,
         enforce_macro_bias: bool = True,
         pattern_engine: Optional[SMCPatternEngine] = None,
-        msnr_engine: Optional[MSNREngine] = None
+        msnr_engine: Optional[MSNREngine] = None,
+        max_stop_atr: float = 2.0,
+        trigger_mode: str = 'reversal'
     ):
+        if trigger_mode not in ('reversal', 'continuation') or max_stop_atr <= 0:
+            raise ValueError('Invalid trigger mode or stop ATR limit')
+        self.trigger_mode = trigger_mode
+        self.max_stop_atr = max_stop_atr
         self.htf_timeframe = htf_timeframe
         self.ltf_timeframe = ltf_timeframe
         self.min_risk_reward = min_risk_reward
@@ -222,10 +228,11 @@ class MTFICTStrategy:
 
         # MSS timestamps are the event candle close; the event is only emitted
         # after its candle's OHLC and displacement are fully known.
-        ltf_mss_by_time = {m.timestamp: m for m in ltf_mss if m.displaced and m.event_type == 'CHoCH'}
+        ltf_mss_by_time = {m.timestamp: m for m in ltf_mss if m.displaced and m.event_type == ('CHoCH' if self.trigger_mode == 'reversal' else 'BOS')}
 
         d['structure_events'] = len(ltf_mss)
-        d['displaced_choch'] = len(ltf_mss_by_time)
+        d['displaced_choch'] = sum(m.displaced and m.event_type == 'CHoCH' for m in ltf_mss)
+        d['selected_triggers'] = len(ltf_mss_by_time)
         # Initialize result columns
         n_ltf = len(ltf_clean)
         signals: List[Optional[TradeSignal]] = [None] * n_ltf
@@ -311,19 +318,21 @@ class MTFICTStrategy:
 
             # Check if current candle taps an HTF POI
             tapped_poi = None
-            for poi in active_pois:
-                # Long POI: Bullish OB or Bullish FVG (in Discount zone)
-                if poi['direction'] == Direction.BULLISH and curr_l <= poi['top'] and curr_h >= poi['bottom']:
+            # Evaluate both directions independently; choose the newest overlapping zone.
+            overlaps = [p for p in active_pois if curr_l <= p['top'] and curr_h >= p['bottom']]
+            for direction in (Direction.BULLISH, Direction.BEARISH):
+                candidates = [p for p in overlaps if p['direction'] == direction and
+                              (curr_c >= p['bottom'] if direction == Direction.BULLISH else curr_c <= p['top'])]
+                if not candidates:
+                    continue
+                poi = max(candidates, key=lambda p: (p['created_time'], p['id']))
+                if direction == Direction.BULLISH:
                     active_long_poi = poi
                     long_poi_tap_time = t
-                    tapped_poi = poi
-                    break
-                # Short POI: Bearish OB or Bearish FVG (in Premium zone)
-                elif poi['direction'] == Direction.BEARISH and curr_h >= poi['bottom'] and curr_l <= poi['top']:
+                else:
                     active_short_poi = poi
                     short_poi_tap_time = t
-                    tapped_poi = poi
-                    break
+                tapped_poi = poi
 
             if tapped_poi:
                 d['poi_tap_bars'] += 1
@@ -385,7 +394,7 @@ class MTFICTStrategy:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep low + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
-                    max_stop = min(max(min_stop * 1.5, curr_atr * 2.0), curr_c * 0.012)
+                    max_stop = min(max(min_stop * 1.5, curr_atr * self.max_stop_atr), curr_c * 0.012)
 
                     micro_low = float(ltf_clean['low'].iloc[max(0, i - 6):i + 1].min())
                     candidate_sl = micro_low - (curr_atr * 0.25)
@@ -467,7 +476,7 @@ class MTFICTStrategy:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
-                    max_stop = min(max(min_stop * 1.5, curr_atr * 2.0), curr_c * 0.012)
+                    max_stop = min(max(min_stop * 1.5, curr_atr * self.max_stop_atr), curr_c * 0.012)
 
                     micro_high = float(ltf_clean['high'].iloc[max(0, i - 6):i + 1].max())
                     candidate_sl = micro_high + (curr_atr * 0.25)
