@@ -42,6 +42,7 @@ class MSNRLevel:
     tf: str = "15m"
     is_htf: bool = False
     confirmed_time: Optional[pd.Timestamp] = None
+    first_touch_time: Optional[pd.Timestamp] = None
     direction: str = "neutral"  # "bearish" (resistance/QML-res), "bullish" (support/QML-sup)
 
 
@@ -84,7 +85,7 @@ class MSNREngine:
         atr_series = pd.Series(tr).rolling(14, min_periods=1).mean().values
         dep_pct = 0.0020  # Fallback minimum departure percentage
 
-        for i in range(2, n - 2):
+        for i in range(max(2, self.swing_window + 1), n - self.swing_window):
             prev_bull = closes[i - 1] > opens[i - 1]
             prev_bear = closes[i - 1] < opens[i - 1]
             curr_bull = closes[i] > opens[i]
@@ -102,6 +103,7 @@ class MSNREngine:
 
                     # Evaluate departure and subsequent price action
                     departed = False
+                    departure_idx = None
                     atr_dep = max(float(atr_series[i]) * 0.8, body_line * 0.0005) if atr_series[i] > 0 else body_line * dep_pct
                     dep_threshold = body_line - atr_dep
                     test_count = 0
@@ -112,8 +114,11 @@ class MSNREngine:
 
                     for k in range(i + 1, n):
                         if not departed:
+                            if closes[k] > wick_line:
+                                break
                             if lows[k] <= dep_threshold:
                                 departed = True
+                                departure_idx = k
                         else:
                             # Genuine retest visit: price returns to the body junction after departure
                             touching = highs[k] >= body_line * (1 - self.rel_tolerance)
@@ -133,7 +138,7 @@ class MSNREngine:
                     if not departed:
                         continue
 
-                    peaks.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i]})
+                    peaks.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i], 'confirmed': max(i + self.swing_window, departure_idx)})
 
                     status = MSNRStatus.BROKEN if broken else (MSNRStatus.FRESH if test_count == 0 else MSNRStatus.TESTED)
                     l_type = MSNRType.A_SHAPE
@@ -173,6 +178,7 @@ class MSNREngine:
                         test_count=final_tests,
                         broken_time=broken_t,
                         tf=tf,
+                        confirmed_time=times[max(i + self.swing_window, departure_idx, break_idx if broken else 0)],
                         direction="bullish" if l_type == MSNRType.RBS else "bearish"
                     ))
 
@@ -187,6 +193,7 @@ class MSNREngine:
                     wick_line = valley_low
 
                     departed = False
+                    departure_idx = None
                     atr_dep = max(float(atr_series[i]) * 0.8, body_line * 0.0005) if atr_series[i] > 0 else body_line * dep_pct
                     dep_threshold = body_line + atr_dep
                     test_count = 0
@@ -196,8 +203,11 @@ class MSNREngine:
 
                     for k in range(i + 1, n):
                         if not departed:
+                            if closes[k] < wick_line:
+                                break
                             if highs[k] >= dep_threshold:
                                 departed = True
+                                departure_idx = k
                         else:
                             # Genuine retest visit: price returns to the body junction after departure
                             touching = lows[k] <= body_line * (1 + self.rel_tolerance)
@@ -244,7 +254,7 @@ class MSNREngine:
                         max_zone = body_line * 0.0012
                         final_wick = min(body_line + max_zone, max(body_line, float(highs[break_idx])))
 
-                    valleys.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i]})
+                    valleys.append({'index': i, 'body': float(body_line), 'wick': float(wick_line), 'time': times[i], 'confirmed': max(i + self.swing_window, departure_idx)})
 
                     levels.append(MSNRLevel(
                         price=float(body_line),
@@ -256,20 +266,27 @@ class MSNREngine:
                         test_count=final_tests,
                         broken_time=broken_t,
                         tf=tf,
+                        confirmed_time=times[max(i + self.swing_window, departure_idx, break_idx if broken else 0)],
                         direction="bearish" if l_type == MSNRType.SBR else "bullish"
                     ))
 
         # 2. Detect Institutional QML (Quasimodo Over-Under Reversals)
         # Bearish QML: High (H1) -> Low (L1) -> Higher High (H2 sweeps H1) -> Lower Low (L2 breaks L1)
         # Retest level: H1 body line; Invalidation wick: H2 wick
+        ordered = sorted(peaks + valleys, key=lambda p: p['index'])
+        next_pivot = {a['index']: b['index'] for a, b in zip(ordered, ordered[1:])}
         for p1 in peaks:
             sub_valleys = [v for v in valleys if v['index'] > p1['index'] and v['index'] - p1['index'] <= 40]
             for v1 in sub_valleys:
+                if next_pivot.get(p1['index']) != v1['index']:
+                    continue
                 sub_peaks = [p for p in peaks if p['index'] > v1['index'] and p['wick'] > p1['wick'] and p['index'] - v1['index'] <= 40]
                 for p2 in sub_peaks:
+                    if next_pivot.get(v1['index']) != p2['index']:
+                        continue
                     l2_break_idx = None
                     l2_break_time = None
-                    for k in range(p2['index'] + 1, min(n, p2['index'] + 60)):
+                    for k in range(max(p1['confirmed'], v1['confirmed'], p2['confirmed']) + 1, min(n, p2['index'] + 60)):
                         if closes[k] < v1['wick']:
                             l2_break_idx = k
                             l2_break_time = times[k]
@@ -318,11 +335,15 @@ class MSNREngine:
         for v1 in valleys:
             sub_peaks = [p for p in peaks if p['index'] > v1['index'] and p['index'] - v1['index'] <= 40]
             for p1 in sub_peaks:
+                if next_pivot.get(v1['index']) != p1['index']:
+                    continue
                 sub_valleys = [v for v in valleys if v['index'] > p1['index'] and v['wick'] < v1['wick'] and v['index'] - p1['index'] <= 40]
                 for v2 in sub_valleys:
+                    if next_pivot.get(p1['index']) != v2['index']:
+                        continue
                     h2_break_idx = None
                     h2_break_time = None
-                    for k in range(v2['index'] + 1, min(n, v2['index'] + 60)):
+                    for k in range(max(v1['confirmed'], p1['confirmed'], v2['confirmed']) + 1, min(n, v2['index'] + 60)):
                         if closes[k] > p1['wick']:
                             h2_break_idx = k
                             h2_break_time = times[k]
@@ -367,6 +388,16 @@ class MSNREngine:
                     break
 
         # Deduplicate clustered levels of same type within relative tolerance
+        for level in levels:
+            if level.confirmed_time is None:
+                continue
+            later = df.loc[df.index > level.confirmed_time]
+            if level.direction == "bullish":
+                touches = later[later["low"] <= level.price * (1 + self.rel_tolerance)]
+            else:
+                touches = later[later["high"] >= level.price * (1 - self.rel_tolerance)]
+            if not touches.empty:
+                level.first_touch_time = touches.index[0]
         return self._deduplicate_levels(levels)
 
     def _deduplicate_levels(self, levels: List[MSNRLevel]) -> List[MSNRLevel]:
