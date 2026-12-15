@@ -48,6 +48,7 @@ class ContinuationStrategyEngine:
         bos_events = [
             event for event in events
             if event.get("type") == "BOS"
+            and event.get("displaced", False)
             and event.get("direction") in ("bullish", "bearish")
         ]
         if not bos_events:
