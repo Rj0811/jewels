@@ -261,7 +261,7 @@ class ProTraderBrain:
             confirmed = self._sec(lvl.get("time", 0))
             overlaps = (reaction.low <= zone_hi) & (reaction.high >= zone_lo)
             if profile.reaction_bars > 1:
-                overlaps &= [self._sec(t) >= confirmed for t in reaction.index]
+                overlaps &= pd.Series([self._sec(t) >= confirmed for t in reaction.index], index=reaction.index, dtype=bool)
             tapped = bool(overlaps.any()) and (current_price > lvl_price if is_long else current_price < lvl_price)
             if not tapped:
                 count("reject_tap_reclaim")
