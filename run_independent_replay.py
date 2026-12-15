@@ -116,17 +116,20 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
             all_res = [res] + higher
             atr = float(analyzer.engine.compute_atr(current).ffill().iloc[-1])
             levels = [z for a in higher for z in a.get("msnrLevels", [])]
+            counts["raw_msnr_levels"] += len(levels)
             if mode == "qml":
                 levels = [z for z in levels if z.get("type") == "QML"]
             elif mode == "msnr":
                 levels = [z for z in levels if z.get("type") in ("A_RESISTANCE", "V_SUPPORT")]
+            counts["selected_msnr_levels"] += len(levels)
             result = brain.evaluate("5m", current, res, atr,
                 [z for a in all_res for z in a.get("orderBlocks", [])],
                 [z for a in all_res for z in a.get("fvg", [])],
-                [z for a in all_res for z in a.get("liquidityPools", [])], levels)
+                [z for a in all_res for z in a.get("liquidityPools", [])], levels, diagnostics=counts)
             signals = []
             for plan in result.get("candidates", []):
                 if mode == "ote_po3" and not any(c in ("OTE Fib 61.8-78.6%", "PO3 distribution") for c in plan.get("confluences", [])):
+                    counts["reject_ote_po3_confluence"] += 1
                     continue
                 signal = StrategySignal.from_execution_plan(plan, strategy=mode)
                 if signal:
