@@ -100,48 +100,48 @@ class ProTraderBrain:
             for p in liquidity_pools:
                 if not p.get("swept") and p.get("type") == "buy_side":
                     price = float(p.get("price", 0))
-                    if entry + min_dist <= price <= entry + max_dist:
+                    if entry < price <= entry + max_dist:
                         cands.append(price)
             for m in msnr_levels:
-                if not m.get("broken") and m.get("type") in ("A_RESISTANCE", "SBR", "QML"):
+                if not m.get("broken") and m.get("type") in ("A_RESISTANCE", "SBR", "QML") and (m.get("type") != "QML" or m.get("direction") == "bearish"):
                     price = float(m.get("price", 0))
-                    if entry + min_dist <= price <= entry + max_dist:
+                    if entry < price <= entry + max_dist:
                         cands.append(price)
             for f in fvgs:
                 if f.get("type") == "bearish" and not f.get("mitigated"):
                     price = float(f.get("low", 0))
-                    if entry + min_dist <= price <= entry + max_dist:
+                    if entry < price <= entry + max_dist:
                         cands.append(price)
             for key in ("midnightOpen", "asianHigh", "asianEq", "pdh"):
                 val = (narrative or {}).get(key)
                 if val is not None:
                     price = float(val)
-                    if entry + min_dist <= price <= entry + max_dist:
+                    if entry < price <= entry + max_dist:
                         cands.append(price)
-            return float(min(cands)) if cands else None
+            return float(min(cands)) if cands and min(cands) - entry >= min_dist else None
         else:
             for p in liquidity_pools:
                 if not p.get("swept") and p.get("type") == "sell_side":
                     price = float(p.get("price", 0))
-                    if entry - max_dist <= price <= entry - min_dist:
+                    if entry - max_dist <= price < entry:
                         cands.append(price)
             for m in msnr_levels:
-                if not m.get("broken") and m.get("type") in ("V_SUPPORT", "RBS", "QML"):
+                if not m.get("broken") and m.get("type") in ("V_SUPPORT", "RBS", "QML") and (m.get("type") != "QML" or m.get("direction") == "bullish"):
                     price = float(m.get("price", 0))
-                    if entry - max_dist <= price <= entry - min_dist:
+                    if entry - max_dist <= price < entry:
                         cands.append(price)
             for f in fvgs:
                 if f.get("type") == "bullish" and not f.get("mitigated"):
                     price = float(f.get("high", 0))
-                    if entry - max_dist <= price <= entry - min_dist:
+                    if entry - max_dist <= price < entry:
                         cands.append(price)
             for key in ("midnightOpen", "asianLow", "asianEq", "pdl"):
                 val = (narrative or {}).get(key)
                 if val is not None:
                     price = float(val)
-                    if entry - max_dist <= price <= entry - min_dist:
+                    if entry - max_dist <= price < entry:
                         cands.append(price)
-            return float(max(cands)) if cands else None
+            return float(max(cands)) if cands and entry - max(cands) >= min_dist else None
 
     @staticmethod
     def _candle_rejection(df: pd.DataFrame, is_long: bool) -> bool:
@@ -215,7 +215,7 @@ class ProTraderBrain:
             is_long = is_sup
             zone_lo = min(lvl_price, wick_price) - curr_atr * 0.25
             zone_hi = max(lvl_price, wick_price) + curr_atr * 0.25
-            tapped = float(current_df["low"].tail(3).min()) <= zone_hi and float(current_df["high"].tail(3).max()) >= zone_lo
+            tapped = float(current_df["low"].iloc[-1]) <= zone_hi and float(current_df["high"].iloc[-1]) >= zone_lo and (current_price > lvl_price if is_long else current_price < lvl_price)
             if not tapped or not self._candle_rejection(current_df, is_long):
                 continue
 
@@ -239,12 +239,12 @@ class ProTraderBrain:
                     confluences.append("Asian Sweep")
                     score += 5
                 if (is_long and midnight_fibs["po3Bias"] == "DISCOUNT_BELOW_MIDNIGHT") or ((not is_long) and midnight_fibs["po3Bias"] == "PREMIUM_ABOVE_MIDNIGHT"):
-                    confluences.append("PO3 Midnight Alignment")
+                    confluences.append("Midnight-open positioning")
                     score += 5
             if trend == direction_str:
                 confluences.append(f"{trend.title()} Trend")
                 score += 5
-            if any(e.get("direction") == direction_str and e.get("type") == "CHoCH" for e in events[-8:]):
+            if any(e.get("direction") == direction_str and e.get("type") == "CHoCH" and self._sec(e.get("time", 0)) == latest_ts for e in events[-8:]):
                 confluences.append("LTF CHoCH")
                 score += 5
 
