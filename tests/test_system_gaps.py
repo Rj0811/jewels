@@ -24,14 +24,14 @@ class TestSystemGaps(unittest.TestCase):
             {"open": 101, "high": 104, "low": 101, "close": 103},
             {"open": 102, "high": 103, "low": 100.5, "close": 101.5},
             {"open": 101, "high": 103, "low": 100, "close": 102},
-            {"open": 103, "high": 106, "low": 102.5, "close": 105.5},
+            {"open": 103, "high": 106, "low": 102, "close": 105.5},
         ]
         frame = pd.DataFrame(rows, index=index)
         zone = {"type": "bullish", "low": 101, "high": 102,
                 "time": int(index[2].timestamp()), "broken": False, "mitigated": False}
-        swept = {"type": "sell_side", "price": 99, "time": int(index[4].timestamp()), "swept": True}
+        swept = {"type": "sell_side", "price": 99, "time": int(index[0].timestamp()), "raidTime": int(index[0].timestamp()), "swept": True}
         target = {"type": "buy_side", "price": 116, "swept": False}
-        mss = {"type": "CHoCH", "direction": "bullish", "index": 1, "time": int(index[1].timestamp())}
+        mss = {"type": "CHoCH", "direction": "bullish", "index": 1, "displaced": True, "time": int(index[1].timestamp())}
 
         base_kwargs = {
             "context_5m": {"structure": {"trend": "bullish"}},
@@ -39,7 +39,7 @@ class TestSystemGaps(unittest.TestCase):
             "execution_1m_df": frame,
             "execution_1m": {"structure": {"events": [mss]}, "fvg": [zone], "liquidityPools": [swept, target]},
             "current_price": float(frame.close.iloc[-1]),
-            "curr_atr": 2.0,  # candle_range=3.5 > 1.2 * 2.0 -> snaps to 50% FVG midpoint (101.5)
+            "curr_atr": 2.0,  # candle_range=4.0 > 1.2 * 2.0 -> snaps to 50% FVG midpoint (101.5)
         }
         plan = ScalpingStrategyEngine().generate_signal(**base_kwargs)
         self.assertIsNotNone(plan)
