@@ -29,8 +29,18 @@ if saved.exists():
         report["saved_reference"] = {"trades":len(old),"net_r":float(old.r_multiple.sum()),"win_rate":float((old.r_multiple>0).mean()),"strategy_labels":old.strategy.value_counts().to_dict() if "strategy" in old else {}}
 Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
 from conservative_execution import execute, summarize
+minute = load_xauusd_dataset("1m")
+# Execution rows are labelled by close; decisions at a 5m close become
+# pending orders after that minute, filled at the following minute open.
+minute.index = minute.index + pd.Timedelta(minutes=1)
+minute = minute.loc[(minute.index >= signals.index[0]) & (minute.index <= signals.index[-1])].copy()
+for col in ("signal", "stop_loss", "take_profit"):
+    minute[col] = signals[col].reindex(minute.index)
+minute["signal"] = minute["signal"].fillna("HOLD")
+actionable = signals[signals.signal.isin(["BUY","SELL"])]
+report["minute_alignment"] = {"minute_bars":len(minute),"source_signals":len(actionable),"aligned_signals":int(minute.signal.isin(["BUY","SELL"]).sum()),"missing_signal_minutes":int((~actionable.index.isin(minute.index)).sum())}
 for bps in (0, 1, 2, 5):
-    trades = execute(signals, cost_bps=bps)
+    trades = execute(minute, cost_bps=bps)
     trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
     report[f"execution_{bps}bps"] = summarize(trades)
     cutoff = signals.index[int(len(signals)*0.7)]
