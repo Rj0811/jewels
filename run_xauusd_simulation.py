@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import glob
+import json
 import pandas as pd
 import numpy as np
 
@@ -40,6 +41,9 @@ def run_simulation():
     # 1. Load lower timeframe execution data
     t0 = time.time()
     df_ltf = load_xauusd_dataset("5m")
+    limit = int(os.environ.get("REPLAY_MAX_BARS", "0"))
+    if limit > 0:
+        df_ltf = df_ltf.iloc[:limit].copy()
     load_time = time.time() - t0
     print(f"✓ Ingested {len(df_ltf):,} 5-minute candles ({load_time:.2f}s)")
     print(f"  Start: {df_ltf.index[0]} | End: {df_ltf.index[-1]}")
@@ -64,6 +68,9 @@ def run_simulation():
     sig_start = time.time()
     signals_df = strategy.generate_signals(ltf_df=df_ltf, htf_df=df_htf)
     sig_time = time.time() - sig_start
+    with open("signal_diagnostics.json", "w") as f:
+        json.dump(strategy.diagnostics, f, indent=2)
+    print(json.dumps(strategy.diagnostics, indent=2))
 
     actionable = signals_df[signals_df['signal'].isin(['BUY', 'SELL'])]
     print(f"✓ Evaluated {len(signals_df):,} bars in {sig_time:.2f}s")
@@ -148,6 +155,7 @@ def run_simulation():
         equity = initial_cap
         peak = initial_cap
         max_dd_dollars = 0.0
+        max_dd_pct = 0.0
         for r in trades_df['r_multiple']:
             # 1% risk of current equity
             pnl = equity * 0.01 * r
@@ -155,12 +163,13 @@ def run_simulation():
             if equity > peak:
                 peak = equity
             dd = peak - equity
+            max_dd_pct = max(max_dd_pct, 100 * dd / peak if peak > 0 else 0)
             if dd > max_dd_dollars:
                 max_dd_dollars = dd
         
         net_profit_dollars = equity - initial_cap
         roi_pct = (net_profit_dollars / initial_cap) * 100
-        max_dd_pct = (max_dd_dollars / peak) * 100 if peak > 0 else 0
+
 
         print("\n" + "-" * 80)
         print("💰 CAPITAL & COMPOUNDING SIMULATION ($100,000 Starting @ 1% Risk)")
@@ -169,7 +178,8 @@ def run_simulation():
         print(f"  • Ending Balance       : ${equity:,.2f}")
         print(f"  • Net Profit           : ${net_profit_dollars:+,.2f} ({roi_pct:+.2f}%)")
         print(f"  • Max Drawdown ($)     : ${max_dd_dollars:,.2f} ({max_dd_pct:.2f}%)")
-        print(f"  • Return / DD Ratio    : {roi_pct / max_dd_pct:.2f}x")
+        ratio = f"{roi_pct / max_dd_pct:.2f}x" if max_dd_pct > 0 else "N/A (zero drawdown)"
+        print(f"  • Return / DD Ratio    : {ratio}")
 
     print("\n" + "=" * 80)
 
