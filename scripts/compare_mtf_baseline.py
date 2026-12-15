@@ -18,6 +18,14 @@ if args.clock == "closed":
     raw.index = raw.index + pd.Timedelta(minutes=5)
 strategy = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0)
 signals = strategy.generate_signals(ltf_df=raw, htf_df=htf)
+# Context uses only completed bars; no outcomes enter feature calculations.
+close = raw.close
+tr = pd.concat([raw.high-raw.low,(raw.high-close.shift()).abs(),(raw.low-close.shift()).abs()],axis=1).max(axis=1)
+atr = tr.rolling(14).mean()
+context = pd.DataFrame(index=raw.index)
+context["volatility"] = pd.cut(atr/atr.rolling(288).median(),[0,0.8,1.2,float("inf")],labels=["low","normal","high"])
+context["trend"] = pd.cut((close-close.shift(48)).abs()/atr,[0,2,5,float("inf")],labels=["range","mixed","directional"],include_lowest=True)
+context["session"] = pd.cut(raw.index.hour,[-1,6,11,16,23],labels=["00-06 UTC","07-11 UTC","12-16 UTC","17-23 UTC"])
 cutoff_unseen = pd.Timestamp("2026-01-15", tz="UTC")
 signals = signals.loc[signals.index > cutoff_unseen].copy()
 raw = raw.loc[raw.index > cutoff_unseen]
@@ -46,6 +54,11 @@ for bps in (0, 1, 2, 5):
     trades = execute(minute, cost_bps=bps)
     trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
     report[f"execution_{bps}bps"] = summarize(trades)
+    if bps == 2 and not trades.empty:
+        annotated = trades.join(context,on="signal_time")
+        annotated["direction"] = annotated.side.map({1:"BUY",-1:"SELL"})
+        annotated.to_csv("comparison_context.csv",index=False)
+        report["context_diagnostics"] = {col:{str(k):summarize(g) for k,g in annotated.groupby(col,observed=True,dropna=False)} for col in ("volatility","trend","session","direction")}
     cutoff = signals.index[int(len(signals)*0.7)]
     report["chronological_cutoff"] = str(cutoff)
     if not trades.empty:
