@@ -14,7 +14,7 @@ jobs:
         ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
         clock: [closed]
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -40,6 +40,8 @@ jobs:
               new.to_csv(f'model/data/xauusd/tickerlayer/{tf}/merged.csv',index=False)
           PY
           python scripts/patch_causal_model.py
+          cp scripts/causal_strategy.py model/ict_smc_system/strategy.py
+          cp scripts/causal_patterns.py model/ict_smc_system/patterns.py
           cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py scripts/test_conservative_execution.py model/scripts/
           python model/scripts/test_conservative_execution.py
       - working-directory: model
