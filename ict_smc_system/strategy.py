@@ -61,7 +61,7 @@ class MTFICTStrategy:
         max_risk_reward: float = 5.0,
         enforce_discount_premium: bool = True,
         enforce_killzones: bool = False,
-        enforce_macro_bias: bool = False,
+        enforce_macro_bias: bool = True,
         pattern_engine: Optional[SMCPatternEngine] = None,
         msnr_engine: Optional[MSNREngine] = None
     ):
@@ -324,6 +324,11 @@ class MTFICTStrategy:
             elif active_short_poi:
                 htf_poi_id_col[i] = f"ENGAGED_{active_short_poi['id']}"
 
+            if active_long_poi and curr_c < active_long_poi["bottom"]:
+                active_long_poi = None
+            if active_short_poi and curr_c > active_short_poi["top"]:
+                active_short_poi = None
+
             # Decay engaged POI if too much time has elapsed without LTF confirmation (e.g. 15 LTF bars)
             max_wait_bars = 15
             if active_long_poi and long_poi_tap_time:
@@ -350,7 +355,7 @@ class MTFICTStrategy:
                 valid_long_bias = True
                 if self.enforce_macro_bias and active_long_poi:
                     poi_id = str(active_long_poi.get('id', ''))
-                    valid_long_bias = (macro_bias == "BULLISH" or "QML" in poi_id or "SD_" in poi_id)
+                    valid_long_bias = (macro_bias == "BULLISH")
 
                 # Dealing range discount check: Buy in Discount, never in Premium
                 valid_long_zone = True
@@ -369,7 +374,7 @@ class MTFICTStrategy:
                     if risk < min_stop:
                         candidate_sl = curr_c - min_stop
                     elif risk > max_stop:
-                        candidate_sl = curr_c - max_stop
+                        continue
 
                     sl = candidate_sl
                     entry = curr_c
@@ -379,7 +384,7 @@ class MTFICTStrategy:
                         # Target: Nearest HTF Buy-Side Liquidity (BSL) or default 1:3 RR
                         bsl_pools = [p for p in active_htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if bsl_pools:
-                            tp = bsl_pools[0].price
+                            tp = min(p.price for p in bsl_pools)
                         elif dealing_range and dealing_range.swing_high > entry:
                             tp = dealing_range.swing_high
                         else:
@@ -421,7 +426,7 @@ class MTFICTStrategy:
                 valid_short_bias = True
                 if self.enforce_macro_bias and active_short_poi:
                     poi_id = str(active_short_poi.get('id', ''))
-                    valid_short_bias = (macro_bias == "BEARISH" or "QML" in poi_id or "SD_" in poi_id)
+                    valid_short_bias = (macro_bias == "BEARISH")
 
                 # Dealing range premium check: Sell in Premium, never in Discount
                 valid_short_zone = True
@@ -440,7 +445,7 @@ class MTFICTStrategy:
                     if risk < min_stop:
                         candidate_sl = curr_c + min_stop
                     elif risk > max_stop:
-                        candidate_sl = curr_c + max_stop
+                        continue
 
                     sl = candidate_sl
                     entry = curr_c
@@ -450,7 +455,7 @@ class MTFICTStrategy:
                         # Target: Nearest HTF Sell-Side Liquidity (SSL) or default 1:3 RR
                         ssl_pools = [p for p in active_htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if ssl_pools:
-                            tp = ssl_pools[0].price
+                            tp = max(p.price for p in ssl_pools)
                         elif dealing_range and dealing_range.swing_low < entry:
                             tp = dealing_range.swing_low
                         else:
