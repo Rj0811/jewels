@@ -1,7 +1,7 @@
-name: Phase 2.5 signal lifecycle validation
+name: Phase 2.6 rule audit baseline
 on:
   push:
-    branches: [codex/phase-2.5-signal-lifecycle]
+    branches: [codex/phase-2.6-strategy-architecture]
     paths: ['.github/workflows/independent-replay.yml']
   workflow_dispatch:
 permissions:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [reversal, continuation, scalping, msnr, qml, ote_po3, combined]
+        mode: [msnr, qml, ote_po3]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
