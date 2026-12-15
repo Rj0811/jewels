@@ -674,7 +674,8 @@ class QuantAnalyzer:
                         "type": "bearish_breaker",
                         "high": float(ob.top),
                         "low": float(ob.bottom),
-                        "time": ts_to_sec(ob.candle_time),
+                        "time": ts_to_sec(ob.confirmed_time or ob.candle_time),
+                    "originTime": ts_to_sec(ob.candle_time),
                         "brokenTime": ts_to_sec(t),
                         "tf": tf_label,
                         "mitigated": bb_mitigated,
@@ -743,13 +744,14 @@ class QuantAnalyzer:
 
         # 6. Formatted Structure Events (BOS / CHoCH)
         formatted_structure = []
-        trend = "bullish"
+        trend = "neutral"
         for m in mss_events:
             is_bull = m.direction == Direction.BULLISH
-            ev_type = "CHoCH" if (is_bull and trend == "bearish") or (not is_bull and trend == "bullish") else "BOS"
+            ev_type = m.event_type
             trend = "bullish" if is_bull else "bearish"
             formatted_structure.append({
                 "type": ev_type,
+                "displaced": m.displaced,
                 "direction": "bullish" if is_bull else "bearish",
                 "levelPrice": float(m.broken_swing.price),
                 "breakPrice": float(m.break_price),
@@ -770,6 +772,8 @@ class QuantAnalyzer:
                 "time": ts_to_sec(p.timestamp),
                 "touches": int(p.touch_count),
                 "swept": bool(p.swept),
+                "sweptTime": ts_to_sec(p.swept_time) if p.swept_time is not None else None,
+                "raidTime": ts_to_sec(p.raid_time) if p.raid_time is not None else None,
                 "tf": tf_label
             })
 
@@ -817,7 +821,8 @@ class QuantAnalyzer:
                 "type": ml.level_type.value,
                 "direction": getattr(ml, "direction", "neutral"),
                 "status": ml.status.value,
-                "time": ts_to_sec(ml.timestamp),
+                "time": ts_to_sec(ml.confirmed_time or ml.timestamp),
+                "originTime": ts_to_sec(ml.timestamp),
                 "testCount": int(ml.test_count),
                 "broken": bool(ml.status == MSNRStatus.BROKEN),
                 "tf": tf_label
