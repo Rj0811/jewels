@@ -50,6 +50,34 @@ class FVG:
     created_index: int
     mitigated: bool = False
     mitigated_time: Optional[pd.Timestamp] = None
+    touched_time: Optional[pd.Timestamp] = None
+    filled_time: Optional[pd.Timestamp] = None
+    invalidated_time: Optional[pd.Timestamp] = None
+
+    def update_lifecycle(self, high: float, low: float, close: float, timestamp: pd.Timestamp) -> None:
+        if self.invalidated_time is not None:
+            return
+        if low <= self.top and high >= self.bottom and self.touched_time is None:
+            self.touched_time = timestamp
+        bullish = self.direction == Direction.BULLISH
+        if (low <= self.bottom if bullish else high >= self.top) and self.filled_time is None:
+            self.filled_time = timestamp
+        if close < self.bottom if bullish else close > self.top:
+            self.invalidated_time = timestamp
+        self.check_mitigation(high, low, timestamp)
+
+    @property
+    def lifecycle(self) -> str:
+        if self.invalidated_time is not None:
+            return "INVALIDATED"
+        if self.filled_time is not None:
+            return "FILLED"
+        if self.mitigated:
+            return "MITIGATED"
+        if self.touched_time is not None:
+            return "TOUCHED"
+        return "FRESH"
+
 
     def check_mitigation(self, current_high: float, current_low: float, timestamp: pd.Timestamp) -> bool:
         if self.mitigated:
@@ -81,6 +109,34 @@ class OrderBlock:
     confirmed_time: Optional[pd.Timestamp] = None
     mitigated: bool = False
     mitigated_time: Optional[pd.Timestamp] = None
+    touched_time: Optional[pd.Timestamp] = None
+    filled_time: Optional[pd.Timestamp] = None
+    invalidated_time: Optional[pd.Timestamp] = None
+
+    def update_lifecycle(self, high: float, low: float, close: float, timestamp: pd.Timestamp) -> None:
+        if self.invalidated_time is not None:
+            return
+        if low <= self.top and high >= self.bottom and self.touched_time is None:
+            self.touched_time = timestamp
+        bullish = self.direction == Direction.BULLISH
+        if (low <= self.bottom if bullish else high >= self.top) and self.filled_time is None:
+            self.filled_time = timestamp
+        if close < self.bottom if bullish else close > self.top:
+            self.invalidated_time = timestamp
+        self.check_mitigation(high, low, timestamp)
+
+    @property
+    def lifecycle(self) -> str:
+        if self.invalidated_time is not None:
+            return "INVALIDATED"
+        if self.filled_time is not None:
+            return "FILLED"
+        if self.mitigated:
+            return "MITIGATED"
+        if self.touched_time is not None:
+            return "TOUCHED"
+        return "FRESH"
+
 
     def check_mitigation(self, current_high: float, current_low: float, timestamp: pd.Timestamp) -> bool:
         if self.mitigated:
@@ -289,7 +345,8 @@ class SMCPatternEngine:
                     )
                     # Check mitigation on bars following creation
                     for j in range(i + 1, n):
-                        if fvg.check_mitigation(float(highs[j]), float(lows[j]), times[j]):
+                        fvg.update_lifecycle(float(highs[j]), float(lows[j]), float(closes[j]), times[j])
+                        if fvg.invalidated_time is not None:
                             break
                     fvgs.append(fvg)
 
@@ -310,7 +367,8 @@ class SMCPatternEngine:
                         created_index=i
                     )
                     for j in range(i + 1, n):
-                        if fvg.check_mitigation(float(highs[j]), float(lows[j]), times[j]):
+                        fvg.update_lifecycle(float(highs[j]), float(lows[j]), float(closes[j]), times[j])
+                        if fvg.invalidated_time is not None:
                             break
                     fvgs.append(fvg)
 
@@ -422,7 +480,8 @@ class SMCPatternEngine:
 
                 # Check subsequent mitigation
                 for j in range(idx + 1, n):
-                    if ob.check_mitigation(float(highs[j]), float(lows[j]), times[j]):
+                    ob.update_lifecycle(float(highs[j]), float(lows[j]), float(closes[j]), times[j])
+                    if ob.invalidated_time is not None:
                         break
 
                 order_blocks.append(ob)
