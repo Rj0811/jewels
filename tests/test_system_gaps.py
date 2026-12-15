@@ -230,6 +230,62 @@ class TestSystemGaps(unittest.TestCase):
             self.assertAlmostEqual(trades[0]["grossPnlR"], 1.0)
             self.assertAlmostEqual(trades[0]["grossPnlUsd"], 100.0)
 
+    def test_trade_logger_allows_opposite_direction_while_blocking_same_direction_stack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            now_ts = int(pd.Timestamp.now(tz="UTC").timestamp())
+
+            # Open initial SHORT trade
+            res1 = logger.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=3670.0, candles=[],
+                kill_zone="NY Open", execution_plan=None,
+                strategy_signals=[{
+                    "strategy": "reversal", "direction": "SHORT", "status": "TRIGGERED_MSNR",
+                    "executionTimeframe": "5m", "entryPrice": 3670.0, "stopLoss": 3690.0,
+                    "takeProfit": 3630.0, "riskReward": 2.0, "triggerTime": now_ts - 600,
+                    "timestamp": now_ts - 600,
+                }],
+            )
+            self.assertEqual(res1["stats"]["open"], 1)
+            self.assertEqual(res1["activeTrade"]["direction"], "SHORT")
+
+            # Another SHORT signal while SHORT is open must NOT stack, while LONG must open!
+            res2 = logger.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=3660.0, candles=[],
+                kill_zone="London Open", execution_plan=None,
+                strategy_signals=[
+                    {
+                        "strategy": "reversal", "direction": "SHORT", "status": "TRIGGERED_MSNR",
+                        "executionTimeframe": "5m", "entryPrice": 3665.0, "stopLoss": 3685.0,
+                        "takeProfit": 3625.0, "riskReward": 2.0, "triggerTime": now_ts - 300,
+                        "timestamp": now_ts - 300,
+                    },
+                    {
+                        "strategy": "reversal", "direction": "LONG", "status": "TRIGGERED_MSNR",
+                        "executionTimeframe": "5m", "entryPrice": 3660.0, "stopLoss": 3645.0,
+                        "takeProfit": 3690.0, "riskReward": 2.0, "triggerTime": now_ts - 300,
+                        "timestamp": now_ts - 300,
+                    },
+                ],
+            )
+            self.assertEqual(res2["stats"]["open"], 2)
+            self.assertEqual(res2["stats"]["total"], 2)
+            self.assertEqual(sorted(t["direction"] for t in res2["activeTrades"]), ["LONG", "SHORT"])
+
+            # A third setup (LONG) while both SHORT and LONG are open must be blocked
+            res3 = logger.process_analysis(
+                symbol="XAUTUSD", current_tf="5m", current_price=3665.0, candles=[],
+                kill_zone="London Open", execution_plan=None,
+                strategy_signals=[{
+                    "strategy": "continuation", "direction": "LONG", "status": "TRIGGERED_CONTINUATION",
+                    "executionTimeframe": "5m", "entryPrice": 3665.0, "stopLoss": 3650.0,
+                    "takeProfit": 3695.0, "riskReward": 2.0, "triggerTime": now_ts,
+                    "timestamp": now_ts,
+                }],
+            )
+            self.assertEqual(res3["stats"]["total"], 2)
+            self.assertEqual(res3["stats"]["open"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

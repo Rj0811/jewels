@@ -244,13 +244,23 @@ class TradeLogger:
             now_sec = int(now_dt.timestamp())
             today_str = now_dt.strftime("%Y-%m-%d")
 
-            # 1. Active Open Trade Check (Single global active trade across all timeframes per symbol)
-            open_active = next(
-                (t for t in reversed(trades)
-                 if t.get("status") == "OPEN"
-                 and t.get("symbol") == symbol),
-                None
-            )
+            # 1. Active Open Trades Check (Up to 1 open LONG + 1 open SHORT by default per symbol)
+            open_trades = [
+                t for t in trades
+                if t.get("status") == "OPEN"
+                and t.get("symbol") == symbol
+            ]
+            open_active = open_trades[-1] if open_trades else None
+            open_directions = sorted({
+                str(t.get("direction", "")).upper()
+                for t in open_trades
+                if t.get("direction")
+            })
+            try:
+                max_open_trades = int(os.environ.get("JEWELS_MAX_OPEN_TRADES", "2") or 2)
+            except (TypeError, ValueError):
+                max_open_trades = 2
+            open_slots_full = max_open_trades > 0 and len(open_trades) >= max_open_trades
 
             # 2. Optional Daily Limit Check (0 / unset = unlimited for paper testing)
             today_trades = [
@@ -279,9 +289,9 @@ class TradeLogger:
                     in_cooldown = True
                     cooldown_rem_mins = max(1, int((1200 - elapsed) / 60))
 
-            can_open = (not open_active) and (not daily_limit_reached) and (not in_cooldown)
+            can_open = (not open_slots_full) and (not daily_limit_reached) and (not in_cooldown)
 
-            # One shared exposure slot across independent strategy engines.
+            # One shared exposure slot per direction across independent strategy engines.
             selected_strategy = "reversal"
             if strategy_signals is not None:
                 priority = {"reversal": 0, "continuation": 1, "scalping": 2}
@@ -311,11 +321,15 @@ class TradeLogger:
                     key=lambda item: (priority.get(str(item.get("strategy", "reversal")), 99),
                                       -float(item.get("riskReward") or 0))
                 )
-                approved = OpportunityRiskManager(max_trades_per_day=max_daily_trades).select_paper_candidate(
+                approved = OpportunityRiskManager(
+                    max_open_positions=max_open_trades,
+                    max_trades_per_day=max_daily_trades,
+                ).select_paper_candidate(
                     valid_candidates,
-                    open_positions=1 if open_active else 0,
+                    open_positions=len(open_trades),
                     trades_today=len(today_trades),
                     in_cooldown=in_cooldown,
+                    open_directions=open_directions,
                 )
                 if approved:
                     selected = approved
@@ -353,7 +367,12 @@ class TradeLogger:
                 )
 
                 min_rr = 1.5 if selected_strategy == "scalping" else 1.8
-                if direction in {"LONG", "SHORT"} and valid_levels and rr_num >= min_rr:
+                if (
+                    direction in {"LONG", "SHORT"}
+                    and direction not in open_directions
+                    and valid_levels
+                    and rr_num >= min_rr
+                ):
                     sig_key = f"{symbol}|{current_tf}|{direction}|{trig_time}|{round(sl, 2)}"
                     already_logged = any(t.get("sigKey") == sig_key for t in trades)
 
@@ -389,6 +408,7 @@ class TradeLogger:
                             "paperQuantity": self._paper_quantity(entry)
                         }
                         trades.append(new_trade)
+                        open_trades.append(new_trade)
                         open_active = new_trade
                         changed = True
                         telegram_notifier.notify_trade_opened(new_trade)
@@ -398,6 +418,7 @@ class TradeLogger:
 
             summary = self._build_summary(trades)
             summary["activeTrade"] = open_active
+            summary["activeTrades"] = open_trades
             summary["dailyLimitReached"] = daily_limit_reached
             summary["inCooldown"] = in_cooldown
             summary["cooldownRemainingMins"] = cooldown_rem_mins

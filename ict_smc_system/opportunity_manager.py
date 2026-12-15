@@ -60,7 +60,10 @@ class OpportunityRiskManager:
             return None
         if (self.max_trades_per_day is not None and self.max_trades_per_day > 0 and trades_today >= self.max_trades_per_day) or in_cooldown:
             return None
+        blocked_dirs = {str(d).upper() for d in (open_directions or []) if d}
         for candidate in candidates:
+            if str(candidate.get("direction", "")).upper() in blocked_dirs:
+                continue
             approved = dict(candidate)
             approved["riskApproved"] = True
             return approved
