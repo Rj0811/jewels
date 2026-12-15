@@ -516,7 +516,8 @@ class SMCPatternEngine:
 
         if direction == Direction.BEARISH:
             # Bearish expansion: from major prior Swing High down to subsequent lowest Low
-            anchor_high = max(recent_highs, key=lambda s: s.price)
+            eligible = [p for p in highs if not mss_events or p.index < mss_events[-1].index]
+            anchor_high = eligible[-1] if eligible else recent_highs[-1]
             anchor_time = anchor_high.timestamp
             sh = anchor_high.price
             post_lows = [s.price for s in lows if s.index >= anchor_high.index]
@@ -528,7 +529,8 @@ class SMCPatternEngine:
                 sl = min(s.price for s in recent_lows)
         else:
             # Bullish expansion: from major prior Swing Low up to subsequent highest High
-            anchor_low = min(recent_lows, key=lambda s: s.price)
+            eligible = [p for p in lows if not mss_events or p.index < mss_events[-1].index]
+            anchor_low = eligible[-1] if eligible else recent_lows[-1]
             anchor_time = anchor_low.timestamp
             sl = anchor_low.price
             post_highs = [s.price for s in highs if s.index >= anchor_low.index]
