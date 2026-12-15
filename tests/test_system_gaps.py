@@ -404,6 +404,26 @@ class TestSystemGaps(unittest.TestCase):
                 self.assertEqual(summary["stats"]["partialWins"], 1)
                 self.assertAlmostEqual(summary["stats"]["grossR"], 2.5)
 
+    def test_server_closed_candles_and_forming_signal_filter(self):
+        from server import _closed_candles, _is_forming_signal
+
+        now_ts = 1_800_000_180  # 3 minutes into the 5m bar opened at 1_800_000_000
+        bars = [
+            {"time": 1_799_999_400, "close": 3680.0},
+            {"time": 1_799_999_700, "close": 3682.0},
+            {"time": 1_800_000_000, "close": 3685.0},  # forming (180s < 300s)
+        ]
+        closed = _closed_candles(bars, "5m", now_ts)
+        self.assertEqual(len(closed), 2)
+        self.assertEqual(closed[-1]["time"], 1_799_999_700)
+
+        # At exact close (300s later), that bar is retained
+        self.assertEqual(len(_closed_candles(bars, "5m", 1_800_000_300)), 3)
+
+        # Forming TRIGGERED signal is blocked; closed TRIGGERED signal passes
+        self.assertTrue(_is_forming_signal({"status": "TRIGGERED_MSNR", "triggerTime": 1_800_000_000, "tf": "5m"}, "5m", now_ts))
+        self.assertFalse(_is_forming_signal({"status": "TRIGGERED_MSNR", "triggerTime": 1_799_999_700, "tf": "5m"}, "5m", now_ts))
+
 
 if __name__ == "__main__":
     unittest.main()

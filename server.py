@@ -322,17 +322,27 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 # Run Python Quant Engine
                 result = analyzer.run_full_analysis(candles, candles_by_tf, current_tf)
 
-                # Update open trade outcomes & log new TRIGGERED setups
+                # Update open trade outcomes on live price; open new setups only from closed bars
                 kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
                 if symbol:
+                    now_ts = int(time.time())
+                    closed_plan = (
+                        None
+                        if _is_forming_signal(result.get("executionPlan"), current_tf, now_ts)
+                        else result.get("executionPlan")
+                    )
+                    closed_sigs = [
+                        s for s in (result.get("strategySignals") or [])
+                        if not _is_forming_signal(s, s.get("executionTimeframe") or current_tf, now_ts)
+                    ]
                     trade_log = trade_logger.process_analysis(
                         symbol=symbol,
                         current_tf=current_tf,
                         current_price=result.get("currentPrice", 0.0),
                         candles=candles,
-                        execution_plan=result.get("executionPlan"),
+                        execution_plan=closed_plan,
                         kill_zone=kz_session,
-                        strategy_signals=result.get("strategySignals", []),
+                        strategy_signals=closed_sigs,
                     )
                 else:
                     trade_log = {
@@ -410,6 +420,64 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
 
+TF_SECONDS = {
+    "1m": 60,
+    "3m": 180,
+    "5m": 300,
+    "15m": 900,
+    "30m": 1800,
+    "1h": 3600,
+    "2h": 7200,
+    "4h": 14400,
+    "1d": 86400,
+}
+
+
+def _closed_candles(candles, tf: str, now_sec: int = None):
+    """Drop trailing still-forming bar (0 <= now - bar_open < tf_sec) before signal evaluation."""
+    if not candles:
+        return []
+    tf_sec = TF_SECONDS.get(str(tf or "").lower(), 0)
+    if tf_sec <= 0:
+        return list(candles)
+    now_ts = int(time.time()) if now_sec is None else int(now_sec)
+    out = list(candles)
+    while len(out) > 2:
+        try:
+            bar_open = int(float(out[-1].get("time", 0)))
+        except (TypeError, ValueError):
+            break
+        if 0 <= (now_ts - bar_open) < tf_sec:
+            out.pop()
+        else:
+            break
+    return out
+
+
+def _is_forming_signal(signal_dict, fallback_tf: str, now_sec: int = None) -> bool:
+    """True when a TRIGGERED signal timestamp still belongs to an unclosed forming candle."""
+    if not isinstance(signal_dict, dict):
+        return False
+    status = str(signal_dict.get("status", ""))
+    if not status.startswith("TRIGGERED"):
+        return False
+    tf = str(signal_dict.get("executionTimeframe") or signal_dict.get("tf") or fallback_tf or "").lower()
+    tf_sec = TF_SECONDS.get(tf, 0)
+    if tf_sec <= 0:
+        return False
+    raw_t = signal_dict.get("triggerTime") or signal_dict.get("timestamp")
+    try:
+        bar_open = int(float(raw_t))
+        if bar_open > 1e14:
+            bar_open = int(bar_open / 1_000_000)
+        elif bar_open > 1e11:
+            bar_open = int(bar_open / 1_000)
+    except (TypeError, ValueError):
+        return False
+    now_ts = int(time.time()) if now_sec is None else int(now_sec)
+    return 0 <= (now_ts - bar_open) < tf_sec
+
+
 def _fetch_delta_candles(resolution: str, lookback_mins: int, symbol: str = "MARK:XAUTUSD"):
     """Fetch sorted OHLCV candles from Delta Exchange for background 24/7 scanning."""
     end = int(time.time())
@@ -450,23 +518,37 @@ def _background_scanner_loop(interval_seconds: int = 60):
             c1d = _fetch_delta_candles("1d", 400000, delta_sym)
 
             if len(c5) >= 20:
-                candles_by_tf = {"5m": c5, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d}
+                now_ts = int(time.time())
+                live_price = float(c5[-1].get("close", 0.0))
+                closed_5m = _closed_candles(c5, "5m", now_ts)
+                closed_15m = _closed_candles(c15, "15m", now_ts)
+                closed_1h = _closed_candles(c1h, "1h", now_ts)
+                closed_4h = _closed_candles(c4h, "4h", now_ts)
+                closed_1d = _closed_candles(c1d, "1d", now_ts)
+                candles_by_tf = {
+                    "5m": closed_5m,
+                    "15m": closed_15m,
+                    "1h": closed_1h,
+                    "4h": closed_4h,
+                    "1d": closed_1d,
+                }
                 if len(c3) >= 10:
-                    candles_by_tf["3m"] = c3
+                    candles_by_tf["3m"] = _closed_candles(c3, "3m", now_ts)
                 if len(c1) >= 10:
-                    candles_by_tf["1m"] = c1
-                result = analyzer.run_full_analysis(c5, candles_by_tf, "5m")
+                    candles_by_tf["1m"] = _closed_candles(c1, "1m", now_ts)
+
+                result = analyzer.run_full_analysis(closed_5m, candles_by_tf, "5m")
                 kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
-                price = float(result.get("currentPrice", 0.0))
                 pb = (result.get("proTraderContext") or {}).get("activePlaybook")
                 scanner_status["scanCount"] += 1
                 scanner_status["lastScanAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-                scanner_status["lastScanPrice"] = round(price, 4)
+                scanner_status["lastScanPrice"] = round(live_price, 4)
                 scanner_status["lastPlaybook"] = pb
+                # Update open TP1/CTC/Trail/SL on live bars & live price; new signals come strictly from closed bars
                 trade_logger.process_analysis(
                     symbol=symbol,
                     current_tf="5m",
-                    current_price=price,
+                    current_price=live_price,
                     candles=c5,
                     execution_plan=result.get("executionPlan"),
                     kill_zone=kz_session,
