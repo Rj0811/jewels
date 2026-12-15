@@ -1,7 +1,7 @@
-name: Phase 2.9 full six-month baseline
+name: Phase 2.10 original commit reproduction
 on:
   push:
-    branches: [codex/phase-2.9-full-baseline]
+    branches: [codex/phase-2.10-original-edge-recovery]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [ba71b058d6624376cedb88539abaae3f1d1953d0]
+        ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
         clock: [legacy, closed]
     runs-on: ubuntu-latest
     timeout-minutes: 180
