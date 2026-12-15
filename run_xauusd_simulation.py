@@ -54,13 +54,20 @@ def run_simulation():
     df_htf = DataEngine.resample_candles(df_ltf, timeframe="1h")
     print(f"✓ Formed {len(df_htf):,} 1-Hour HTF candles.")
 
+    # Archived candles are open-labelled; strategy consumes completed bars.
+    df_htf = df_htf.set_index("bar_close_time")
+    df_ltf.index = df_ltf.index + pd.Timedelta(minutes=5)
+
     # 3. Strategy Configuration
     print("\n[Step 3] Initializing Institutional SMC / ICT / MSNR Strategy...")
     strategy = MTFICTStrategy(
         htf_timeframe="1h",
         ltf_timeframe="5m",
         min_risk_reward=2.0,
-        max_risk_reward=5.0
+        max_risk_reward=5.0,
+        enforce_macro_bias=os.environ.get("REPLAY_MACRO_BIAS", "1") == "1",
+        max_stop_atr=float(os.environ.get("REPLAY_MAX_STOP_ATR", "2.0")),
+        trigger_mode=os.environ.get("REPLAY_TRIGGER_MODE", "reversal")
     )
 
     # 4. Generate Signals
