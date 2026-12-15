@@ -4,6 +4,7 @@ import json
 import time
 import math
 import copy
+from ict_smc_system.reaction_profiles import PROFILES
 from collections import Counter
 import pandas as pd
 from ict_smc_system.analyzer import QuantAnalyzer
@@ -67,7 +68,7 @@ def choose(signals, mode, now, seen, counts=None):
     seen.add(key)
     return s
 
-def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
+def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2, profile_name='strict'):
     frames = completed_frames(raw)
     tf = "1m" if mode in ("scalping", "combined") else "5m"
     start_time = raw.index[0] + pd.Timedelta(days=warmup_days)
@@ -125,7 +126,7 @@ def replay(raw, mode, bars=0, history=600, warmup_days=14, days=2):
             result = brain.evaluate("5m", current, res, atr,
                 [z for a in all_res for z in a.get("orderBlocks", [])],
                 [z for a in all_res for z in a.get("fvg", [])],
-                [z for a in all_res for z in a.get("liquidityPools", [])], levels, diagnostics=counts)
+                [z for a in all_res for z in a.get("liquidityPools", [])], levels, diagnostics=counts, profile=PROFILES[profile_name])
             signals = []
             for plan in result.get("candidates", []):
                 if mode == "ote_po3" and not any(c in ("OTE Fib 61.8-78.6%", "PO3 distribution") for c in plan.get("confluences", [])):
@@ -161,14 +162,15 @@ def main():
     p.add_argument("--bars", type=int, default=0)
     p.add_argument("--days", type=int, default=2)
     p.add_argument("--warmup-days", type=int, default=14)
+    p.add_argument("--profile", choices=tuple(PROFILES), default="strict")
     args = p.parse_args()
     raw = load_xauusd_dataset("1m")
     started = time.monotonic()
-    signals, counts = replay(raw, args.mode, args.bars, warmup_days=args.warmup_days, days=args.days)
+    signals, counts = replay(raw, args.mode, args.bars, warmup_days=args.warmup_days, days=args.days, profile_name=args.profile)
     result = SMCBacktester().run_backtest(signals)
     result["trades_df"].to_csv("trades.csv", index=False)
     signals.to_csv("signals.csv")
-    report = {"mode": args.mode, "bars": len(signals), "start": str(signals.index[0]), "end": str(signals.index[-1]), "seconds": time.monotonic()-started, "counts": dict(counts), "summary": result["summary"]}
+    report = {"mode": args.mode, "profile": args.profile, "bars": len(signals), "start": str(signals.index[0]), "end": str(signals.index[-1]), "seconds": time.monotonic()-started, "counts": dict(counts), "summary": result["summary"]}
     with open("report.json", "w") as f:
         json.dump(report, f, indent=2, default=str)
     print(json.dumps(report, indent=2, default=str))
