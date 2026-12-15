@@ -1,7 +1,7 @@
-name: Phase 2.10 original commit reproduction
+name: Phase 3.0 execution validation
 on:
   push:
-    branches: [codex/phase-2.10-original-edge-recovery]
+    branches: [codex/phase-3.0-execution-validation]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
-        clock: [legacy, closed]
+        clock: [closed]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -32,7 +32,7 @@ jobs:
       - run: |
           mkdir -p model/data/xauusd model/scripts
           cp -r historical-source/data/xauusd/tickerlayer model/data/xauusd/
-          cp scripts/compare_mtf_baseline.py model/scripts/
+          cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py model/scripts/
       - working-directory: model
         run: python -u scripts/compare_mtf_baseline.py --clock ${{ matrix.clock }} --bars 0
       - uses: actions/upload-artifact@v4
