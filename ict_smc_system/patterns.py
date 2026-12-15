@@ -399,7 +399,10 @@ class SMCPatternEngine:
         for m in mss_events:
             triggers.append((m.index, m.direction, m.displacement_ratio))
         for f in fvgs:
-            triggers.append((f.created_index, f.direction, 1.5))
+            middle = f.created_index - 1
+            atr = self.compute_atr(df).iloc[middle]
+            if pd.notna(atr) and atr > 0:
+                triggers.append((f.created_index, f.direction, float(abs(closes[middle] - opens[middle]) / atr)))
 
         # Sort triggers by bar index
         triggers.sort(key=lambda x: x[0])
@@ -438,7 +441,7 @@ class SMCPatternEngine:
                 )
 
                 # Check subsequent mitigation
-                for j in range(ob_found_idx + 1, n):
+                for j in range(idx + 1, n):
                     if ob.check_mitigation(float(highs[j]), float(lows[j]), times[j]):
                         break
 
@@ -568,7 +571,7 @@ class SMCPatternEngine:
             if len(cluster) >= 2:
                 for c in cluster:
                     clustered_high_indices.add(c.index)
-                avg_p = float(np.mean([c.price for c in cluster]))
+                avg_p = float(max(c.price for c in cluster))
                 pool = LiquidityPool(
                     price=avg_p,
                     type='BSL',
@@ -598,7 +601,7 @@ class SMCPatternEngine:
             if len(cluster) >= 2:
                 for c in cluster:
                     clustered_low_indices.add(c.index)
-                avg_p = float(np.mean([c.price for c in cluster]))
+                avg_p = float(min(c.price for c in cluster))
                 pool = LiquidityPool(
                     price=avg_p,
                     type='SSL',
