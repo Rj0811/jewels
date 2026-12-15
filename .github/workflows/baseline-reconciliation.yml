@@ -1,7 +1,7 @@
-name: Phase 2.8 baseline reconciliation
+name: Phase 2.9 full six-month baseline
 on:
   push:
-    branches: [codex/phase-2.8-baseline-reconciliation]
+    branches: [codex/phase-2.9-full-baseline]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -11,10 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [ba71b058d6624376cedb88539abaae3f1d1953d0, e57834ce490d2e5476a9de186d14fdc6074ff9dd]
+        ref: [ba71b058d6624376cedb88539abaae3f1d1953d0]
         clock: [legacy, closed]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
           cp -r historical-source/data/xauusd/tickerlayer model/data/xauusd/
           cp scripts/compare_mtf_baseline.py model/scripts/
       - working-directory: model
-        run: python -u scripts/compare_mtf_baseline.py --clock ${{ matrix.clock }} --bars 6000
+        run: python -u scripts/compare_mtf_baseline.py --clock ${{ matrix.clock }} --bars 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
