@@ -131,7 +131,7 @@ class MTFICTStrategy:
 
         # 1. Order Blocks
         for ob in htf_obs:
-            if (ob.confirmed_time or ob.candle_time) <= current_time:
+            if (ob.confirmed_time or ob.candle_time) <= current_time and (ob.invalidated_time is None or ob.invalidated_time > current_time):
                 if not ob.mitigated or (ob.mitigated_time and ob.mitigated_time >= current_time):
                     pois.append({
                         'type': 'OB',
@@ -144,7 +144,7 @@ class MTFICTStrategy:
 
         # 2. FVGs
         for fvg in htf_fvgs:
-            if fvg.created_time <= current_time:
+            if fvg.created_time <= current_time and (fvg.invalidated_time is None or fvg.invalidated_time > current_time):
                 if not fvg.mitigated or (fvg.mitigated_time and fvg.mitigated_time >= current_time):
                     pois.append({
                         'type': 'FVG',
