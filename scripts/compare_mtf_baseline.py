@@ -33,5 +33,13 @@ for bps in (0, 1, 2, 5):
     trades = execute(signals, cost_bps=bps)
     trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
     report[f"execution_{bps}bps"] = summarize(trades)
+    cutoff = signals.index[int(len(signals)*0.7)]
+    report["chronological_cutoff"] = str(cutoff)
+    if not trades.empty:
+        report[f"split_{bps}bps"] = {
+            "development": summarize(trades[trades.entry_time < cutoff]),
+            "holdout": summarize(trades[trades.entry_time >= cutoff]),
+            "monthly": {str(month): summarize(group) for month,group in trades.groupby(trades.entry_time.dt.strftime("%Y-%m"))}
+        }
 Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
 print(json.dumps(report,indent=2,default=str))
