@@ -131,7 +131,7 @@ class MTFICTStrategy:
 
         # 1. Order Blocks
         for ob in htf_obs:
-            if ob.candle_time <= current_time:
+            if (ob.confirmed_time or ob.candle_time) <= current_time:
                 if not ob.mitigated or (ob.mitigated_time and ob.mitigated_time >= current_time):
                     pois.append({
                         'type': 'OB',
@@ -219,7 +219,7 @@ class MTFICTStrategy:
 
         # MSS timestamps are the event candle close; the event is only emitted
         # after its candle's OHLC and displacement are fully known.
-        ltf_mss_by_time = {m.timestamp: m for m in ltf_mss}
+        ltf_mss_by_time = {m.timestamp: m for m in ltf_mss if m.displaced and m.event_type == 'CHoCH'}
 
         # Initialize result columns
         n_ltf = len(ltf_clean)
