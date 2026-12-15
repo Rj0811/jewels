@@ -10,6 +10,7 @@ Implements:
 """
 
 from dataclasses import dataclass
+from collections import Counter
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 import pandas as pd
@@ -201,6 +202,8 @@ class MTFICTStrategy:
         Executes point-in-time Top-Down analysis and outputs a comprehensive
         DataFrame with indicators, state variables, and execution signals.
         """
+        self.diagnostics = Counter()
+        d = self.diagnostics
         ltf_clean = DataEngine.validate_ohlcv(ltf_df)
         htf_clean = DataEngine.validate_ohlcv(htf_df)
 
@@ -221,6 +224,8 @@ class MTFICTStrategy:
         # after its candle's OHLC and displacement are fully known.
         ltf_mss_by_time = {m.timestamp: m for m in ltf_mss if m.displaced and m.event_type == 'CHoCH'}
 
+        d['structure_events'] = len(ltf_mss)
+        d['displaced_choch'] = len(ltf_mss_by_time)
         # Initialize result columns
         n_ltf = len(ltf_clean)
         signals: List[Optional[TradeSignal]] = [None] * n_ltf
@@ -251,6 +256,9 @@ class MTFICTStrategy:
 
         # Point-in-time iteration over each LTF candle
         for i in range(n_ltf):
+            d['bars'] += 1
+            if i and i % 2000 == 0:
+                print(f'Replay progress: {i}/{n_ltf}, {dict(d)}', flush=True)
             t = ltf_clean.index[i]
             curr_c = ltf_clean['close'].iloc[i]
             curr_h = ltf_clean['high'].iloc[i]
@@ -259,6 +267,7 @@ class MTFICTStrategy:
             # Find latest completed HTF candle (strictly non-peeking) via fast searchsorted
             htf_count = int(np.searchsorted(htf_index_values, t.to_datetime64(), side='right'))
             if htf_count < 10:
+                d['warmup'] += 1
                 continue
 
             # Update HTF macro bias & active POIs only when HTF candle completes
@@ -317,6 +326,7 @@ class MTFICTStrategy:
                     break
 
             if tapped_poi:
+                d['poi_tap_bars'] += 1
                 htf_poi_tapped_col[i] = True
                 htf_poi_id_col[i] = tapped_poi['id']
             elif active_long_poi:
@@ -343,11 +353,13 @@ class MTFICTStrategy:
 
             # 4. Check for localized LTF MSS trigger
             if t in ltf_mss_by_time:
+                d['eligible_trigger'] += 1
                 m = ltf_mss_by_time[t]
                 ltf_mss_col[i] = m.direction.value
 
                 # Optional Killzone gate
                 if self.enforce_killzones and t.hour not in self.INSTITUTIONAL_KILLZONES:
+                    d['reject_killzone'] += 1
                     continue
 
                 # ── LONG TRIGGER ──
@@ -362,6 +374,13 @@ class MTFICTStrategy:
                 if self.enforce_discount_premium:
                     valid_long_zone = (zone in ["DISCOUNT", "DEEP_DISCOUNT", "EQUILIBRIUM"])
 
+                if m.direction == Direction.BULLISH:
+                    if active_long_poi is None:
+                        d['reject_no_poi'] += 1
+                    elif not valid_long_bias:
+                        d['reject_macro_bias'] += 1
+                    elif not valid_long_zone:
+                        d['reject_zone'] += 1
                 if m.direction == Direction.BULLISH and active_long_poi is not None and valid_long_bias and valid_long_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep low + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
@@ -374,6 +393,7 @@ class MTFICTStrategy:
                     if risk < min_stop:
                         candidate_sl = curr_c - min_stop
                     elif risk > max_stop:
+                        d['reject_stop_width'] += 1
                         continue
 
                     sl = candidate_sl
@@ -398,7 +418,10 @@ class MTFICTStrategy:
                             reward = tp - entry
                             rr = self.max_risk_reward
 
+                        if rr < self.min_risk_reward:
+                            d['reject_rr'] += 1
                         if rr >= self.min_risk_reward:
+                            d['signals'] += 1
                             signal = TradeSignal(
                                 timestamp=t,
                                 signal_type='BUY',
@@ -433,6 +456,13 @@ class MTFICTStrategy:
                 if self.enforce_discount_premium:
                     valid_short_zone = (zone in ["PREMIUM", "DEEP_PREMIUM", "EQUILIBRIUM"])
 
+                if m.direction == Direction.BEARISH:
+                    if active_short_poi is None:
+                        d['reject_no_poi'] += 1
+                    elif not valid_short_bias:
+                        d['reject_macro_bias'] += 1
+                    elif not valid_short_zone:
+                        d['reject_zone'] += 1
                 if m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
@@ -445,6 +475,7 @@ class MTFICTStrategy:
                     if risk < min_stop:
                         candidate_sl = curr_c + min_stop
                     elif risk > max_stop:
+                        d['reject_stop_width'] += 1
                         continue
 
                     sl = candidate_sl
@@ -469,7 +500,10 @@ class MTFICTStrategy:
                             reward = entry - tp
                             rr = self.max_risk_reward
 
+                        if rr < self.min_risk_reward:
+                            d['reject_rr'] += 1
                         if rr >= self.min_risk_reward:
+                            d['signals'] += 1
                             signal = TradeSignal(
                                 timestamp=t,
                                 signal_type='SELL',
