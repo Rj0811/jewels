@@ -1,0 +1,42 @@
+name: Phase 2.8 baseline reconciliation
+on:
+  push:
+    branches: [codex/phase-2.8-baseline-reconciliation]
+    paths: ['.github/workflows/baseline-reconciliation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [ba71b058d6624376cedb88539abaae3f1d1953d0, e57834ce490d2e5476a9de186d14fdc6074ff9dd]
+        clock: [legacy, closed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: model
+      - uses: actions/checkout@v4
+        with:
+          ref: c2e667b2a5e603b24b0c20bfdd7c1c75b5d76eb6
+          path: historical-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy pandas
+      - run: |
+          mkdir -p model/data/xauusd model/scripts
+          cp -r historical-source/data/xauusd/tickerlayer model/data/xauusd/
+          cp scripts/compare_mtf_baseline.py model/scripts/
+      - working-directory: model
+        run: python -u scripts/compare_mtf_baseline.py --clock ${{ matrix.clock }} --bars 6000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparison-${{ matrix.ref }}-${{ matrix.clock }}
+          path: model/comparison*
