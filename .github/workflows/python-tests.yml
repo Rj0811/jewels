@@ -1,10 +1,12 @@
 name: Python regression suite
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
       - codex/phase-1-core-stability
+      - codex/phase-2-strategy-corrections
   pull_request:
     branches:
       - main
