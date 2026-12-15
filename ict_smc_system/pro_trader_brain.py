@@ -11,6 +11,7 @@ rather than firing standalone low-edge counter-trend or tight 1.5R scalps.
 """
 from typing import Any, Dict, List, Optional
 import pandas as pd
+from .patterns import SMCPatternEngine, Direction
 
 
 class ProTraderBrain:
@@ -39,13 +40,39 @@ class ProTraderBrain:
         asian_high = (narrative or {}).get("asianHigh")
         asian_low = (narrative or {}).get("asianLow")
 
-        recent = df.tail(min(len(df), 96))
-        if isinstance(df.index, pd.DatetimeIndex):
-            recent = df.loc[df.index >= df.index[-1] - pd.Timedelta(hours=24)]
-        swing_high = float(recent["high"].max())
-        swing_low = float(recent["low"].min())
+        if not isinstance(df.index, pd.DatetimeIndex) or df.index.tz is None:
+            return None
+        local = df.tz_convert("America/New_York")
+        day = local.index[-1].normalize()
+        session = local.loc[local.index >= day - pd.Timedelta(hours=4)]
+        accumulation = session.loc[(session.index >= day - pd.Timedelta(hours=4)) & (session.index < day + pd.Timedelta(hours=2))]
+        after = session.loc[session.index >= day + pd.Timedelta(hours=2)]
+        # Require coverage of the configured 20:00-02:00 NY accumulation window.
+        if len(accumulation) < 3 or after.empty or accumulation.index[0] > day - pd.Timedelta(hours=3, minutes=30):
+            return None
+        asian_high = float(accumulation.high.max())
+        asian_low = float(accumulation.low.min())
+        engine = SMCPatternEngine()
+        swings = engine.detect_swings(session)
+        events = engine.detect_mss(session, swings)
+        shifts = [e for e in events if e.displaced and e.event_type == "CHoCH"]
+        if not shifts:
+            return None
+        shift = shifts[-1]
+        dr = engine.calculate_dealing_range(swings, session, [shift])
+        if dr is None:
+            return None
+        swing_high, swing_low = dr.swing_high, dr.swing_low
         if swing_high <= swing_low:
             return None
+        prior = after.loc[after.index < shift.timestamp]
+        swept_asian_high = bool(((prior.high > asian_high) & (prior.close < asian_high)).any())
+        swept_asian_low = bool(((prior.low < asian_low) & (prior.close > asian_low)).any())
+        po3_state = "WAITING"
+        if swept_asian_low and shift.direction == Direction.BULLISH and current_price > asian_low:
+            po3_state = "BULLISH_DISTRIBUTION"
+        elif swept_asian_high and shift.direction == Direction.BEARISH and current_price < asian_high:
+            po3_state = "BEARISH_DISTRIBUTION"
 
         span = swing_high - swing_low
         bull_ote_low = swing_high - 0.786 * span
@@ -62,19 +89,18 @@ class ProTraderBrain:
             elif current_price > m_open:
                 po3_bias = "PREMIUM_ABOVE_MIDNIGHT"
 
-        swept_asian_high = bool(asian_high is not None and swing_high > float(asian_high) and current_price < float(asian_high))
-        swept_asian_low = bool(asian_low is not None and swing_low < float(asian_low) and current_price > float(asian_low))
 
         return {
             "midnightOpen": float(midnight_open) if midnight_open is not None else None,
             "po3Bias": po3_bias,
+            "po3State": po3_state,
             "swingHigh": round(swing_high, 4),
             "swingLow": round(swing_low, 4),
             "equilibrium": round(eq, 4),
             "bullishOteZone": [round(bull_ote_low, 4), round(bull_ote_high, 4)],
             "bearishOteZone": [round(bear_ote_low, 4), round(bear_ote_high, 4)],
-            "inBullishOte": bull_ote_low <= current_price <= bull_ote_high,
-            "inBearishOte": bear_ote_low <= current_price <= bear_ote_high,
+            "inBullishOte": shift.direction == Direction.BULLISH and bull_ote_low <= current_price <= bull_ote_high,
+            "inBearishOte": shift.direction == Direction.BEARISH and bear_ote_low <= current_price <= bear_ote_high,
             "sweptAsianHigh": swept_asian_high,
             "sweptAsianLow": swept_asian_low,
         }
@@ -242,6 +268,9 @@ class ProTraderBrain:
                     score += 5
                 if (is_long and midnight_fibs["po3Bias"] == "DISCOUNT_BELOW_MIDNIGHT") or ((not is_long) and midnight_fibs["po3Bias"] == "PREMIUM_ABOVE_MIDNIGHT"):
                     confluences.append("Midnight-open positioning")
+                    score += 5
+                if midnight_fibs["po3State"] == ("BULLISH_DISTRIBUTION" if is_long else "BEARISH_DISTRIBUTION"):
+                    confluences.append("PO3 distribution")
                     score += 5
             if trend == direction_str:
                 confluences.append(f"{trend.title()} Trend")
