@@ -2170,16 +2170,28 @@ const JewelsApp = (() => {
     } catch (e) {}
   }
 
+  let tradeLogViewMode = 'all'; // 'all' (all strategies shadow journal) or 'paper' (executed paper account)
+  let lastTradeLogPayload = null;
+
   function renderTradeLog(tradeLog) {
+    if (tradeLog) lastTradeLogPayload = tradeLog;
+    const payload = lastTradeLogPayload;
     const listEl = document.getElementById('tradeLogList');
     const countEl = document.getElementById('tradeLogCount');
     const statsEl = document.getElementById('tradeLogStats');
-    if (!listEl || !tradeLog) return;
+    const stratGridEl = document.getElementById('strategyStatsGrid');
+    if (!listEl || !payload) return;
 
-    const stats = tradeLog.stats || {};
-    const trades = tradeLog.trades || [];
+    const stats = payload.stats || {};
+    const stratStats = Array.isArray(payload.strategyStats) && payload.strategyStats.length
+      ? payload.strategyStats
+      : (Array.isArray(payload.executedStrategyStats) ? payload.executedStrategyStats : []);
+    const allStratTrades = Array.isArray(payload.strategyTrades) ? payload.strategyTrades : [];
+    const paperTrades = Array.isArray(payload.trades) ? payload.trades : [];
+    const showAllStrats = tradeLogViewMode === 'all' && allStratTrades.length > 0;
+    const trades = showAllStrats ? allStratTrades : paperTrades;
 
-    if (countEl) countEl.textContent = String(stats.total || trades.length || 0);
+    if (countEl) countEl.textContent = String(showAllStrats ? allStratTrades.length : (stats.total || paperTrades.length || 0));
     if (statsEl) {
       const grossR = Number(stats.grossR ?? 0);
       const grossStr = (grossR >= 0 ? '+' : '') + grossR.toFixed(2) + 'R';
@@ -2187,15 +2199,29 @@ const JewelsApp = (() => {
       const grossUsd = Number(stats.grossPnlUsd || 0).toFixed(2);
       statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${grossR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Gross P&L: ${grossStr}</span><span>Simulated P&L: $${grossUsd} · costs excluded</span>`;
     }
+    if (stratGridEl) {
+      if (stratStats.length) {
+        stratGridEl.innerHTML = stratStats.map(s => {
+          const rVal = Number(s.grossR || 0);
+          const rStr = (rVal >= 0 ? '+' : '') + rVal.toFixed(2) + 'R';
+          const rColor = rVal >= 0 ? 'var(--candle-up)' : 'var(--candle-down)';
+          const closed = (s.wins || 0) + (s.losses || 0);
+          const wr = closed > 0 ? `${s.winRate}%` : '—';
+          return `<div class="strategy-stat-row"><span class="strategy-stat-name">${s.strategy}</span><span>W/L ${s.wins || 0}/${s.losses || 0} (O:${s.open || 0}) · ${wr}</span><span style="color:${rColor}; font-weight:700;">${rStr}</span></div>`;
+        }).join('');
+      } else {
+        stratGridEl.innerHTML = '';
+      }
+    }
 
     if (!trades.length) {
       listEl.innerHTML = '<div class="signal-item"><div class="signal-title" style="color:var(--text-dim)">No triggered trades yet</div><div class="signal-desc">Triggered LTF setups log automatically to disk.</div></div>';
       return;
     }
 
-    listEl.innerHTML = trades.slice(0, 40).map(t => {
+    listEl.innerHTML = trades.slice(0, 60).map(t => {
       const st = t.status || 'OPEN';
-      const cls = st === 'TP_HIT' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
+      const cls = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
       const resultR = Number(t.grossPnlR !== undefined ? t.grossPnlR : t.pnlR || 0);
       const badgeTxt = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE'
         ? `${st === 'TP_HIT' ? 'TP' : 'TP1/BE'} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R gross`
@@ -2203,10 +2229,11 @@ const JewelsApp = (() => {
       const dirColor = t.direction === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
       const tsMs = (t.openedAt || t.triggerTime || 0) * 1000;
       const timeStr = tsMs > 0 ? new Date(tsMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      const stratTag = t.strategyTag || t.playbook || t.strategy || 'REVERSAL';
       return `
         <div class="trade-log-item ${cls}">
           <div class="trade-log-top">
-            <span style="color:${dirColor}">${t.direction} ${t.symbol} · ${t.timeframe}</span>
+            <span style="color:${dirColor}">${t.direction} ${t.symbol} · ${t.timeframe}<span class="strategy-tag-pill">${stratTag}</span></span>
             <span class="trade-status-badge ${cls}">${badgeTxt}</span>
           </div>
           <div class="trade-log-prices">E: ${formatPrice(t.entryPrice)} | SL: ${formatPrice(t.stopLoss)} | TP: ${formatPrice(t.takeProfit)} (${t.riskReward}R)</div>
@@ -2608,6 +2635,12 @@ const JewelsApp = (() => {
     // Side panel toggle & Trade Log Clear
     document.getElementById('btnToggleSidePanel')?.addEventListener('click', toggleSidePanel);
     document.getElementById('sidePanelToggleTab')?.addEventListener('click', toggleSidePanel);
+    document.getElementById('btnToggleTradeView')?.addEventListener('click', (e) => {
+      tradeLogViewMode = tradeLogViewMode === 'all' ? 'paper' : 'all';
+      e.currentTarget.textContent = tradeLogViewMode === 'all' ? 'All Strats' : 'Paper Only';
+      e.currentTarget.classList.toggle('active', tradeLogViewMode === 'all');
+      renderTradeLog();
+    });
     document.getElementById('btnClearTradeLog')?.addEventListener('click', async () => {
       try {
         const resp = await fetch('/api/trades/clear', { method: 'POST' });

@@ -33,8 +33,13 @@ class TradeLogger:
     TP1_R_TARGET = 2.0
     TP1_POSITION_FRACTION = 0.5
 
-    def __init__(self, log_file: str):
+    def __init__(self, log_file: str, shadow_log_file: Optional[str] = None):
         self.log_file = log_file
+        if shadow_log_file is None:
+            parent = os.path.dirname(log_file)
+            self.shadow_log_file = os.path.join(parent, "strategy_trades.json") if parent else "strategy_trades.json"
+        else:
+            self.shadow_log_file = shadow_log_file
         self._lock = threading.Lock()
         self._ensure_dir()
 
@@ -43,22 +48,51 @@ class TradeLogger:
         if parent and not os.path.exists(parent):
             os.makedirs(parent, exist_ok=True)
 
-    def _load(self) -> List[Dict[str, Any]]:
-        if not os.path.exists(self.log_file):
+    def _load(self, path: Optional[str] = None) -> List[Dict[str, Any]]:
+        target = path or self.log_file
+        if not target or not os.path.exists(target):
             return []
         try:
-            with open(self.log_file, "r", encoding="utf-8") as f:
+            with open(target, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data if isinstance(data, list) else []
         except Exception:
             return []
 
-    def _save(self, trades: List[Dict[str, Any]]):
+    def _save(self, trades: List[Dict[str, Any]], path: Optional[str] = None, max_items: int = 500):
+        target = path or self.log_file
+        if not target:
+            return
         self._ensure_dir()
-        tmp_path = f"{self.log_file}.tmp"
+        tmp_path = f"{target}.tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(trades[-500:], f, indent=2)
-        os.replace(tmp_path, self.log_file)
+            json.dump(trades[-max_items:], f, indent=2)
+        os.replace(tmp_path, target)
+
+    @staticmethod
+    def _resolve_strategy_tag(
+        strategy: Any = None,
+        playbook: Any = None,
+        status: Any = None,
+    ) -> str:
+        pb = str(playbook or "").strip().upper()
+        if pb and pb != "NONE":
+            return pb
+        st = str(status or "").strip().upper()
+        if st == "TRIGGERED_MSNR":
+            return "MSNR_QML_REACTION"
+        if st == "TRIGGERED_PO3_REVERSAL":
+            return "PO3_REVERSAL"
+        if st == "TRIGGERED_CONTINUATION":
+            return "CONTINUATION"
+        if st == "TRIGGERED_SCALP":
+            return "SCALPING"
+        strat = str(strategy or "").strip().lower()
+        if strat == "continuation":
+            return "CONTINUATION"
+        if strat == "scalping":
+            return "SCALPING"
+        return "ICT_REVERSAL"
 
     @staticmethod
     def _to_sec(t: Any) -> int:
@@ -103,7 +137,8 @@ class TradeLogger:
         trades: List[Dict[str, Any]],
         symbol: str,
         candles: List[Dict[str, Any]],
-        current_price: float
+        current_price: float,
+        notify: bool = True,
     ) -> bool:
         """Evaluates OPEN trades for symbol against candles post-entry & live price."""
         changed = False
@@ -194,7 +229,7 @@ class TradeLogger:
                     elif current_price <= tp:
                         outcome, exit_p = "TP_HIT", tp
 
-            if tp1_just_triggered and not outcome:
+            if tp1_just_triggered and not outcome and notify:
                 telegram_notifier.notify_tp1_secured(tr, tp1_target)
 
             if outcome:
@@ -220,7 +255,8 @@ class TradeLogger:
                     close_sec, tz=datetime.timezone.utc
                 ).isoformat() if close_sec else now_iso
                 changed = True
-                telegram_notifier.notify_trade_closed(tr)
+                if notify:
+                    telegram_notifier.notify_trade_closed(tr)
 
         return changed
 
@@ -333,9 +369,13 @@ class TradeLogger:
                 )
                 if approved:
                     selected = approved
+                    selected_meta = selected.get("metadata") or {}
                     selected_strategy = str(selected.get("strategy", "reversal"))
+                    selected_playbook = selected.get("playbook") or selected_meta.get("playbook")
                     execution_plan = {
                         "setupType": selected.get("direction"), "status": selected.get("status"),
+                        "playbook": selected_playbook,
+                        "strategy": selected_strategy,
                         "entryPrice": selected.get("entryPrice"), "stopLoss": selected.get("stopLoss"),
                         "takeProfit": selected.get("takeProfit"), "riskReward": selected.get("riskReward"),
                         "triggerTime": selected.get("triggerTime"), "timestamp": selected.get("timestamp"),
@@ -343,9 +383,10 @@ class TradeLogger:
                         "setupTimeframe": selected.get("setupTimeframe"),
                         "executionTimeframe": selected.get("executionTimeframe"),
                         "tf": selected.get("executionTimeframe") or current_tf,
+                        "htfZone": selected.get("htfZone") or selected_meta.get("htfZone") or "HTF POI",
+                        "ltfTrigger": selected.get("ltfTrigger") or selected_meta.get("ltfTrigger") or "",
                         "rationale": selected.get("rationale", ""),
                         "confluences": selected.get("confluences", []),
-                        "ltfTrigger": selected.get("ltfTrigger", ""),
                     }
                 else:
                     execution_plan = None
@@ -377,11 +418,18 @@ class TradeLogger:
                     already_logged = any(t.get("sigKey") == sig_key for t in trades)
 
                     if not already_logged:
+                        plan_meta = execution_plan.get("metadata") or {}
+                        playbook_name = execution_plan.get("playbook") or plan_meta.get("playbook")
+                        strategy_tag = self._resolve_strategy_tag(
+                            selected_strategy, playbook_name, execution_plan.get("status")
+                        )
                         new_trade = {
                             "id": f"TRD-{uuid.uuid4().hex[:8].upper()}",
                             "sigKey": sig_key,
                             "symbol": symbol,
                             "strategy": selected_strategy,
+                            "playbook": playbook_name,
+                            "strategyTag": strategy_tag,
                             "timeframe": execution_plan.get("executionTimeframe") or current_tf,
                             "contextTimeframe": execution_plan.get("contextTimeframe"),
                             "setupTimeframe": execution_plan.get("setupTimeframe"),
@@ -393,8 +441,8 @@ class TradeLogger:
                             "initialStopLoss": round(sl, 4),
                             "takeProfit": round(tp, 4),
                             "riskReward": rr_num,
-                            "htfZone": str(execution_plan.get("htfZone", "HTF POI")),
-                            "ltfTrigger": str(execution_plan.get("ltfTrigger", f"{current_tf} CHoCH")),
+                            "htfZone": str(execution_plan.get("htfZone") or plan_meta.get("htfZone") or "HTF POI"),
+                            "ltfTrigger": str(execution_plan.get("ltfTrigger") or plan_meta.get("ltfTrigger") or f"{current_tf} CHoCH"),
                             "killZone": kill_zone,
                             "rationale": str(execution_plan.get("rationale", "")),
                             "confluences": list(execution_plan.get("confluences") or []),
@@ -416,7 +464,19 @@ class TradeLogger:
             if changed:
                 self._save(trades)
 
-            summary = self._build_summary(trades)
+            # Shadow-track ALL triggered strategy engines independently (1 open per strategy+direction, no Telegram spam)
+            shadow_trades = self._update_strategy_tracker(
+                symbol=symbol,
+                current_tf=current_tf,
+                current_price=current_price,
+                candles=candles,
+                execution_plan=execution_plan,
+                kill_zone=kill_zone,
+                strategy_signals=strategy_signals,
+                now_dt=now_dt,
+            )
+
+            summary = self._build_summary(trades, shadow_trades=shadow_trades)
             summary["activeTrade"] = open_active
             summary["activeTrades"] = open_trades
             summary["dailyLimitReached"] = daily_limit_reached
@@ -425,17 +485,170 @@ class TradeLogger:
             summary["todayTradesCount"] = len(today_trades)
             return summary
 
+    def _update_strategy_tracker(
+        self,
+        symbol: str,
+        current_tf: str,
+        current_price: float,
+        candles: List[Dict[str, Any]],
+        execution_plan: Optional[Dict[str, Any]],
+        kill_zone: str,
+        strategy_signals: Optional[List[Dict[str, Any]]],
+        now_dt: datetime.datetime,
+    ) -> List[Dict[str, Any]]:
+        """Independently track every triggered strategy signal for head-to-head comparison."""
+        if not self.shadow_log_file:
+            return []
+        shadow_trades = self._load(self.shadow_log_file)
+        shadow_changed = self._update_open_trades(
+            shadow_trades, symbol, candles, current_price, notify=False
+        )
+        now_sec = int(now_dt.timestamp())
+
+        raw_signals: List[Dict[str, Any]] = []
+        if strategy_signals is not None:
+            raw_signals = list(strategy_signals)
+        elif execution_plan:
+            raw_signals = [execution_plan]
+
+        for sig in raw_signals:
+            status = str(sig.get("status", ""))
+            if not status.startswith("TRIGGERED"):
+                continue
+            meta = sig.get("metadata") or {}
+            direction = str(sig.get("direction") or sig.get("setupType") or "").upper()
+            if direction not in {"LONG", "SHORT"}:
+                continue
+            try:
+                entry = float(sig.get("entryPrice") or 0)
+                sl = float(sig.get("stopLoss") or 0)
+                tp = float(sig.get("takeProfit") or 0)
+                rr_num = self._parse_rr(sig.get("riskReward"), entry, sl, tp)
+            except (TypeError, ValueError):
+                continue
+
+            valid_levels = (
+                entry > 0 and direction == "LONG" and sl < entry < tp
+            ) or (
+                entry > 0 and direction == "SHORT" and tp < entry < sl
+            )
+            strat_name = str(sig.get("strategy") or meta.get("strategy") or "reversal")
+            min_rr = 1.5 if strat_name == "scalping" else 1.8
+            if not valid_levels or rr_num < min_rr:
+                continue
+
+            playbook_name = sig.get("playbook") or meta.get("playbook")
+            strategy_tag = self._resolve_strategy_tag(strat_name, playbook_name, status)
+            exec_tf = str(sig.get("executionTimeframe") or sig.get("tf") or current_tf)
+            trig_time = self._to_sec(sig.get("triggerTime") or sig.get("timestamp") or 0)
+            opened_at = self._to_sec(sig.get("timestamp") or now_sec) or now_sec
+
+            has_open_same = any(
+                t.get("status") == "OPEN"
+                and t.get("symbol") == symbol
+                and t.get("strategyTag") == strategy_tag
+                and t.get("direction") == direction
+                for t in shadow_trades
+            )
+            sig_key = f"{symbol}|{strategy_tag}|{exec_tf}|{direction}|{trig_time}|{round(sl, 2)}"
+            already_logged = any(t.get("sigKey") == sig_key for t in shadow_trades)
+
+            if has_open_same or already_logged:
+                continue
+
+            shadow_trades.append({
+                "id": f"STR-{uuid.uuid4().hex[:8].upper()}",
+                "sigKey": sig_key,
+                "symbol": symbol,
+                "strategy": strat_name,
+                "playbook": playbook_name,
+                "strategyTag": strategy_tag,
+                "timeframe": exec_tf,
+                "contextTimeframe": sig.get("contextTimeframe"),
+                "setupTimeframe": sig.get("setupTimeframe"),
+                "executionTimeframe": exec_tf,
+                "direction": direction,
+                "status": "OPEN",
+                "entryPrice": round(entry, 4),
+                "stopLoss": round(sl, 4),
+                "initialStopLoss": round(sl, 4),
+                "takeProfit": round(tp, 4),
+                "riskReward": rr_num,
+                "htfZone": str(sig.get("htfZone") or meta.get("htfZone") or "HTF POI"),
+                "ltfTrigger": str(sig.get("ltfTrigger") or meta.get("ltfTrigger") or f"{exec_tf} CHoCH"),
+                "killZone": kill_zone,
+                "rationale": str(sig.get("rationale", "")),
+                "confluences": list(sig.get("confluences") or []),
+                "triggerTime": trig_time,
+                "openedAt": opened_at,
+                "openedAtIso": now_dt.isoformat(),
+                "closedAt": None,
+                "closedAtIso": None,
+                "exitPrice": None,
+                "pnlR": 0.0,
+                "paperQuantity": self._paper_quantity(entry),
+            })
+            shadow_changed = True
+
+        if shadow_changed:
+            self._save(shadow_trades, path=self.shadow_log_file, max_items=2000)
+        return shadow_trades
+
     def get_summary(self) -> Dict[str, Any]:
         with self._lock:
-            return self._build_summary(self._load())
+            shadow_trades = self._load(self.shadow_log_file) if self.shadow_log_file else []
+            return self._build_summary(self._load(), shadow_trades=shadow_trades)
 
     def clear(self) -> Dict[str, Any]:
         with self._lock:
             self._save([])
-            return self._build_summary([])
+            if self.shadow_log_file:
+                self._save([], path=self.shadow_log_file, max_items=2000)
+            return self._build_summary([], shadow_trades=[])
 
-    @staticmethod
-    def _build_summary(trades: List[Dict[str, Any]]) -> Dict[str, Any]:
+    @classmethod
+    def _build_strategy_stats(cls, trades: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        buckets: Dict[str, List[Dict[str, Any]]] = {}
+        for t in trades:
+            tag = str(
+                t.get("strategyTag")
+                or cls._resolve_strategy_tag(t.get("strategy"), t.get("playbook"), None)
+            )
+            buckets.setdefault(tag, []).append(t)
+
+        rows: List[Dict[str, Any]] = []
+        for tag, items in buckets.items():
+            wins = sum(1 for t in items if t.get("status") == "TP_HIT")
+            partials = sum(1 for t in items if t.get("status") == "PARTIAL_TP1_BE")
+            losses = sum(1 for t in items if t.get("status") == "SL_HIT")
+            open_count = sum(1 for t in items if t.get("status") == "OPEN")
+            closed = wins + partials + losses
+            win_rate = round(((wins + partials) / closed) * 100.0, 1) if closed > 0 else 0.0
+            closed_items = [t for t in items if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
+            gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_items), 2)
+            gross_usd = round(sum(float(t.get("grossPnlUsd", 0.0)) for t in closed_items), 4)
+            rows.append({
+                "strategy": tag,
+                "total": len(items),
+                "open": open_count,
+                "wins": wins + partials,
+                "fullWins": wins,
+                "partialWins": partials,
+                "losses": losses,
+                "winRate": win_rate,
+                "grossR": gross_r,
+                "grossPnlUsd": gross_usd,
+            })
+
+        rows.sort(key=lambda r: (r["grossR"], r["winRate"], r["total"]), reverse=True)
+        return rows
+
+    @classmethod
+    def _build_summary(
+        cls,
+        trades: List[Dict[str, Any]],
+        shadow_trades: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
         wins = sum(1 for t in trades if t.get("status") == "TP_HIT")
         partials = sum(1 for t in trades if t.get("status") == "PARTIAL_TP1_BE")
         losses = sum(1 for t in trades if t.get("status") == "SL_HIT")
@@ -446,6 +659,7 @@ class TradeLogger:
         closed_trades = [t for t in trades if t.get("status") in ("TP_HIT", "SL_HIT", "PARTIAL_TP1_BE")]
         gross_r = round(sum(float(t.get("grossPnlR", t.get("pnlR", 0.0))) for t in closed_trades), 2)
         gross_usd = round(sum(float(t.get("grossPnlUsd", 0.0)) for t in closed_trades), 4)
+        shadow = shadow_trades or []
 
         return {
             "stats": {
@@ -456,11 +670,14 @@ class TradeLogger:
                 "partialWins": partials,
                 "losses": losses,
                 "winRate": win_rate,
-                
+
                 "grossR": gross_r,
                 "grossPnlUsd": gross_usd,
                 "pnlLabel": "Gross simulated P&L; costs excluded"
             },
+            "strategyStats": cls._build_strategy_stats(shadow),
+            "executedStrategyStats": cls._build_strategy_stats(trades),
+            "strategyTrades": list(reversed(shadow[-150:])),
             "trades": list(reversed(trades[-100:]))
         }
 

@@ -456,6 +456,7 @@
               <h3>Logged Trades</h3>
               <div style="display:flex; align-items:center; gap:6px;">
                 <span class="signal-count" id="tradeLogCount">0</span>
+                <button class="btn-clear-log" id="btnToggleTradeView" title="Toggle Executed vs All Tracked Strategy Trades">All Strats</button>
                 <button class="btn-clear-log" id="btnClearTradeLog" title="Clear Trade Log">Clear</button>
               </div>
             </div>
@@ -464,6 +465,7 @@
               <span>Win%: —</span>
               <span>Net: 0.0R</span>
             </div>
+            <div class="strategy-stats-grid" id="strategyStatsGrid"></div>
             <div class="trade-log-list" id="tradeLogList">
               <div class="signal-item"><div class="signal-title" style="color:var(--text-dim)">No triggered trades yet</div><div class="signal-desc">Triggered LTF setups log automatically to disk.</div></div>
             </div>

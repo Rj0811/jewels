@@ -1228,14 +1228,19 @@ class QuantAnalyzer:
             narrative=narrative_dict,
             kz_dict=kz_dict,
         )
-        existing_strategies = {s.strategy for s in strategy_signals if s.status.startswith("TRIGGERED")}
+        existing_strategies = {
+            (s.strategy, str((s.metadata or {}).get("playbook") or ""))
+            for s in strategy_signals
+            if s.status.startswith("TRIGGERED")
+        }
         for cand in pro_eval.get("candidates", []):
             cand_strat = str(cand.get("strategy", "reversal"))
-            if cand_strat not in existing_strategies:
+            cand_pb = str(cand.get("playbook") or "")
+            if (cand_strat, cand_pb) not in existing_strategies:
                 cand_signal = StrategySignal.from_execution_plan(cand, strategy=cand_strat)
                 if cand_signal:
                     strategy_signals.append(cand_signal)
-                    existing_strategies.add(cand_strat)
+                    existing_strategies.add((cand_strat, cand_pb))
 
         if (execution_plan is None or not str(execution_plan.get("status", "")).startswith("TRIGGERED")) and pro_eval.get("bestPlan"):
             execution_plan = pro_eval["bestPlan"]

@@ -152,12 +152,27 @@ class JewelsRequestHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
             return
 
-        # Trade Log API
+        # Trade Log API (includes per-strategy shadow stats & trades)
         if self.path == "/api/trades":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             resp = {"status": "ok", **trade_logger.get_summary()}
+            self.wfile.write(json.dumps(resp).encode("utf-8"))
+            return
+
+        # Dedicated Per-Strategy Performance API
+        if self.path == "/api/strategies":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            summary = trade_logger.get_summary()
+            resp = {
+                "status": "ok",
+                "strategyStats": summary.get("strategyStats", []),
+                "strategyTrades": summary.get("strategyTrades", []),
+                "executedStrategyStats": summary.get("executedStrategyStats", []),
+            }
             self.wfile.write(json.dumps(resp).encode("utf-8"))
             return
 
@@ -426,6 +441,8 @@ def _background_scanner_loop(interval_seconds: int = 60):
     time.sleep(5)
     while True:
         try:
+            c1 = _fetch_delta_candles("1m", 240, delta_sym)
+            c3 = _fetch_delta_candles("3m", 600, delta_sym)
             c5 = _fetch_delta_candles("5m", 1500, delta_sym)
             c15 = _fetch_delta_candles("15m", 10000, delta_sym)
             c1h = _fetch_delta_candles("1h", 30000, delta_sym)
@@ -434,6 +451,10 @@ def _background_scanner_loop(interval_seconds: int = 60):
 
             if len(c5) >= 20:
                 candles_by_tf = {"5m": c5, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d}
+                if len(c3) >= 10:
+                    candles_by_tf["3m"] = c3
+                if len(c1) >= 10:
+                    candles_by_tf["1m"] = c1
                 result = analyzer.run_full_analysis(c5, candles_by_tf, "5m")
                 kz_session = result.get("ict", {}).get("killZones", {}).get("currentSession", "Off-Session")
                 price = float(result.get("currentPrice", 0.0))

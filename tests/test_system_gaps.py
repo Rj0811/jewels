@@ -286,6 +286,69 @@ class TestSystemGaps(unittest.TestCase):
             self.assertEqual(res3["stats"]["total"], 2)
             self.assertEqual(res3["stats"]["open"], 2)
 
+    def test_shadow_strategy_tracker_logs_all_strategies_and_computes_per_strategy_stats(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TradeLogger(os.path.join(tmp, "trades.json"))
+            now_ts = int(pd.Timestamp.now(tz="UTC").timestamp())
+            with patch("ict_smc_system.trade_logger.telegram_notifier") as tg_mock:
+                res = logger.process_analysis(
+                    symbol="XAUTUSD",
+                    current_tf="5m",
+                    current_price=3680.0,
+                    candles=[],
+                    kill_zone="NY Open",
+                    execution_plan=None,
+                    strategy_signals=[
+                        {
+                            "strategy": "reversal", "direction": "LONG", "status": "TRIGGERED_MSNR",
+                            "executionTimeframe": "5m", "entryPrice": 3680.0, "stopLoss": 3670.0,
+                            "takeProfit": 3700.0, "riskReward": 2.0, "triggerTime": now_ts - 600,
+                            "timestamp": now_ts - 600,
+                            "metadata": {"playbook": "MSNR_QML_REACTION", "htfZone": "FRESH QML (3678.0)", "ltfTrigger": "Fresh 15M QML Rejection"},
+                        },
+                        {
+                            "strategy": "continuation", "direction": "LONG", "status": "TRIGGERED_CONTINUATION",
+                            "executionTimeframe": "5m", "entryPrice": 3681.0, "stopLoss": 3671.0,
+                            "takeProfit": 3701.0, "riskReward": 2.0, "triggerTime": now_ts - 600,
+                            "timestamp": now_ts - 600,
+                            "metadata": {"htfZone": "15m FVG", "ltfTrigger": "5m Continuation"},
+                        },
+                        {
+                            "strategy": "scalping", "direction": "SHORT", "status": "TRIGGERED_SCALP",
+                            "executionTimeframe": "1m", "entryPrice": 3680.0, "stopLoss": 3685.0,
+                            "takeProfit": 3670.0, "riskReward": 2.0, "triggerTime": now_ts - 600,
+                            "timestamp": now_ts - 600,
+                            "metadata": {"htfZone": "5m Sweep", "ltfTrigger": "1m MSS"},
+                        },
+                    ],
+                )
+
+                # Paper account admits 1 highest-priority execution per cycle (MSNR_QML_REACTION LONG)
+                # and notifies Telegram once, while strategyTrades tracks all 3 strategies independently.
+                self.assertEqual(res["stats"]["open"], 1)
+                self.assertEqual(tg_mock.notify_trade_opened.call_count, 1)
+                tags = {t["strategyTag"] for t in res["strategyTrades"]}
+                self.assertEqual(tags, {"MSNR_QML_REACTION", "CONTINUATION", "SCALPING"})
+
+                # Subsequent candle hits TP on LONG (3705) and SL on SHORT (3686) without extra Telegram alerts for shadow trades
+                res2 = logger.process_analysis(
+                    symbol="XAUTUSD",
+                    current_tf="5m",
+                    current_price=3705.0,
+                    candles=[{"time": now_ts - 300, "high": 3705.0, "low": 3675.0}, {"time": now_ts - 240, "high": 3705.0, "low": 3686.0}],
+                    kill_zone="NY Open",
+                    execution_plan=None,
+                    strategy_signals=[],
+                )
+                by_strat = {r["strategy"]: r for r in res2["strategyStats"]}
+                self.assertEqual(by_strat["MSNR_QML_REACTION"]["wins"], 1)
+                self.assertEqual(by_strat["CONTINUATION"]["wins"], 1)
+                self.assertAlmostEqual(by_strat["CONTINUATION"]["grossR"], 2.0)
+                self.assertEqual(by_strat["SCALPING"]["losses"], 1)
+                self.assertAlmostEqual(by_strat["SCALPING"]["grossR"], -1.0)
+                # Shadow trades must NEVER fire notify_trade_closed on CONTINUATION / SCALPING
+                self.assertEqual(tg_mock.notify_trade_closed.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
