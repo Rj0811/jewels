@@ -1,8 +1,8 @@
-name: Phase 2 historical XAUUSD replay
+name: Phase 2.1 diagnostic smoke replay
 on:
   push:
     branches:
-      - codex/phase-2-strategy-corrections
+      - codex/phase-2.1-strategy-diagnostics
     paths:
       - '.github/workflows/xauusd-phase2-replay.yml'
   workflow_dispatch:
@@ -27,7 +27,9 @@ jobs:
           mkdir -p data/xauusd
           cp -r historical-source/data/xauusd/tickerlayer data/xauusd/
           rm -f xauusd_6m_simulation_trades.csv
-      - name: Run existing MTF research simulation
+      - name: Run diagnostic smoke simulation
+        env:
+          REPLAY_MAX_BARS: '2000'
         shell: bash
         run: |
           set -o pipefail
@@ -37,5 +39,6 @@ jobs:
         with:
           name: phase2-historical-replay
           path: |
+            signal_diagnostics.json
             phase2-replay.log
             xauusd_6m_simulation_trades.csv
