@@ -1,7 +1,7 @@
-name: Phase 3.2 minute execution validation
+name: Phase 3.3 unseen validation
 on:
   push:
-    branches: [codex/phase-3.2-minute-execution]
+    branches: [codex/phase-3.3-unseen-validation]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -31,7 +31,20 @@ jobs:
       - run: python -m pip install numpy pandas
       - run: |
           mkdir -p model/data/xauusd model/scripts
-          cp -r historical-source/data/xauusd/tickerlayer model/data/xauusd/
+          mkdir -p model/data/xauusd/tickerlayer/{1m,5m}
+          python - <<'PY'
+          import pandas as pd
+          from pathlib import Path
+          for tf in ('1m','5m'):
+              old = pd.concat([pd.read_csv(p) for p in Path(f'historical-source/data/xauusd/tickerlayer/{tf}').glob('*.csv')])
+              old = old[pd.to_datetime(old.timestamp,utc=True) >= pd.Timestamp('2026-11-01',tz='UTC')]
+              new = pd.concat([pd.read_csv(p) for p in Path(f'data/xauusd/unseen/{tf}').glob('*.csv')])
+              assert len(new) == {'1m':28494,'5m':5723}[tf]
+              ts = pd.to_datetime(new.timestamp,utc=True)
+              assert ts.is_unique and ts.min() >= pd.Timestamp('2026-11-16',tz='UTC') and ts.max() < pd.Timestamp('2026-12-15',tz='UTC')
+              assert ((new.high >= new[['open','close','low']].max(axis=1)) & (new.low <= new[['open','close','high']].min(axis=1))).all()
+              pd.concat([old,new]).to_csv(f'model/data/xauusd/tickerlayer/{tf}/merged.csv',index=False)
+          PY
           cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py scripts/test_conservative_execution.py model/scripts/
           python model/scripts/test_conservative_execution.py
       - working-directory: model
