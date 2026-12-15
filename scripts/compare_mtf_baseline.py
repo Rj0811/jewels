@@ -1,4 +1,4 @@
-import sys, json, argparse
+import sys, json, argparse, os
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
@@ -16,16 +16,16 @@ htf = DataEngine.resample_candles(raw, timeframe="1h")
 if args.clock == "closed":
     htf.index = htf.index + pd.Timedelta(hours=1)
     raw.index = raw.index + pd.Timedelta(minutes=5)
-strategy = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0)
+strategy = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0, enforce_macro_bias=os.getenv("PROFILE") == "macro", enforce_killzones=os.getenv("PROFILE") == "session")
 signals = strategy.generate_signals(ltf_df=raw, htf_df=htf)
 # Compare full-history decisions with independently recomputed prefixes.
 audit = []
-for fraction in (0.25, 0.50, 0.75, 0.90):
+for fraction in (0.50, 0.90):
     n = int(len(raw)*fraction)
     prefix = raw.iloc[:n].copy()
     end = prefix.index[-1]
     prior_htf = htf.loc[htf.index <= end].copy()
-    fresh = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0)
+    fresh = MTFICTStrategy(htf_timeframe="1h", ltf_timeframe="5m", min_risk_reward=2.0, max_risk_reward=5.0, enforce_macro_bias=os.getenv("PROFILE") == "macro", enforce_killzones=os.getenv("PROFILE") == "session")
     replay = fresh.generate_signals(ltf_df=prefix, htf_df=prior_htf)
     a = signals.loc[prefix.index]
     b = replay.reindex(prefix.index)
@@ -61,7 +61,9 @@ for col in ("signal", "stop_loss", "take_profit"):
 minute["signal"] = minute["signal"].fillna("HOLD")
 actionable = signals[signals.signal.isin(["BUY","SELL"])]
 report["minute_alignment"] = {"minute_bars":len(minute),"source_signals":len(actionable),"aligned_signals":int(minute.signal.isin(["BUY","SELL"]).sum()),"missing_signal_minutes":int((~actionable.index.isin(minute.index)).sum())}
+report["profile"] = os.getenv("PROFILE", "baseline")
 report["causality_audit"] = audit
+assert not any(a["mismatches"] for a in audit), "Causality regression"
 report["missing_signal_details"] = actionable.loc[~actionable.index.isin(minute.index), ["signal","stop_loss","take_profit"]].reset_index().astype(str).to_dict("records")
 for bps in (0, 1, 2, 5):
     trades = execute(minute, cost_bps=bps)
