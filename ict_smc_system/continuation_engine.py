@@ -105,7 +105,7 @@ class ContinuationStrategyEngine:
                 retested = any(
                     float(current_df["low"].iloc[i]) <= z_high
                     and float(current_df["high"].iloc[i]) >= z_low
-                    for i in post_indices
+                    for i in post_indices if i == latest_index
                 )
                 midpoint = (z_low + z_high) / 2.0
                 confirmed = displacement and (
@@ -154,7 +154,7 @@ class ContinuationStrategyEngine:
                         if p.get("type") == "buy_side" and not p.get("swept")
                         and float(p["price"]) > entry
                     ]
-                    targets = [p for p in targets if (p - entry) / risk >= self.min_rr]
+                    
                     target = min(targets) if targets else None
                 else:
                     targets = [
@@ -162,9 +162,9 @@ class ContinuationStrategyEngine:
                         if p.get("type") == "sell_side" and not p.get("swept")
                         and float(p["price"]) < entry
                     ]
-                    targets = [p for p in targets if (entry - p) / risk >= self.min_rr]
+                    
                     target = max(targets) if targets else None
-                if target is None:
+                if target is None or abs(target - entry) / risk < self.min_rr:
                     continue
 
                 rr = abs(target - entry) / risk
