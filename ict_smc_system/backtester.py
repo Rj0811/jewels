@@ -23,6 +23,7 @@ class TradeRecord:
     stop_loss: float
     take_profit: float
     planned_rr: float
+    strategy: str = "reversal"
     initial_sl: float = 0.0
     tp1_hit: bool = False
     tp1_price: Optional[float] = None
@@ -91,6 +92,7 @@ class SMCBacktester:
         stop_losses = df['stop_loss'].values
         take_profits = df['take_profit'].values
         rrs = df['risk_reward'].values
+        strategies = df['strategy'].fillna('reversal').astype(str).values if 'strategy' in df.columns else ['reversal'] * len(df)
 
         n = len(df)
 
@@ -112,7 +114,9 @@ class SMCBacktester:
                     tp1_target = entry + (init_risk * self.tp1_r_target)
 
                     # Check TP1 milestone (take partial profit and secure Breakeven)
-                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_h >= tp1_target:
+                    # Conservative OHLC rule: if the original stop is also touched in this bar,
+                    # assume the adverse stop happened before TP1 (intrabar order is unknown).
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_h >= tp1_target and curr_l > open_trade.stop_loss:
                         open_trade.tp1_hit = True
                         open_trade.tp1_price = tp1_target
                         open_trade.tp1_time = t
@@ -160,7 +164,9 @@ class SMCBacktester:
                     tp1_target = entry - (init_risk * self.tp1_r_target)
 
                     # Check TP1 milestone
-                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_l <= tp1_target:
+                    # Conservative OHLC rule: if the original stop is also touched in this bar,
+                    # assume the adverse stop happened before TP1 (intrabar order is unknown).
+                    if self.enable_partial_tp and not open_trade.tp1_hit and curr_l <= tp1_target and curr_h < open_trade.stop_loss:
                         open_trade.tp1_hit = True
                         open_trade.tp1_price = tp1_target
                         open_trade.tp1_time = t
@@ -221,6 +227,7 @@ class SMCBacktester:
                     stop_loss=sl,
                     take_profit=tp,
                     planned_rr=rr,
+                    strategy=strategies[i] or 'reversal',
                     initial_sl=sl
                 )
                 trade_counter += 1
@@ -228,20 +235,32 @@ class SMCBacktester:
         # Close any lingering trade at the end of dataset
         if open_trade is not None:
             last_c = closes[-1]
-            open_trade.exit_time = times[-1]
-            open_trade.exit_price = last_c
-            open_trade.exit_reason = 'DATASET_END'
             entry = open_trade.entry_price
-            sl = open_trade.stop_loss
-            risk = abs(entry - sl)
+            # Use the original risk denominator even if TP1 moved the active stop
+            # to breakeven; otherwise end-of-data R is artificially inflated.
+            initial_risk = abs(entry - open_trade.initial_sl)
+            exit_fill = (
+                last_c * (1.0 - self.slippage_pct)
+                if open_trade.signal_type == 'BUY'
+                else last_c * (1.0 + self.slippage_pct)
+            )
+            open_trade.exit_time = times[-1]
+            open_trade.exit_price = exit_fill
+            open_trade.exit_reason = 'DATASET_END'
             if open_trade.signal_type == 'BUY':
-                open_trade.pnl_points = last_c - entry
-                open_trade.pnl_pct = (last_c - entry) / entry
-                open_trade.r_multiple = (last_c - entry) / risk if risk > 0 else 0.0
+                remaining_r = (exit_fill - entry) / initial_risk if initial_risk > 0 else 0.0
+                open_trade.pnl_points = exit_fill - entry
+                open_trade.pnl_pct = (exit_fill - entry) / entry
             else:
-                open_trade.pnl_points = entry - last_c
-                open_trade.pnl_pct = (entry - last_c) / entry
-                open_trade.r_multiple = (entry - last_c) / risk if risk > 0 else 0.0
+                remaining_r = (entry - exit_fill) / initial_risk if initial_risk > 0 else 0.0
+                open_trade.pnl_points = entry - exit_fill
+                open_trade.pnl_pct = (entry - exit_fill) / entry
+            if open_trade.tp1_hit:
+                open_trade.r_multiple = round(
+                    self.tp1_ratio * self.tp1_r_target + (1.0 - self.tp1_ratio) * remaining_r, 4
+                )
+            else:
+                open_trade.r_multiple = round(remaining_r, 4)
             open_trade.is_closed = True
             trades.append(open_trade)
 
@@ -250,6 +269,13 @@ class SMCBacktester:
 
         # Compute summary metrics
         summary = self._compute_metrics(trades_df)
+        if not trades_df.empty and 'strategy' in trades_df.columns:
+            summary['by_strategy'] = {
+                str(name): self._compute_metrics(group.reset_index(drop=True))
+                for name, group in trades_df.groupby('strategy', sort=True)
+            }
+        else:
+            summary['by_strategy'] = {}
 
         # Build equity curve
         if not trades_df.empty and 'r_multiple' in trades_df.columns:
@@ -294,8 +320,10 @@ class SMCBacktester:
 
         # Drawdown calculation
         cum_r = trades_df['r_multiple'].cumsum()
-        running_max = np.maximum.accumulate(cum_r)
-        drawdown = running_max - cum_r
+        # Include starting equity (0R) in the running peak so an initial loss
+        # is counted as drawdown rather than becoming the new high-water mark.
+        running_max = np.maximum.accumulate(np.concatenate(([0.0], cum_r.to_numpy())))[1:]
+        drawdown = running_max - cum_r.to_numpy()
         max_dd_r = float(drawdown.max()) if len(drawdown) > 0 else 0.0
 
         avg_bars = float(trades_df['bars_held'].mean()) if total_trades > 0 else 0.0

@@ -1083,6 +1083,42 @@ body.panel-collapsed #sidePanelToggleTab svg {
   border-radius: var(--radius-xs);
   cursor: pointer;
 }
+.btn-clear-log.active {
+  border-color: var(--gem-cyan);
+  color: #00e5ff;
+  background: rgba(0, 229, 255, 0.1);
+}
+.strategy-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.strategy-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  font-family: 'JetBrains Mono', monospace;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 4px 7px;
+  color: var(--text-secondary);
+}
+.strategy-stat-name {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.strategy-tag-pill {
+  display: inline-block;
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
 .btn-clear-log:hover { color: var(--candle-down); border-color: var(--candle-down); }
 }
 .signal-time {
@@ -1256,3 +1292,15 @@ body.panel-collapsed #sidePanelToggleTab svg {
   :root { --right-panel-w: 0px; }
   .tf-mtf-selector { display: none; }
 }
+
+
+/* Independent strategy engine cards */
+.strategy-engines-section { margin: 12px 0 14px; }
+.strategy-engines-list { display: grid; gap: 8px; }
+.strategy-engine-card { padding: 10px; border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 8px; background: rgba(255,255,255,.025); }
+.strategy-engine-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; }
+.strategy-engine-status { color: var(--text-muted, #94a3b8); font-size:10px; text-transform:uppercase; }
+.strategy-engine-direction { margin-top:7px; font-size:13px; font-weight:700; color:var(--text-primary, #e2e8f0); }
+.strategy-engine-levels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 10px; margin-top:7px; font-size:10px; color:var(--text-muted, #94a3b8); }
+.strategy-engine-levels b { color:var(--text-primary, #e2e8f0); font-weight:600; }
+.strategy-engine-detail { margin-top:7px; color:var(--text-muted, #94a3b8); font-size:10px; line-height:1.45; }

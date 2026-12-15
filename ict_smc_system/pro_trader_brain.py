@@ -1,0 +1,293 @@
+"""Pro-Trader Situational Decision Brain.
+
+Driven by 6-month real XAUUSD stress-test evidence:
+The core positive-expectancy edge (+44.59R, 1.64 PF, 5.87R max DD after 0.10%
+round-trip costs) comes from untouched 15m+ FRESH MSNR / QML / RBS / SBR
+reactions with clean structural room (>= 1.8R).
+
+Midnight Open, OTE Fibs (61.8%-78.6%), Asian High/Low sweeps, and Trend BOS
+are layered as situational confluences on top of the 15m+ Fresh MSNR core
+rather than firing standalone low-edge counter-trend or tight 1.5R scalps.
+"""
+from typing import Any, Dict, List, Optional
+import pandas as pd
+
+
+class ProTraderBrain:
+    """Situational 15m+ Fresh MSNR + ICT Confluence Engine."""
+
+    @staticmethod
+    def _sec(value: Any) -> int:
+        try:
+            if isinstance(value, (int, float)):
+                return int(value)
+            return int(pd.Timestamp(value).timestamp())
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    @staticmethod
+    def compute_midnight_fibs(
+        df: pd.DataFrame,
+        narrative: Optional[Dict[str, Any]],
+        current_price: float,
+    ) -> Optional[Dict[str, Any]]:
+        """Compute Midnight-Open / Intraday Range Fibs (EQ 50% & OTE 61.8%-78.6%)."""
+        if df is None or len(df) < 5 or current_price <= 0:
+            return None
+
+        midnight_open = (narrative or {}).get("midnightOpen")
+        asian_high = (narrative or {}).get("asianHigh")
+        asian_low = (narrative or {}).get("asianLow")
+
+        recent = df.tail(min(len(df), 96))
+        swing_high = float(recent["high"].max())
+        swing_low = float(recent["low"].min())
+        if swing_high <= swing_low:
+            return None
+
+        span = swing_high - swing_low
+        bull_ote_low = swing_high - 0.786 * span
+        bull_ote_high = swing_high - 0.618 * span
+        bear_ote_low = swing_low + 0.618 * span
+        bear_ote_high = swing_low + 0.786 * span
+        eq = (swing_high + swing_low) / 2.0
+
+        po3_bias = "NEUTRAL"
+        if midnight_open is not None:
+            m_open = float(midnight_open)
+            if current_price < m_open:
+                po3_bias = "DISCOUNT_BELOW_MIDNIGHT"
+            elif current_price > m_open:
+                po3_bias = "PREMIUM_ABOVE_MIDNIGHT"
+
+        swept_asian_high = bool(asian_high is not None and swing_high >= float(asian_high) and current_price < float(asian_high))
+        swept_asian_low = bool(asian_low is not None and swing_low <= float(asian_low) and current_price > float(asian_low))
+
+        return {
+            "midnightOpen": float(midnight_open) if midnight_open is not None else None,
+            "po3Bias": po3_bias,
+            "swingHigh": round(swing_high, 4),
+            "swingLow": round(swing_low, 4),
+            "equilibrium": round(eq, 4),
+            "bullishOteZone": [round(bull_ote_low, 4), round(bull_ote_high, 4)],
+            "bearishOteZone": [round(bear_ote_low, 4), round(bear_ote_high, 4)],
+            "inBullishOte": bull_ote_low <= current_price <= bull_ote_high,
+            "inBearishOte": bear_ote_low <= current_price <= bear_ote_high,
+            "sweptAsianHigh": swept_asian_high,
+            "sweptAsianLow": swept_asian_low,
+        }
+
+    @staticmethod
+    def _nearest_target(
+        is_long: bool,
+        entry: float,
+        risk: float,
+        min_rr: float,
+        max_rr: float,
+        liquidity_pools: List[Dict[str, Any]],
+        msnr_levels: List[Dict[str, Any]],
+        fvgs: List[Dict[str, Any]],
+        narrative: Optional[Dict[str, Any]],
+    ) -> Optional[float]:
+        """Find nearest valid structural target within [min_rr, max_rr]."""
+        if risk <= 0:
+            return None
+        min_dist = risk * min_rr
+        max_dist = risk * max_rr
+        cands: List[float] = []
+
+        if is_long:
+            for p in liquidity_pools:
+                if not p.get("swept") and p.get("type") == "buy_side":
+                    price = float(p.get("price", 0))
+                    if entry + min_dist <= price <= entry + max_dist:
+                        cands.append(price)
+            for m in msnr_levels:
+                if not m.get("broken") and m.get("type") in ("A_RESISTANCE", "SBR", "QML"):
+                    price = float(m.get("price", 0))
+                    if entry + min_dist <= price <= entry + max_dist:
+                        cands.append(price)
+            for f in fvgs:
+                if f.get("type") == "bearish" and not f.get("mitigated"):
+                    price = float(f.get("low", 0))
+                    if entry + min_dist <= price <= entry + max_dist:
+                        cands.append(price)
+            for key in ("midnightOpen", "asianHigh", "asianEq", "pdh"):
+                val = (narrative or {}).get(key)
+                if val is not None:
+                    price = float(val)
+                    if entry + min_dist <= price <= entry + max_dist:
+                        cands.append(price)
+            return float(min(cands)) if cands else None
+        else:
+            for p in liquidity_pools:
+                if not p.get("swept") and p.get("type") == "sell_side":
+                    price = float(p.get("price", 0))
+                    if entry - max_dist <= price <= entry - min_dist:
+                        cands.append(price)
+            for m in msnr_levels:
+                if not m.get("broken") and m.get("type") in ("V_SUPPORT", "RBS", "QML"):
+                    price = float(m.get("price", 0))
+                    if entry - max_dist <= price <= entry - min_dist:
+                        cands.append(price)
+            for f in fvgs:
+                if f.get("type") == "bullish" and not f.get("mitigated"):
+                    price = float(f.get("high", 0))
+                    if entry - max_dist <= price <= entry - min_dist:
+                        cands.append(price)
+            for key in ("midnightOpen", "asianLow", "asianEq", "pdl"):
+                val = (narrative or {}).get(key)
+                if val is not None:
+                    price = float(val)
+                    if entry - max_dist <= price <= entry - min_dist:
+                        cands.append(price)
+            return float(max(cands)) if cands else None
+
+    @staticmethod
+    def _candle_rejection(df: pd.DataFrame, is_long: bool) -> bool:
+        """True when the latest completed candle shows clean directional rejection or engulfing."""
+        if df is None or len(df) < 2:
+            return False
+        curr = df.iloc[-1]
+        prev = df.iloc[-2]
+        o, h, l, c = float(curr["open"]), float(curr["high"]), float(curr["low"]), float(curr["close"])
+        po, pc = float(prev["open"]), float(prev["close"])
+        rng = max(h - l, 1e-9)
+        body = abs(c - o)
+        lower_wick = min(o, c) - l
+        upper_wick = h - max(o, c)
+
+        if is_long:
+            bullish_close = c > o and (body / rng >= 0.40 or lower_wick / rng >= 0.40)
+            engulfing = c > o and c >= max(po, pc)
+            return bullish_close or engulfing
+        else:
+            bearish_close = c < o and (body / rng >= 0.40 or upper_wick / rng >= 0.40)
+            engulfing = c < o and c <= min(po, pc)
+            return bearish_close or engulfing
+
+    def evaluate(
+        self,
+        current_tf: str,
+        current_df: pd.DataFrame,
+        current_res: Dict[str, Any],
+        curr_atr: float,
+        all_obs: List[Dict[str, Any]],
+        all_fvgs: List[Dict[str, Any]],
+        all_liquidity: List[Dict[str, Any]],
+        all_msnr: List[Dict[str, Any]],
+        narrative: Optional[Dict[str, Any]] = None,
+        kz_dict: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Evaluate 15m+ Fresh MSNR reactions enriched with ICT & Midnight Fib confluences."""
+        if current_df is None or len(current_df) < 5:
+            return {"context": {"activePlaybook": "NONE"}, "candidates": [], "bestPlan": None}
+
+        current_price = float(current_df["close"].iloc[-1])
+        curr_atr = max(float(curr_atr), current_price * 0.0005)
+        latest_ts = self._sec(current_df.index[-1])
+        midnight_fibs = self.compute_midnight_fibs(current_df, narrative, current_price)
+        struct = (current_res or {}).get("structure", {})
+        events = struct.get("events", [])
+        trend = str(struct.get("trend", "neutral")).lower()
+        kz_session = (kz_dict or {}).get("currentSession", "Off-Session")
+
+        candidates: List[Dict[str, Any]] = []
+        recent_low = float(current_df["low"].tail(6).min())
+        recent_high = float(current_df["high"].tail(6).max())
+
+        # Core Edge: Untouched 15m+ FRESH MSNR / QML / RBS / SBR Reaction
+        for lvl in all_msnr:
+            if lvl.get("broken") or lvl.get("status") != "FRESH":
+                continue
+            lvl_tf = str(lvl.get("tf", "")).lower()
+            if lvl_tf not in ("15m", "30m", "1h", "4h", "1d"):
+                continue
+
+            lvl_price = float(lvl.get("price", 0))
+            wick_price = float(lvl.get("wickPrice", lvl_price))
+            lvl_type = str(lvl.get("type", ""))
+            is_sup = lvl.get("direction") == "bullish" or lvl_type in ("V_SUPPORT", "RBS")
+            is_res = lvl.get("direction") == "bearish" or lvl_type in ("A_RESISTANCE", "SBR")
+            if not (is_sup or is_res):
+                continue
+
+            is_long = is_sup
+            zone_lo = min(lvl_price, wick_price) - curr_atr * 0.25
+            zone_hi = max(lvl_price, wick_price) + curr_atr * 0.25
+            tapped = float(current_df["low"].tail(3).min()) <= zone_hi and float(current_df["high"].tail(3).max()) >= zone_lo
+            if not tapped or not self._candle_rejection(current_df, is_long):
+                continue
+
+            pad = max(curr_atr * 0.2, current_price * 0.00015)
+            sl = (min(lvl_price, wick_price, recent_low) - pad) if is_long else (max(lvl_price, wick_price, recent_high) + pad)
+            risk = abs(current_price - sl)
+            raw_tp = self._nearest_target(is_long, current_price, risk, 1.8, 3.5, all_liquidity, all_msnr, all_fvgs, narrative)
+            if raw_tp is None or risk <= 0:
+                continue
+
+            # Require >= 1.8R clean room, and cap final target at 1:2 (2.0R) for consistent execution
+            capped_dist = min(abs(raw_tp - current_price), 2.0 * risk)
+            tp = (current_price + capped_dist) if is_long else (current_price - capped_dist)
+            rr = round(capped_dist / risk, 2)
+            confluences = [f"FRESH {lvl_type}", f"{lvl_tf.upper()} Key Level", "Rejection Candle"]
+            score = 80
+            direction_str = "bullish" if is_long else "bearish"
+
+            if midnight_fibs:
+                if (is_long and midnight_fibs["inBullishOte"]) or ((not is_long) and midnight_fibs["inBearishOte"]):
+                    confluences.append("OTE Fib 61.8-78.6%")
+                    score += 5
+                if (is_long and midnight_fibs["sweptAsianLow"]) or ((not is_long) and midnight_fibs["sweptAsianHigh"]):
+                    confluences.append("Asian Sweep")
+                    score += 5
+                if (is_long and midnight_fibs["po3Bias"] == "DISCOUNT_BELOW_MIDNIGHT") or ((not is_long) and midnight_fibs["po3Bias"] == "PREMIUM_ABOVE_MIDNIGHT"):
+                    confluences.append("PO3 Midnight Alignment")
+                    score += 5
+            if trend == direction_str:
+                confluences.append(f"{trend.title()} Trend")
+                score += 5
+            if any(e.get("direction") == direction_str and e.get("type") == "CHoCH" for e in events[-8:]):
+                confluences.append("LTF CHoCH")
+                score += 5
+
+            candidates.append({
+                "playbook": "MSNR_QML_REACTION",
+                "strategy": "reversal",
+                "setupType": "LONG" if is_long else "SHORT",
+                "status": "TRIGGERED_MSNR",
+                "entryPrice": round(current_price, 4),
+                "stopLoss": round(sl, 4),
+                "takeProfit": round(tp, 4),
+                "riskReward": f"{rr:.2f} R",
+                "tf": current_tf,
+                "executionTimeframe": current_tf,
+                "triggerTime": latest_ts,
+                "timestamp": latest_ts,
+                "ltfTrigger": f"Fresh {lvl_tf.upper()} {lvl_type} Rejection",
+                "htfZone": f"FRESH {lvl_type} ({lvl_price:.2f})",
+                "confluences": confluences,
+                "rationale": f"Untapped FRESH {lvl_tf.upper()} MSNR {lvl_type} at {lvl_price:.2f} rejected cleanly with {rr:.2f}R room to opposing liquidity.",
+                "priorityScore": score,
+            })
+
+        candidates.sort(
+            key=lambda c: (c.get("priorityScore", 0), float(str(c.get("riskReward", "0")).split()[0])),
+            reverse=True,
+        )
+        best_plan = candidates[0] if candidates else None
+        active_playbook = best_plan["playbook"] if best_plan else (
+            "AWAIT_MSNR_REACTION" if midnight_fibs and midnight_fibs["po3Bias"] != "NEUTRAL" else "SCANNING_15M_MSNR"
+        )
+
+        return {
+            "context": {
+                "activePlaybook": active_playbook,
+                "midnightFibs": midnight_fibs,
+                "session": kz_session,
+                "trend": trend,
+                "candidateCount": len(candidates),
+            },
+            "candidates": candidates,
+            "bestPlan": best_plan,
+        }

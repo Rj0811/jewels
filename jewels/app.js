@@ -14,14 +14,14 @@ const JewelsApp = (() => {
     symbol: 'XAUTUSD',
     priceSource: 'mark',           // 'mark' (Delta App default: MARK:XAUTUSD) or 'last' (XAUTUSD)
     activeTimeframe: '15m',
-    mtfTimeframes: ['15m', '1h', '4h', '1d'],
+    mtfTimeframes: ['5m', '15m', '1h', '4h', '1d'],
     candles: [],                   // Current TF candles
     candlesByTF: {},               // Multi-TF candle cache
     priceLines: [],                // Active annotated price lines
     analysis: null,                // Latest analysis result
     settings: {
       apiUrl: 'https://api.india.delta.exchange',
-      wsUrl: 'wss://socket.india.delta.exchange',
+      wsUrl: 'wss://public-socket.india.delta.exchange',
       apiKey: '',
       apiSecret: '',
       srLookback: 100,
@@ -52,7 +52,7 @@ const JewelsApp = (() => {
     chartSeries: {},               // Track chart overlay series for cleanup
     lastPrice: null,
     ticker24hChangePct: null,
-    tickerOpen24h: null
+    tickerOpen24h: null,
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -359,9 +359,13 @@ const JewelsApp = (() => {
    */
   async function fetchMTFData() {
     const activeMins = parseTfMinutes(state.activeTimeframe);
-    // Only analyze higher timeframes to prevent lower timeframe noise from leaking onto higher charts
+    // Chart overlays use higher timeframes, while the Python execution model
+    // always needs dedicated 4H context and 5M entry candles regardless of the
+    // currently selected chart timeframe.
     const higherTfs = state.mtfTimeframes.filter(tf => parseTfMinutes(tf) > activeMins);
-    const promises = higherTfs.map(async tf => {
+    const requiredExecutionTfs = ['4h', '15m', '5m', '3m', '1m'];
+    const fetchTfs = [...new Set([...higherTfs, ...requiredExecutionTfs])];
+    const promises = fetchTfs.map(async tf => {
       if (!state.candlesByTF[tf] || state.candlesByTF[tf].length === 0) {
         const candles = await fetchCandles(state.symbol, tf, 500);
         state.candlesByTF[tf] = candles;
@@ -428,7 +432,7 @@ const JewelsApp = (() => {
           payload: {
             channels: [
               { name: `candlestick_${res}`, symbols: [feedSym] },
-              { name: 'v2/ticker', symbols: [state.symbol] }
+              { name: 'v2/ticker', symbols: [state.symbol] },
             ]
           }
         };
@@ -2044,6 +2048,9 @@ const JewelsApp = (() => {
     // Levels panel
     renderLevelsPanel(analysis);
 
+    // Independent strategy engine panel (paper analysis only; no orders are sent).
+    renderStrategyEngines(analysis);
+
     // Signals panel
     const derivedSignals = (analysis.signals && analysis.signals.length)
       ? analysis.signals
@@ -2064,6 +2071,56 @@ const JewelsApp = (() => {
     } else {
       refreshTradeLog();
     }
+  }
+
+  function renderStrategyEngines(analysis) {
+    const container = document.getElementById('strategyEnginesList');
+    if (!container) return;
+
+    const engines = ['reversal', 'continuation', 'scalping'];
+    const statuses = analysis.strategyEngineStatus || {};
+    const signals = Array.isArray(analysis.strategySignals) ? analysis.strategySignals : [];
+    const candidates = Array.isArray(analysis.opportunityCandidates) ? analysis.opportunityCandidates : [];
+    const labels = { reversal: 'Reversal', continuation: 'Continuation', scalping: 'Scalping' };
+    const pick = (obj, keys) => {
+      for (const key of keys) {
+        const value = obj && obj[key];
+        if (value !== undefined && value !== null && value !== '') return value;
+      }
+      return null;
+    };
+    const fmt = value => {
+      const n = Number(value);
+      return Number.isFinite(n) && value !== '' ? formatPrice(n) : (value ?? '—');
+    };
+
+    container.innerHTML = engines.map(engine => {
+      const signal = signals.find(item => String(pick(item, ['strategy', 'engine', 'strategyName']) || '').toLowerCase() === engine)
+        || candidates.find(item => String(pick(item, ['strategy', 'engine', 'strategyName']) || '').toLowerCase() === engine);
+      const status = statuses[engine] || (signal ? 'signal_available' : 'no_signal');
+      const direction = pick(signal, ['direction', 'setupType', 'side', 'signal']);
+      const entry = pick(signal, ['entryPrice', 'entry', 'entry_price']);
+      const stop = pick(signal, ['stopLoss', 'stop_loss', 'sl']);
+      const target = pick(signal, ['takeProfit', 'take_profit', 'tp']);
+      const rr = pick(signal, ['riskReward', 'risk_reward', 'rr']);
+      const detail = pick(signal, ['reason', 'rationale', 'description', 'setup']) || 'No qualifying setup at this scan.';
+      const statusText = String(status).replaceAll('_', ' ');
+      return `
+        <article class="strategy-engine-card">
+          <div class="strategy-engine-heading">
+            <strong>${labels[engine]}</strong>
+            <span class="strategy-engine-status">${statusText}</span>
+          </div>
+          <div class="strategy-engine-direction">${direction ? String(direction).toUpperCase() : '—'}</div>
+          <div class="strategy-engine-levels">
+            <span>Entry <b>${fmt(entry)}</b></span>
+            <span>SL <b>${fmt(stop)}</b></span>
+            <span>TP <b>${fmt(target)}</b></span>
+            <span>RR <b>${rr ?? '—'}</b></span>
+          </div>
+          <div class="strategy-engine-detail">${String(detail)}</div>
+        </article>`;
+    }).join('');
   }
 
   function renderLevelsPanel(analysis) {
@@ -2113,21 +2170,48 @@ const JewelsApp = (() => {
     } catch (e) {}
   }
 
+  let tradeLogViewMode = 'all'; // 'all' (all strategies shadow journal) or 'paper' (executed paper account)
+  let lastTradeLogPayload = null;
+
   function renderTradeLog(tradeLog) {
+    if (tradeLog) lastTradeLogPayload = tradeLog;
+    const payload = lastTradeLogPayload;
     const listEl = document.getElementById('tradeLogList');
     const countEl = document.getElementById('tradeLogCount');
     const statsEl = document.getElementById('tradeLogStats');
-    if (!listEl || !tradeLog) return;
+    const stratGridEl = document.getElementById('strategyStatsGrid');
+    if (!listEl || !payload) return;
 
-    const stats = tradeLog.stats || {};
-    const trades = tradeLog.trades || [];
+    const stats = payload.stats || {};
+    const stratStats = Array.isArray(payload.strategyStats) && payload.strategyStats.length
+      ? payload.strategyStats
+      : (Array.isArray(payload.executedStrategyStats) ? payload.executedStrategyStats : []);
+    const allStratTrades = Array.isArray(payload.strategyTrades) ? payload.strategyTrades : [];
+    const paperTrades = Array.isArray(payload.trades) ? payload.trades : [];
+    const showAllStrats = tradeLogViewMode === 'all' && allStratTrades.length > 0;
+    const trades = showAllStrats ? allStratTrades : paperTrades;
 
-    if (countEl) countEl.textContent = String(stats.total || trades.length || 0);
+    if (countEl) countEl.textContent = String(showAllStrats ? allStratTrades.length : (stats.total || paperTrades.length || 0));
     if (statsEl) {
-      const netR = Number(stats.netR || 0);
-      const netStr = `${netR >= 0 ? '+' : ''}${netR.toFixed(2)}R`;
+      const grossR = Number(stats.grossR ?? 0);
+      const grossStr = (grossR >= 0 ? '+' : '') + grossR.toFixed(2) + 'R';
       const winPct = (stats.wins || 0) + (stats.losses || 0) > 0 ? `${stats.winRate}%` : '—';
-      statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${netR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Net: ${netStr}</span>`;
+      const grossUsd = Number(stats.grossPnlUsd || 0).toFixed(2);
+      statsEl.innerHTML = `<span>W/L: ${stats.wins || 0}/${stats.losses || 0} (Open ${stats.open || 0})</span><span>Win: ${winPct}</span><span style="color:${grossR >= 0 ? 'var(--candle-up)' : 'var(--candle-down)'}">Gross P&L: ${grossStr}</span><span>Simulated P&L: $${grossUsd} · costs excluded</span>`;
+    }
+    if (stratGridEl) {
+      if (stratStats.length) {
+        stratGridEl.innerHTML = stratStats.map(s => {
+          const rVal = Number(s.grossR || 0);
+          const rStr = (rVal >= 0 ? '+' : '') + rVal.toFixed(2) + 'R';
+          const rColor = rVal >= 0 ? 'var(--candle-up)' : 'var(--candle-down)';
+          const closed = (s.wins || 0) + (s.losses || 0);
+          const wr = closed > 0 ? `${s.winRate}%` : '—';
+          return `<div class="strategy-stat-row"><span class="strategy-stat-name">${s.strategy}</span><span>W/L ${s.wins || 0}/${s.losses || 0} (O:${s.open || 0}) · ${wr}</span><span style="color:${rColor}; font-weight:700;">${rStr}</span></div>`;
+        }).join('');
+      } else {
+        stratGridEl.innerHTML = '';
+      }
     }
 
     if (!trades.length) {
@@ -2135,17 +2219,23 @@ const JewelsApp = (() => {
       return;
     }
 
-    listEl.innerHTML = trades.slice(0, 40).map(t => {
+    listEl.innerHTML = trades.slice(0, 60).map(t => {
       const st = t.status || 'OPEN';
-      const cls = st === 'TP_HIT' ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
-      const badgeTxt = st === 'TP_HIT' ? `TP +${t.pnlR}R` : (st === 'SL_HIT' ? 'SL -1.0R' : 'OPEN');
+      const isWin = st === 'TP_HIT' || st === 'PARTIAL_TP1_BE' || st === 'PARTIAL_TP1_TRAIL';
+      const cls = isWin ? 'win' : (st === 'SL_HIT' ? 'loss' : 'open');
+      const resultR = Number(t.grossPnlR !== undefined ? t.grossPnlR : t.pnlR || 0);
+      const winLabel = st === 'TP_HIT' ? 'TP' : (st === 'PARTIAL_TP1_TRAIL' ? 'TRAIL' : 'TP1/CTC');
+      const badgeTxt = isWin
+        ? `${winLabel} ${resultR >= 0 ? '+' : ''}${resultR.toFixed(2)}R gross`
+        : (st === 'SL_HIT' ? `SL ${resultR.toFixed(2)}R gross` : 'OPEN');
       const dirColor = t.direction === 'LONG' ? 'var(--candle-up)' : 'var(--candle-down)';
       const tsMs = (t.openedAt || t.triggerTime || 0) * 1000;
       const timeStr = tsMs > 0 ? new Date(tsMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      const stratTag = t.strategyTag || t.playbook || t.strategy || 'REVERSAL';
       return `
         <div class="trade-log-item ${cls}">
           <div class="trade-log-top">
-            <span style="color:${dirColor}">${t.direction} ${t.symbol} · ${t.timeframe}</span>
+            <span style="color:${dirColor}">${t.direction} ${t.symbol} · ${t.timeframe}<span class="strategy-tag-pill">${stratTag}</span></span>
             <span class="trade-status-badge ${cls}">${badgeTxt}</span>
           </div>
           <div class="trade-log-prices">E: ${formatPrice(t.entryPrice)} | SL: ${formatPrice(t.stopLoss)} | TP: ${formatPrice(t.takeProfit)} (${t.riskReward}R)</div>
@@ -2547,6 +2637,12 @@ const JewelsApp = (() => {
     // Side panel toggle & Trade Log Clear
     document.getElementById('btnToggleSidePanel')?.addEventListener('click', toggleSidePanel);
     document.getElementById('sidePanelToggleTab')?.addEventListener('click', toggleSidePanel);
+    document.getElementById('btnToggleTradeView')?.addEventListener('click', (e) => {
+      tradeLogViewMode = tradeLogViewMode === 'all' ? 'paper' : 'all';
+      e.currentTarget.textContent = tradeLogViewMode === 'all' ? 'All Strats' : 'Paper Only';
+      e.currentTarget.classList.toggle('active', tradeLogViewMode === 'all');
+      renderTradeLog();
+    });
     document.getElementById('btnClearTradeLog')?.addEventListener('click', async () => {
       try {
         const resp = await fetch('/api/trades/clear', { method: 'POST' });

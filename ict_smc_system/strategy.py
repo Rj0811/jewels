@@ -204,25 +204,22 @@ class MTFICTStrategy:
         ltf_clean = DataEngine.validate_ohlcv(ltf_df)
         htf_clean = DataEngine.validate_ohlcv(htf_df)
 
-        # 1. Run HTF analysis
-        htf_swings = self.engine.detect_swings(htf_clean)
-        htf_fvgs = self.engine.detect_fvgs(htf_clean)
-        htf_mss = self.engine.detect_mss(htf_clean, htf_swings)
-        htf_obs = self.engine.detect_order_blocks(htf_clean, htf_mss, htf_fvgs)
-        htf_pools = self.engine.detect_liquidity_pools(htf_clean, htf_swings)
-        htf_msnr = self.msnr_engine.detect_msnr_levels(htf_clean, tf=self.htf_timeframe)
-        htf_sd = self.engine.detect_manipulation_sd(htf_clean, htf_swings, mss_events=htf_mss)
+        # HTF structures are computed from each completed prefix below. Several
+        # detectors classify mitigation/sweeps by scanning subsequent bars; using
+        # full-history objects here would leak future state into historical signals.
 
-        # 2. Run LTF analysis
+        # LTF MSS is evaluated sequentially by detect_mss: swings carry their
+        # confirmation index, and only swings confirmed before a break candle can
+        # trigger it. Do not precompute LTF FVG/OB state here: those detectors
+        # annotate objects with later-bar mitigation, and the strategy does not
+        # consume LTF OBs. Keeping unused full-history objects invites lookahead.
         ltf_swings = self.engine.detect_swings(ltf_clean)
-        ltf_fvgs = self.engine.detect_fvgs(ltf_clean)
         ltf_mss = self.engine.detect_mss(ltf_clean, ltf_swings)
-        ltf_obs = self.engine.detect_order_blocks(ltf_clean, ltf_mss, ltf_fvgs)
-        ltf_atr = self.engine.compute_atr(ltf_clean).bfill()
+        ltf_atr = self.engine.compute_atr(ltf_clean)
 
-        # Pre-index LTF MSS and Swings by timestamp for fast point-in-time lookup
+        # MSS timestamps are the event candle close; the event is only emitted
+        # after its candle's OHLC and displacement are fully known.
         ltf_mss_by_time = {m.timestamp: m for m in ltf_mss}
-        ltf_swings_by_idx = {s.index: s for s in ltf_swings}
 
         # Initialize result columns
         n_ltf = len(ltf_clean)
@@ -268,12 +265,30 @@ class MTFICTStrategy:
             if htf_count != last_htf_count:
                 last_htf_count = htf_count
                 prior_htf = htf_clean.iloc[:htf_count]
-                active_htf_swings = [s for s in htf_swings if s.timestamp <= t]
-                active_htf_mss = [m for m in htf_mss if m.timestamp <= t]
+                # Build every HTF detector input from the completed prefix. This
+                # prevents future FVG/MSS triggers from creating historical OBs and
+                # prevents later sweeps/mitigations from changing earlier POI state.
+                active_htf_swings = self.engine.detect_swings(prior_htf)
+                active_htf_mss = self.engine.detect_mss(prior_htf, active_htf_swings)
+                active_htf_fvgs = self.engine.detect_fvgs(prior_htf)
+                active_htf_obs = self.engine.detect_order_blocks(
+                    prior_htf, active_htf_mss, active_htf_fvgs
+                )
+                active_htf_pools = self.engine.detect_liquidity_pools(
+                    prior_htf, active_htf_swings
+                )
                 macro_bias, dealing_range = self.determine_macro_bias(
                     prior_htf, active_htf_swings, active_htf_mss
                 )
-                active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
+                active_htf_msnr = self.msnr_engine.detect_msnr_levels(
+                    prior_htf, tf=self.htf_timeframe
+                )
+                active_htf_sd = self.engine.detect_manipulation_sd(
+                    prior_htf, active_htf_swings, mss_events=active_htf_mss
+                )
+                active_pois = self.get_active_htf_pois(
+                    active_htf_obs, active_htf_fvgs, active_htf_msnr, active_htf_sd, t
+                )
 
             htf_bias_col[i] = macro_bias
 
@@ -362,7 +377,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Buy-Side Liquidity (BSL) or default 1:3 RR
-                        bsl_pools = [p for p in htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t]
+                        bsl_pools = [p for p in active_htf_pools if p.type == 'BSL' and p.price > entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if bsl_pools:
                             tp = bsl_pools[0].price
                         elif dealing_range and dealing_range.swing_high > entry:
@@ -413,7 +428,7 @@ class MTFICTStrategy:
                 if self.enforce_discount_premium:
                     valid_short_zone = (zone in ["PREMIUM", "DEEP_PREMIUM", "EQUILIBRIUM"])
 
-                elif m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
+                if m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
@@ -433,7 +448,7 @@ class MTFICTStrategy:
 
                     if risk > 0:
                         # Target: Nearest HTF Sell-Side Liquidity (SSL) or default 1:3 RR
-                        ssl_pools = [p for p in htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t]
+                        ssl_pools = [p for p in active_htf_pools if p.type == 'SSL' and p.price < entry and p.timestamp <= t and (not p.swept or (p.swept_time is not None and p.swept_time > t))]
                         if ssl_pools:
                             tp = ssl_pools[0].price
                         elif dealing_range and dealing_range.swing_low < entry:

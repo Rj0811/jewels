@@ -22,6 +22,13 @@ from .patterns import (
 )
 from .msnr import MSNREngine, MSNRStatus
 from .data_engine import DailyNarrativeEngine
+from .strategy_signal import StrategySignal
+import os
+from .continuation_engine import ContinuationStrategyEngine
+from .scalping_engine import ScalpingStrategyEngine
+from .regime_engine import DataDrivenTradeScorer
+from .pro_trader_brain import ProTraderBrain
+from .opportunity_manager import OpportunityRiskManager
 
 
 def candles_to_df(candles: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -176,6 +183,75 @@ def enrich_manipulation_sd(
     enriched["confluence"] = confluence
     enriched["currentZone"] = zone
     return enriched
+
+
+def _has_recent_directional_choch(
+    events: List[Dict[str, Any]], direction: str, latest_index: int, max_age_bars: int = 4
+) -> bool:
+    """Require a recent CHoCH (not BOS) aligned with the 4H POI direction."""
+    if direction not in ("bullish", "bearish") or latest_index < 0:
+        return False
+    for event in events or []:
+        if event.get("type") != "CHoCH" or event.get("direction") != direction:
+            continue
+        try:
+            age = latest_index - int(event.get("index", -1))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= age <= max_age_bars:
+            return True
+    return False
+
+
+def _select_post_choch_fvg_retest(
+    current_df: pd.DataFrame,
+    fvgs: List[Dict[str, Any]],
+    choch_event: Dict[str, Any],
+    direction: str,
+) -> Optional[Dict[str, Any]]:
+    """Select an unbroken FVG formed after CHoCH, retested, then rejected on the latest candle."""
+    if current_df is None or len(current_df) < 2 or direction not in ("bullish", "bearish"):
+        return None
+
+    choch_time = ts_to_sec(choch_event.get("time", 0))
+    latest = current_df.iloc[-1]
+    latest_open = float(latest["open"])
+    latest_close = float(latest["close"])
+
+    for fvg in sorted(fvgs, key=lambda item: ts_to_sec(item.get("time", 0)), reverse=True):
+        if fvg.get("type") != direction or fvg.get("broken") or fvg.get("mitigated"):
+            continue
+        fvg_time = ts_to_sec(fvg.get("time", 0))
+        # The imbalance must be created strictly after the CHoCH event, not at the
+        # swing's startTime (which predates the actual structure break).
+        if fvg_time <= choch_time:
+            continue
+
+        low, high = float(fvg["low"]), float(fvg["high"])
+        if high < low:
+            low, high = high, low
+        mid = float(fvg.get("midPrice", (low + high) / 2.0))
+        post_fvg = [i for i, ts in enumerate(current_df.index) if ts_to_sec(ts) > fvg_time]
+        if not post_fvg:
+            continue
+
+        # Require at least one subsequent candle to trade back into the FVG.
+        retested = any(
+            float(current_df["low"].iloc[i]) <= high
+            and float(current_df["high"].iloc[i]) >= low
+            for i in post_fvg
+        )
+        if not retested:
+            continue
+
+        # Entry is only confirmed when the latest completed candle rejects the
+        # FVG in the intended direction. A wick-only touch is not sufficient.
+        bullish_rejection = direction == "bullish" and latest_close > latest_open and latest_close > mid
+        bearish_rejection = direction == "bearish" and latest_close < latest_open and latest_close < mid
+        if bullish_rejection or bearish_rejection:
+            return fvg
+
+    return None
 
 
 def build_execution_plan(
@@ -354,36 +430,23 @@ def build_execution_plan(
             trigger_ev = chochs[-1]
             e_idx = int(trigger_ev.get("index", n - 1))
             micro_idx = max(0, n - 6)
-            recent_fvgs = [f for f in ltf_fvgs if f["type"] == poi["direction"] and f["time"] >= trigger_ev.get("startTime", 0)]
-            recent_obs = [o for o in ltf_obs if o["type"] == poi["direction"] and o["time"] >= trigger_ev.get("startTime", 0)]
-
-            # Strict Imbalance Footprint: Price must leave an FVG or Order Block displacement
-            if not recent_fvgs and not recent_obs:
+            # Require a genuine post-CHoCH FVG, a later revisit into that gap,
+            # and a completed directional rejection candle before entry.
+            rf = _select_post_choch_fvg_retest(current_df, ltf_fvgs, trigger_ev, poi["direction"])
+            if rf is None:
                 continue
 
             entry = current_price
-            ltf_tag = f"{current_tf} {trigger_ev['type']}"
+            ltf_tag = f"{current_tf} {trigger_ev['type']} + FVG retest rejection"
             atr_pad = max(curr_atr * 0.25, current_price * 0.00015)
-            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH"]
-
-            if recent_fvgs:
-                rf = recent_fvgs[-1]
-                ltf_tag += " + FVG"
-                confluences.append("LTF FVG")
-                if rf["low"] <= current_price <= rf["high"]:
-                    entry = current_price
-                elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
-                    entry = float(rf["midPrice"])
-                elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
-                    entry = float(rf["midPrice"])
-                sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
-            elif recent_obs:
-                ro = recent_obs[-1]
-                ltf_tag += " + OB"
-                confluences.append("LTF OB")
-                sl_anchor = (float(ro["low"]) - atr_pad) if is_long else (float(ro["high"]) + atr_pad)
-            else:
-                sl_anchor = (float(current_df['low'].iloc[micro_idx:].min()) - atr_pad) if is_long else (float(current_df['high'].iloc[micro_idx:].max()) + atr_pad)
+            confluences = ["HTF POI", f"{current_tf.upper()} CHoCH", "LTF FVG retest rejection"]
+            if rf["low"] <= current_price <= rf["high"]:
+                entry = current_price
+            elif is_long and rf["high"] < current_price and rf["midPrice"] >= float(current_df['low'].iloc[micro_idx:].min()):
+                entry = float(rf["midPrice"])
+            elif (not is_long) and rf["low"] > current_price and rf["midPrice"] <= float(current_df['high'].iloc[micro_idx:].max()):
+                entry = float(rf["midPrice"])
+            sl_anchor = (float(rf["low"]) - atr_pad) if is_long else (float(rf["high"]) + atr_pad)
 
             # Tally Confluences
             if (is_long and (pd_z == "DISCOUNT" or pd_pct <= 45.0)) or ((not is_long) and (pd_z == "PREMIUM" or pd_pct >= 55.0)):
@@ -509,6 +572,28 @@ def build_execution_plan(
     return None
 
 
+class ReversalStrategyEngine:
+    """Strategy-engine boundary around the established reversal implementation.
+
+    The underlying rules intentionally remain in build_execution_plan during
+    Phase 1. Later phases can replace this adapter without changing callers.
+    """
+
+    strategy_name = "reversal"
+
+    def generate_signal(self, **analysis_inputs) -> Optional[Dict[str, Any]]:
+        return build_execution_plan(**analysis_inputs)
+
+    def analyze(self, **analysis_inputs):
+        """Evaluate the established reversal rules and return the shared signal type."""
+        plan = self.generate_signal(**analysis_inputs)
+        return StrategySignal.from_execution_plan(plan, strategy=self.strategy_name)
+
+    def generate_typed_signal(self, **analysis_inputs):
+        """Backward-compatible alias for callers adopting the typed contract."""
+        return self.analyze(**analysis_inputs)
+
+
 class QuantAnalyzer:
     """
     Unified Quant Analysis Service.
@@ -523,6 +608,13 @@ class QuantAnalyzer:
             fvg_min_gap_pct=0.00015
         )
         self.msnr_engine = MSNREngine(swing_window=2, rel_tolerance=0.0010)
+        self.pro_brain = ProTraderBrain()
+        self.trade_scorer = DataDrivenTradeScorer()
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        csv_path = os.path.join(root_dir, "xauusd_6m_simulation_trades.csv")
+        journal_path = os.path.join(root_dir, "logs", "trades.json")
+        self.trade_scorer.fit_from_csv(csv_path, journal_path=journal_path)
+        self.reversal_engine = ReversalStrategyEngine()
 
     def analyze_tf(self, df: pd.DataFrame, tf_label: str = "15m") -> Dict[str, Any]:
         """Runs full SMC pattern recognition on a single timeframe DataFrame."""
@@ -932,25 +1024,175 @@ class QuantAnalyzer:
             msnr_levels=all_active_msnr,
         )
 
-        # F. Top-Down Execution Model Plan (Strict LTF Sweep SL)
-        atr_s = self.engine.compute_atr(current_df).bfill()
+        # F. Top-Down Execution Model: 4H context -> 5M execution.
+        # The selected chart timeframe remains responsible for chart visuals and
+        # general analysis. When both dedicated feeds are supplied, execution is
+        # evaluated independently on completed 5M candles inside active 4H POIs.
+        execution_tf = current_tf
+        execution_df = current_df
+        execution_res = current_res
+        execution_price = current_price
+        execution_pd = pd_dict
+        execution_obs = mtf_order_blocks
+        execution_breakers = mtf_breaker_blocks
+        execution_fvgs = mtf_fvg
+        execution_liquidity = current_res["liquidityPools"] + mtf_liquidity
+        execution_msnr = all_active_msnr
+        execution_manip_sd = manip_sd
+        execution_trend = current_res.get("structure", {}).get("trend", "neutral")
+
+        tf_candles = candles_by_tf or {}
+        candles_4h = tf_candles.get("4h") or tf_candles.get("4H") or []
+        candles_5m = tf_candles.get("5m") or tf_candles.get("5M") or []
+        if candles_4h and candles_5m:
+            htf_df = candles_to_df(candles_4h)
+            ltf_df = candles_to_df(candles_5m)
+            if len(htf_df) >= 20 and len(ltf_df) >= 20:
+                htf_res = self.analyze_tf(htf_df, "4h")
+                ltf_res = self.analyze_tf(ltf_df, "5m")
+                if len(ltf_df) > 0 and len(htf_df) > 0:
+                    execution_tf = "5m"
+                    execution_df = ltf_df
+                    execution_res = ltf_res
+                    execution_price = float(ltf_df["close"].iloc[-1])
+
+                    # Use the 4H dealing range for premium/discount filtering.
+                    htf_dr = htf_res.get("dealingRange")
+                    if htf_dr and htf_dr.get("swingHigh", 0) > htf_dr.get("swingLow", 0):
+                        htf_span = htf_dr["swingHigh"] - htf_dr["swingLow"]
+                        htf_pct = ((execution_price - htf_dr["swingLow"]) / htf_span) * 100.0
+                        execution_pd = {
+                            "equilibrium": htf_dr["equilibrium"],
+                            "currentZone": "PREMIUM" if execution_price >= htf_dr["equilibrium"] else "DISCOUNT",
+                            "rangeHigh": htf_dr["swingHigh"],
+                            "rangeLow": htf_dr["swingLow"],
+                            "percentage": round(htf_pct, 1),
+                            "anchorTime": htf_dr.get("anchorTime"),
+                        }
+
+                    # Restrict POI candidates to 4H and higher. Lower timeframe
+                    # zones must not become their own higher-timeframe context.
+                    htf_only = lambda item: tf_weights.get(str(item.get("tf", "")).lower(), 0) > tf_weights["4h"]
+                    # Include the dedicated 4H analysis explicitly. The generic MTF
+                    # loop may omit it when 4H is the selected chart timeframe.
+                    htf_obs = [dict(item, isHTF=True) for item in htf_res["orderBlocks"]]
+                    htf_breakers = [dict(item, isHTF=True) for item in htf_res["breakerBlocks"]]
+                    htf_fvgs = [dict(item, isHTF=True) for item in htf_res["fvg"]]
+                    htf_liquidity = [dict(item, isHTF=True) for item in htf_res["liquidityPools"]]
+                    htf_msnr = [dict(item, isHTF=True) for item in htf_res["msnrLevels"]]
+                    execution_obs = htf_obs + [item for item in mtf_order_blocks if htf_only(item)]
+                    execution_breakers = htf_breakers + [item for item in mtf_breaker_blocks if htf_only(item)]
+                    execution_fvgs = htf_fvgs + [item for item in mtf_fvg if htf_only(item)]
+                    execution_liquidity = htf_liquidity + [item for item in mtf_liquidity if htf_only(item)]
+                    execution_msnr = htf_msnr + [item for item in all_active_msnr if htf_only(item)]
+                    execution_trend = htf_res.get("structure", {}).get("trend", "neutral")
+
+        atr_s = self.engine.compute_atr(execution_df).ffill()
         curr_atr = float(atr_s.iloc[-1]) if len(atr_s) > 0 and not np.isnan(atr_s.iloc[-1]) else 0.0
-        execution_plan = build_execution_plan(
-            current_tf=current_tf,
-            current_price=current_price,
-            current_df=current_df,
+        execution_plan = self.reversal_engine.generate_signal(
+            current_tf=execution_tf,
+            current_price=execution_price,
+            current_df=execution_df,
             curr_atr=curr_atr,
-            current_res=current_res,
-            mtf_obs=mtf_order_blocks,
-            mtf_breakers=mtf_breaker_blocks,
-            mtf_fvgs=mtf_fvg,
-            all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
-            all_msnr=all_active_msnr,
-            pd_dict=pd_dict,
+            current_res=execution_res,
+            mtf_obs=execution_obs,
+            mtf_breakers=execution_breakers,
+            mtf_fvgs=execution_fvgs,
+            all_liquidity=execution_liquidity,
+            all_msnr=execution_msnr,
+            pd_dict=execution_pd,
             kz_dict=kz_dict,
-            manip_sd=manip_sd,
-            trend=current_res.get("structure", {}).get("trend", "neutral"),
+            manip_sd=execution_manip_sd,
+            trend=execution_trend,
         )
+        if execution_tf == "5m" and execution_plan is not None:
+            execution_plan["executionTimeframe"] = "5m"
+            execution_plan["contextTimeframe"] = "4h"
+            execution_plan["setupTimeframe"] = "15m"
+            setup_candles = tf_candles.get("15m") or tf_candles.get("15M") or []
+            setup_confirmed = False
+            if setup_candles:
+                setup_df = candles_to_df(setup_candles)
+                if len(setup_df) >= 10:
+                    setup_res = self.analyze_tf(setup_df, "15m")
+                    wanted_direction = "bullish" if execution_plan.get("setupType") == "LONG" else "bearish"
+                    setup_events = setup_res.get("structure", {}).get("events", [])
+                    setup_confirmed = _has_recent_directional_choch(
+                        setup_events, wanted_direction, len(setup_df) - 1, max_age_bars=4
+                    )
+            if not setup_confirmed:
+                execution_plan["status"] = "WAITING_SETUP_CONFIRM"
+                execution_plan["ltfTrigger"] = "Await 15m CHoCH at 4H POI, then 5m FVG retest"
+                execution_plan["rationale"] = "4H POI context is active; waiting for a recent direction-aligned 15M CHoCH before accepting a 5M FVG retest entry."
+                execution_plan.pop("entryPrice", None)
+                execution_plan.pop("stopLoss", None)
+                execution_plan.pop("takeProfit", None)
+                execution_plan.pop("riskReward", None)
+            else:
+                execution_plan["rationale"] = f"4H context -> 15M setup -> 5M entry. {execution_plan.get('rationale', '')}"
+
+        # Evaluate the three engines independently. The legacy reversal plan remains
+        # untouched for dashboard compatibility; continuation/scalp are separate candidates.
+        strategy_signals = []
+        reversal_signal = StrategySignal.from_execution_plan(execution_plan, strategy="reversal")
+        if reversal_signal:
+            strategy_signals.append(reversal_signal)
+
+        continuation_plan = None
+        candles_1h = tf_candles.get("1h") or tf_candles.get("1H") or []
+        candles_15m = tf_candles.get("15m") or tf_candles.get("15M") or []
+        if candles_5m:
+            cont_df = candles_to_df(candles_5m)
+            if len(cont_df) >= 20:
+                cont_res = self.analyze_tf(cont_df, "5m")
+                atr_series = self.engine.compute_atr(cont_df).ffill()
+                cont_atr = float(atr_series.iloc[-1]) if len(atr_series) and not np.isnan(atr_series.iloc[-1]) else 0.0
+                cont_fvgs, cont_obs = [], []
+                for zone_candles, zone_tf in ((candles_15m, "15m"), (candles_1h, "1h")):
+                    if zone_candles:
+                        zone_df = candles_to_df(zone_candles)
+                        if len(zone_df) >= 10:
+                            zone_res = self.analyze_tf(zone_df, zone_tf)
+                            cont_fvgs.extend([dict(z, tf=zone_tf) for z in zone_res.get("fvg", [])])
+                            cont_obs.extend([dict(z, tf=zone_tf) for z in zone_res.get("orderBlocks", [])])
+                blocking_pois = [
+                    p for p in (mtf_order_blocks + mtf_fvg)
+                    if not p.get("broken", False) and not p.get("mitigated", False)
+                ]
+                continuation_plan = ContinuationStrategyEngine().generate_signal(
+                    current_tf="5m", current_price=float(cont_df["close"].iloc[-1]),
+                    current_df=cont_df, current_res=cont_res,
+                    mtf_obs=cont_obs, mtf_fvgs=cont_fvgs, curr_atr=cont_atr,
+                    blocking_pois=blocking_pois,
+                )
+                cont_signal = StrategySignal.from_execution_plan(continuation_plan, strategy="continuation")
+                if cont_signal:
+                    strategy_signals.append(cont_signal)
+
+        scalp_plan = None
+        candles_3m = tf_candles.get("3m") or tf_candles.get("3M") or []
+        candles_1m = tf_candles.get("1m") or tf_candles.get("1M") or []
+        if candles_5m and candles_3m and candles_1m:
+            context_df, setup_df, scalp_df = map(candles_to_df, (candles_5m, candles_3m, candles_1m))
+            if len(context_df) >= 10 and len(setup_df) >= 10 and len(scalp_df) >= 10:
+                context_res = self.analyze_tf(context_df, "5m")
+                setup_res = self.analyze_tf(setup_df, "3m")
+                scalp_res = self.analyze_tf(scalp_df, "1m")
+                scalp_atr_series = self.engine.compute_atr(scalp_df).ffill()
+                scalp_atr = float(scalp_atr_series.iloc[-1]) if len(scalp_atr_series) and not np.isnan(scalp_atr_series.iloc[-1]) else 0.0
+                blocking_pois = [
+                    p for p in (mtf_order_blocks + mtf_fvg)
+                    if not p.get("broken", False) and not p.get("mitigated", False)
+                ]
+                scalp_plan = ScalpingStrategyEngine().generate_signal(
+                    context_5m=context_res, setup_3m=setup_res,
+                    execution_1m_df=scalp_df, execution_1m=scalp_res,
+                    current_price=float(scalp_df["close"].iloc[-1]), curr_atr=scalp_atr,
+                    blocking_pois=blocking_pois,
+                )
+                scalp_signal = StrategySignal.from_execution_plan(scalp_plan, strategy="scalping")
+                if scalp_signal:
+                    strategy_signals.append(scalp_signal)
 
         # G. Institutional Daily Narrative (PDH, PDL, Midnight Open, Asian Range & SD)
         narrative_obj = DailyNarrativeEngine.compute_narrative(current_df)
@@ -973,9 +1215,76 @@ class QuantAnalyzer:
                 "drawOnLiquidity": narrative_obj.draw_on_liquidity
             }
 
+        # H. Pro-Trader Situational Brain (15m+ Fresh MSNR + Midnight/OTE Fib Confluences)
+        pro_eval = self.pro_brain.evaluate(
+            current_tf=execution_tf,
+            current_df=execution_df,
+            current_res=execution_res,
+            curr_atr=curr_atr,
+            all_obs=current_res.get("orderBlocks", []) + mtf_order_blocks,
+            all_fvgs=current_res.get("fvg", []) + mtf_fvg,
+            all_liquidity=current_res["liquidityPools"] + mtf_liquidity,
+            all_msnr=all_active_msnr,
+            narrative=narrative_dict,
+            kz_dict=kz_dict,
+        )
+        existing_strategies = {
+            (s.strategy, str((s.metadata or {}).get("playbook") or ""))
+            for s in strategy_signals
+            if s.status.startswith("TRIGGERED")
+        }
+        for cand in pro_eval.get("candidates", []):
+            cand_strat = str(cand.get("strategy", "reversal"))
+            cand_pb = str(cand.get("playbook") or "")
+            if (cand_strat, cand_pb) not in existing_strategies:
+                cand_signal = StrategySignal.from_execution_plan(cand, strategy=cand_strat)
+                if cand_signal:
+                    strategy_signals.append(cand_signal)
+                    existing_strategies.add((cand_strat, cand_pb))
+
+        if (execution_plan is None or not str(execution_plan.get("status", "")).startswith("TRIGGERED")) and pro_eval.get("bestPlan"):
+            execution_plan = pro_eval["bestPlan"]
+
+        opportunity_candidates = OpportunityRiskManager().aggregate(strategy_signals)
+
+        # Attach learned winProbability to executionPlan and strategySignals
+        def _safe_rr_float(val: Any) -> float:
+            if isinstance(val, (int, float)):
+                return float(val)
+            if isinstance(val, str):
+                try:
+                    return float(val.upper().replace("R", "").strip())
+                except ValueError:
+                    return 2.0
+            return 2.0
+
+        hour_utc = int(pd.Timestamp(current_df.index[-1]).hour) if len(current_df) > 0 else 12
+        if execution_plan and execution_plan.get("entryPrice") and execution_plan.get("stopLoss"):
+            execution_plan["winProbability"] = self.trade_scorer.predict_win_probability(
+                _safe_rr_float(execution_plan.get("riskReward")),
+                float(execution_plan["entryPrice"]),
+                float(execution_plan["stopLoss"]),
+                str(execution_plan.get("setupType", "BUY")),
+                hour_utc,
+            )
+
+        serialized_signals = []
+        for signal in strategy_signals:
+            s_dict = signal.to_dict()
+            if s_dict.get("entryPrice") and s_dict.get("stopLoss"):
+                s_dict["winProbability"] = self.trade_scorer.predict_win_probability(
+                    _safe_rr_float(s_dict.get("riskReward")),
+                    float(s_dict["entryPrice"]),
+                    float(s_dict["stopLoss"]),
+                    str(s_dict.get("direction", "BUY")),
+                    hour_utc,
+                )
+            serialized_signals.append(s_dict)
+
         return {
             "status": "ok",
             "engine": "python_ict_smc",
+            "proTraderContext": pro_eval.get("context"),
             "currentTF": current_tf,
             "currentPrice": current_price,
             "structure": current_res["structure"],
@@ -1003,6 +1312,13 @@ class QuantAnalyzer:
             },
             "msnr": msnr_summary,
             "dailyNarrative": narrative_dict,
-            "executionPlan": execution_plan
+            "executionPlan": execution_plan,
+            "strategySignals": serialized_signals,
+            "opportunityCandidates": opportunity_candidates,
+            "strategyEngineStatus": {
+                "reversal": "evaluated",
+                "continuation": "evaluated" if candles_5m else "waiting_for_5m_data",
+                "scalping": "evaluated" if (candles_5m and candles_3m and candles_1m) else "waiting_for_5m_3m_1m_data"
+            }
         }
 
