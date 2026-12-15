@@ -832,6 +832,7 @@ class QuantAnalyzer:
                 "time": ts_to_sec(ml.confirmed_time or ml.timestamp),
                 "originTime": ts_to_sec(ml.timestamp),
                 "testCount": int(ml.test_count),
+                "firstTouchTime": ts_to_sec(ml.first_touch_time) if ml.first_touch_time is not None else None,
                 "broken": bool(ml.status == MSNRStatus.BROKEN),
                 "tf": tf_label
             })
