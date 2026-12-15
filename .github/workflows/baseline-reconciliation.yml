@@ -1,7 +1,7 @@
-name: Phase 3.1 chronological validation
+name: Phase 3.2 minute execution validation
 on:
   push:
-    branches: [codex/phase-3.1-chronological-validation]
+    branches: [codex/phase-3.2-minute-execution]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
