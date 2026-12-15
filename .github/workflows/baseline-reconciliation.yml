@@ -1,7 +1,7 @@
-name: Phase 3.4 extended validation
+name: Phase 3.5 context diagnostics
 on:
   push:
-    branches: [codex/phase-3.4-extended-validation]
+    branches: [codex/phase-3.5-context-diagnostics]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
