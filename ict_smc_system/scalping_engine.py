@@ -57,6 +57,7 @@ class ScalpingStrategyEngine:
             event for event in events
             if event.get("direction") == direction
             and event.get("type") == "CHoCH"
+            and event.get("displaced", False)
             and 0 <= len(execution_1m_df) - 1 - int(event.get("index", -1)) <= self.max_mss_age_bars
         ]
         if not wanted:
@@ -70,7 +71,7 @@ class ScalpingStrategyEngine:
             pool for pool in (execution_1m or {}).get("liquidityPools", [])
             if pool.get("swept")
             and pool.get("type") == ("sell_side" if is_long else "buy_side")
-            and 0 < mss_time - self._sec(pool.get("sweptTime", pool.get("swept_time", 0))) <= 12 * 60
+            and 0 < mss_time - self._sec(pool.get("raidTime") or 0) <= 12 * 60
         ]
         if not swept:
             return None
