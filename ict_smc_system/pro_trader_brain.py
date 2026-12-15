@@ -40,6 +40,8 @@ class ProTraderBrain:
         asian_low = (narrative or {}).get("asianLow")
 
         recent = df.tail(min(len(df), 96))
+        if isinstance(df.index, pd.DatetimeIndex):
+            recent = df.loc[df.index >= df.index[-1] - pd.Timedelta(hours=24)]
         swing_high = float(recent["high"].max())
         swing_low = float(recent["low"].min())
         if swing_high <= swing_low:
@@ -60,8 +62,8 @@ class ProTraderBrain:
             elif current_price > m_open:
                 po3_bias = "PREMIUM_ABOVE_MIDNIGHT"
 
-        swept_asian_high = bool(asian_high is not None and swing_high >= float(asian_high) and current_price < float(asian_high))
-        swept_asian_low = bool(asian_low is not None and swing_low <= float(asian_low) and current_price > float(asian_low))
+        swept_asian_high = bool(asian_high is not None and swing_high > float(asian_high) and current_price < float(asian_high))
+        swept_asian_low = bool(asian_low is not None and swing_low < float(asian_low) and current_price > float(asian_low))
 
         return {
             "midnightOpen": float(midnight_open) if midnight_open is not None else None,
@@ -198,7 +200,7 @@ class ProTraderBrain:
 
         # Core Edge: Untouched 15m+ FRESH MSNR / QML / RBS / SBR Reaction
         for lvl in all_msnr:
-            if lvl.get("broken") or lvl.get("status") != "FRESH":
+            if lvl.get("broken") or not (lvl.get("status") == "FRESH" or (lvl.get("testCount") == 1 and lvl.get("firstTouchTime") == latest_ts)):
                 continue
             lvl_tf = str(lvl.get("tf", "")).lower()
             if lvl_tf not in ("15m", "30m", "1h", "4h", "1d"):
@@ -209,7 +211,7 @@ class ProTraderBrain:
             lvl_type = str(lvl.get("type", ""))
             is_sup = lvl.get("direction") == "bullish" or lvl_type in ("V_SUPPORT", "RBS")
             is_res = lvl.get("direction") == "bearish" or lvl_type in ("A_RESISTANCE", "SBR")
-            if not (is_sup or is_res):
+            if is_sup == is_res:
                 continue
 
             is_long = is_sup
@@ -265,7 +267,7 @@ class ProTraderBrain:
                 "htfZone": f"FRESH {lvl_type} ({lvl_price:.2f})",
                 "confluences": confluences,
                 "rationale": f"Untapped FRESH {lvl_tf.upper()} MSNR {lvl_type} at {lvl_price:.2f} rejected cleanly with {rr:.2f}R room to opposing liquidity.",
-                "priorityScore": score,
+                "priorityScore": min(score, 100),
             })
 
         candidates.sort(
