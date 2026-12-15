@@ -1,0 +1,41 @@
+name: Phase 2 historical XAUUSD replay
+on:
+  push:
+    branches:
+      - codex/phase-2-strategy-corrections
+    paths:
+      - '.github/workflows/xauusd-phase2-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: c2e667b2a5e603b24b0c20bfdd7c1c75b5d76eb6
+          path: historical-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy pandas
+      - name: Prepare archived candles
+        run: |
+          mkdir -p data/xauusd
+          cp -r historical-source/data/xauusd/tickerlayer data/xauusd/
+          rm -f xauusd_6m_simulation_trades.csv
+      - name: Run existing MTF research simulation
+        shell: bash
+        run: |
+          set -o pipefail
+          python -u run_xauusd_simulation.py 2>&1 | tee phase2-replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase2-historical-replay
+          path: |
+            phase2-replay.log
+            xauusd_6m_simulation_trades.csv
