@@ -1,7 +1,7 @@
-name: Phase 3.8 trigger quality
+name: Phase 3.9 MSNR QML isolation
 on:
   push:
-    branches: [codex/phase-3.8-trigger-quality]
+    branches: [codex/phase-3.9-msnr-qml]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -13,7 +13,7 @@ jobs:
       matrix:
         ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
         clock: [closed]
-        profile: [sweep, displacement]
+        profile: [msnr, qml]
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
