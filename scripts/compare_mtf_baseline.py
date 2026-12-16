@@ -67,6 +67,13 @@ assert not any(a["mismatches"] for a in audit), "Causality regression"
 report["missing_signal_details"] = actionable.loc[~actionable.index.isin(minute.index), ["signal","stop_loss","take_profit"]].reset_index().astype(str).to_dict("records")
 for bps in (0, 1, 2, 5):
     trades = execute(minute, cost_bps=bps)
+    for exit_profile in ("one_r_be", "one_r_trail"):
+        alternative = execute(minute, cost_bps=bps, exit_profile=exit_profile)
+        alternative.to_csv(f"comparison_{exit_profile}_{bps}bps.csv", index=False)
+        report[f"{exit_profile}_{bps}bps"] = summarize(alternative)
+        split_at = signals.index[int(len(signals)*0.7)]
+        if not alternative.empty:
+            report[f"{exit_profile}_split_{bps}bps"] = { "development": summarize(alternative[alternative.entry_time < split_at]), "holdout": summarize(alternative[alternative.entry_time >= split_at]) }
     trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
     report[f"execution_{bps}bps"] = summarize(trades)
     cutoff = signals.index[int(len(signals)*0.7)]
