@@ -137,5 +137,26 @@ for bps in (2,):
             "holdout": summarize(trades[trades.entry_time >= cutoff]),
             "monthly": {str(month): summarize(group) for month,group in trades.groupby(trades.entry_time.dt.strftime("%Y-%m"))}
         }
+if os.getenv("PROFILE")=="macro":
+    from liquidity_displacement import generate
+    for mode in ("FVG","IFVG","BPR"):
+        independent=generate(raw,htf,mode)
+        n=int(len(raw)*.7)
+        prefix=generate(raw.iloc[:n],htf.loc[htf.index<=raw.index[n-1]],mode)
+        pd.testing.assert_frame_equal(independent.iloc[:n],prefix)
+        candidate=minute.copy()
+        for col in ("signal","stop_loss","take_profit"):
+            candidate[col]=independent[col].reindex(candidate.index)
+        candidate["signal"]=candidate.signal.fillna("HOLD")
+        report[mode+"_signals"]=int(independent.signal.isin(["BUY","SELL"]).sum())
+        report[mode+"_aligned"]=int(candidate.signal.isin(["BUY","SELL"]).sum())
+        candidate=structural_signals(candidate,minute_history,5,.1)
+        for bps in (0,2,5):
+            tr=execute(candidate,cost_bps=bps,exit_profile="one_r_structure")
+            key=f"liquidity_{mode}_{bps}bps"
+            report[key]=summarize(tr)
+            tr.to_csv(f"comparison_{key}.csv",index=False)
+            if not tr.empty:
+                report[key+"_periods"]={label:summarize(tr[(tr.entry_time>=pd.Timestamp(start,tz="UTC")) & (tr.entry_time<pd.Timestamp(end,tz="UTC"))]) for label,start,end in (("early","2026-01-15","2026-05-16"),("middle","2026-05-16","2026-11-16"),("late","2026-11-16","2026-12-15"))}
 Path("comparison.json").write_text(json.dumps(report,indent=2,default=str))
 print(json.dumps(report,indent=2,default=str))
