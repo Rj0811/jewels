@@ -1,7 +1,7 @@
-name: Phase 3.11 exit validation
+name: Phase 3.12 structural stops
 on:
   push:
-    branches: [codex/phase-3.11-exit-validation]
+    branches: [codex/phase-3.12-structural-stops]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -43,7 +43,7 @@ jobs:
           python scripts/patch_causal_model.py
           cp scripts/causal_strategy.py model/ict_smc_system/strategy.py
           cp scripts/causal_patterns.py model/ict_smc_system/patterns.py
-          cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py scripts/test_conservative_execution.py model/scripts/
+          cp scripts/compare_mtf_baseline.py scripts/conservative_execution.py scripts/test_conservative_execution.py scripts/structural_stops.py model/scripts/
           python model/scripts/test_conservative_execution.py
       - working-directory: model
         env:
