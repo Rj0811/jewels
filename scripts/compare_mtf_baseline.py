@@ -68,11 +68,33 @@ report["causality_audit"] = audit
 assert not any(a["mismatches"] for a in audit), "Causality regression"
 report["missing_signal_details"] = actionable.loc[~actionable.index.isin(minute.index), ["signal","stop_loss","take_profit"]].reset_index().astype(str).to_dict("records")
 from structural_stops import structural_signals
+# Frozen contextual features computed only from completed 5m bars.
+trend = raw.close.ewm(span=48,adjust=False).mean()
+trend_slope = trend.diff(12)
+vol = (raw.high-raw.low).rolling(24).mean()
+vol_ref = vol.rolling(288,min_periods=48).median()
+context = pd.DataFrame({"trend":trend_slope,"vol_ratio":vol/vol_ref}).reindex(minute.index,method="ffill")
 for tf in (5,):
-    for buffer in (0.0,0.1):
+    for buffer in (0.1,):
         label = f"swing_{tf}m_buffer_{buffer}"
         structural = structural_signals(minute, minute_history, tf, buffer)
         report[label+"_signals"] = int(structural.signal.isin(["BUY","SELL"]).sum())
+        # Fixed context score: direction alignment, normal volatility, macro agreement.
+        macro = signals.htf_bias.reindex(minute.index,method="ffill")
+        aligned = (structural.signal.eq("BUY") & context.trend.gt(0)) | (structural.signal.eq("SELL") & context.trend.lt(0))
+        macro_aligned = (structural.signal.eq("BUY") & macro.eq("BULLISH")) | (structural.signal.eq("SELL") & macro.eq("BEARISH"))
+        score = aligned.astype(int) + context.vol_ratio.between(.5,2).astype(int) + macro_aligned.astype(int)
+        contextual = structural.copy()
+        contextual.loc[score.lt(2),"signal"] = "HOLD"
+        for name, candidate in (("frozen_control",structural),("contextual",contextual)):
+            for bps in (0,2,5):
+                tr = execute(candidate,cost_bps=bps,exit_profile="one_r_structure")
+                key = f"{name}_{bps}bps"
+                report[key] = summarize(tr)
+                tr.to_csv(f"comparison_{key}.csv",index=False)
+                if not tr.empty:
+                    report[key+"_periods"] = {label:summarize(tr[(tr.entry_time>=pd.Timestamp(start,tz="UTC")) & (tr.entry_time<pd.Timestamp(end,tz="UTC"))]) for label,start,end in (("early","2026-01-15","2026-05-16"),("middle","2026-05-16","2026-11-16"),("late","2026-11-16","2026-12-15"))}
+                    report[key+"_directions"] = {str(side):summarize(group) for side,group in tr.groupby("side")}
         for direction in ("BUY","SELL"):
             isolated = structural.copy()
             isolated.loc[isolated.signal.ne(direction),"signal"] = "HOLD"
@@ -83,8 +105,8 @@ for tf in (5,):
                 cutoff = signals.index[int(len(signals)*0.7)]
                 if not isolated_trades.empty:
                     report[key+"_split"] = {"development":summarize(isolated_trades[isolated_trades.entry_time<cutoff]),"holdout":summarize(isolated_trades[isolated_trades.entry_time>=cutoff])}
-        for bps in (0,1,2,5):
-            for mode in ("one_r_be","one_r_trail","one_r_structure"):
+        for bps in (2,):
+            for mode in ("one_r_be","one_r_trail"):
                 trades_struct = execute(structural,cost_bps=bps,exit_profile=mode)
                 key = f"{label}_{mode}_{bps}bps"
                 report[key] = summarize(trades_struct)
@@ -94,7 +116,7 @@ for tf in (5,):
                 cutoff = signals.index[int(len(signals)*0.7)]
                 if not trades_struct.empty:
                     report[key+"_split"] = {"development":summarize(trades_struct[trades_struct.entry_time<cutoff]),"holdout":summarize(trades_struct[trades_struct.entry_time>=cutoff])}
-for bps in (0, 1, 2, 5):
+for bps in (2,):
     trades = execute(minute, cost_bps=bps)
     for exit_profile in ("one_r_be", "one_r_trail"):
         alternative = execute(minute, cost_bps=bps, exit_profile=exit_profile)
