@@ -16,7 +16,7 @@ oldp=load("ict_smc_system.reference_patterns","scripts/reference_patterns.py")
 olds=load("ict_smc_system.reference_strategy","scripts/reference_strategy.py")
 # Reference strategy imports the optimized pattern module by default;
 # explicitly supply the frozen pattern engine with identical settings.
-raw=load_xauusd_dataset("5m").iloc[:2000].copy()
+raw=load_xauusd_dataset("5m").iloc[:12000].copy()
 htf=DataEngine.resample_candles(raw,timeframe="1h")
 raw.index+=pd.Timedelta(minutes=5)
 htf.index+=pd.Timedelta(hours=1)
