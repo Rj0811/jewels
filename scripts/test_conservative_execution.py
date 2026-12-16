@@ -42,5 +42,32 @@ class ExecutionTests(unittest.TestCase):
         f=frame([(100,101,99,100,"BUY",90,130),(100,121,89,110,"HOLD",0,0)])
         self.assertAlmostEqual(execute(f,0,"one_r_trail").iloc[0].r_multiple,-1)
 
+
+    def test_structure_long_next_bar_no_loosening(self):
+        f=frame([(100,101,99,100,"BUY",90,130),(100,105,99,104,"HOLD",0,0),(104,111,103,110,"HOLD",0,0),(110,114,106,112,"HOLD",0,0),(112,113,104,105,"HOLD",0,0)])
+        f["trail_long"]=[float("nan"),float("nan"),105,102,102]
+        t=execute(f,0,"one_r_structure").iloc[0]
+        self.assertAlmostEqual(t.r_multiple,.75)
+        self.assertEqual(t.exit_time,f.index[-1])
+
+    def test_structure_short_next_bar_no_loosening(self):
+        f=frame([(100,101,99,100,"SELL",110,70),(100,101,95,96,"HOLD",0,0),(96,97,89,90,"HOLD",0,0),(90,94,86,88,"HOLD",0,0),(88,96,87,95,"HOLD",0,0)])
+        f["trail_short"]=[float("nan"),float("nan"),95,98,98]
+        t=execute(f,0,"one_r_structure").iloc[0]
+        self.assertAlmostEqual(t.r_multiple,.75)
+        self.assertEqual(t.exit_time,f.index[-1])
+
+    def test_structural_prefix_invariance(self):
+        from structural_stops import structural_signals
+        import numpy as np
+        idx=pd.date_range("2026-01-01",periods=240,freq="min",tz="UTC")
+        c=100+np.sin(np.arange(len(idx))/4)*3
+        f=pd.DataFrame({"open":c,"high":c+.2,"low":c-.2,"close":c,"signal":"BUY","stop_loss":90.,"take_profit":120.},index=idx)
+        for tf in (1,3,5):
+            for buffer in (0.,.1):
+                full=structural_signals(f,f,tf,buffer)
+                prefix=structural_signals(f.iloc[:137],f.iloc[:137],tf,buffer)
+                pd.testing.assert_frame_equal(full.iloc[:137],prefix)
+
 if __name__=="__main__":
     unittest.main()
