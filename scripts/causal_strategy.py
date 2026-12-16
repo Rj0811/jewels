@@ -272,6 +272,11 @@ class MTFICTStrategy:
                     prior_htf, active_htf_swings, active_htf_mss
                 )
                 active_pois = self.get_active_htf_pois(htf_obs, htf_fvgs, htf_msnr, htf_sd, t)
+                profile = os.getenv("PROFILE", "")
+                if profile == "msnr":
+                    active_pois = [p for p in active_pois if p["type"].upper().startswith("MSNR_") and "QML" not in p["type"].upper()]
+                elif profile == "qml":
+                    active_pois = [p for p in active_pois if p["type"].upper().startswith("MSNR_") and "QML" in p["type"].upper()]
 
             htf_bias_col[i] = macro_bias
 
