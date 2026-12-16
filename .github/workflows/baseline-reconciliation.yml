@@ -1,7 +1,7 @@
-name: Phase 3.9 MSNR QML isolation
+name: Phase 3.10 exit management
 on:
   push:
-    branches: [codex/phase-3.9-msnr-qml]
+    branches: [codex/phase-3.10-exit-management]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
@@ -13,7 +13,7 @@ jobs:
       matrix:
         ref: [1d6c964668a7116dd0798f95f1463430e932d4b2]
         clock: [closed]
-        profile: [msnr, qml]
+        profile: [baseline, macro, qml]
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
