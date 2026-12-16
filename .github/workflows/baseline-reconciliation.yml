@@ -1,7 +1,7 @@
-name: Phase 3.13 short trigger repair
+name: Phase 3.14 structural trailing
 on:
   push:
-    branches: [codex/phase-3.13-short-repair]
+    branches: [codex/phase-3.14-structural-trailing]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
