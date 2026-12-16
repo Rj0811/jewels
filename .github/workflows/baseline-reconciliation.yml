@@ -1,7 +1,7 @@
-name: Phase 3.14 structural trailing
+name: Phase 3.15 structural validation
 on:
   push:
-    branches: [codex/phase-3.14-structural-trailing]
+    branches: [codex/phase-3.15-structural-validation]
     paths: ['.github/workflows/baseline-reconciliation.yml']
   workflow_dispatch:
 permissions:
