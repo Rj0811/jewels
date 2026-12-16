@@ -328,7 +328,18 @@ class SMCPatternEngine:
         swing_highs = [s for s in swings if s.type == SwingType.HIGH]
         swing_lows = [s for s in swings if s.type == SwingType.LOW]
 
+        # Ordered confirmed, unbroken swings: each swing enters and leaves once.
+        high_stack, low_stack = [], []
+        hi = lo = 0
         for i in range(len(df)):
+            while hi < len(swing_highs) and swing_highs[hi].index + self.swing_right_bars <= i:
+                if not swing_highs[hi].broken:
+                    high_stack.append(swing_highs[hi])
+                hi += 1
+            while lo < len(swing_lows) and swing_lows[lo].index + self.swing_right_bars <= i:
+                if not swing_lows[lo].broken:
+                    low_stack.append(swing_lows[lo])
+                lo += 1
             curr_c = closes[i]
             curr_o = opens[i]
             curr_atr = atr[i] if i < len(atr) and not np.isnan(atr[i]) else (abs(curr_c - curr_o) or 1.0)
@@ -336,11 +347,12 @@ class SMCPatternEngine:
             disp_ratio = body_size / curr_atr if curr_atr > 0 else 1.0
 
             # 1. Bullish MSS: Candle closes above the most recent unviolated Swing High
-            prior_highs = [s for s in swing_highs if s.index + self.swing_right_bars <= i and not s.broken]
+            prior_highs = high_stack
             if prior_highs:
                 target_high = prior_highs[-1]
                 # Break confirmed by close and displacement
                 if curr_c > target_high.price and disp_ratio >= self.displacement_threshold and curr_c > curr_o:
+                    high_stack.pop()
                     target_high.broken = True
                     target_high.broken_by_time = times[i]
                     mss_events.append(MSS(
@@ -353,10 +365,11 @@ class SMCPatternEngine:
                     ))
 
             # 2. Bearish MSS: Candle closes below the most recent unviolated Swing Low
-            prior_lows = [s for s in swing_lows if s.index + self.swing_right_bars <= i and not s.broken]
+            prior_lows = low_stack
             if prior_lows:
                 target_low = prior_lows[-1]
                 if curr_c < target_low.price and disp_ratio >= self.displacement_threshold and curr_c < curr_o:
+                    low_stack.pop()
                     target_low.broken = True
                     target_low.broken_by_time = times[i]
                     mss_events.append(MSS(
