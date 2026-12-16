@@ -62,6 +62,7 @@ for col in ("signal", "stop_loss", "take_profit"):
 minute["signal"] = minute["signal"].fillna("HOLD")
 actionable = signals[signals.signal.isin(["BUY","SELL"])]
 report["minute_alignment"] = {"minute_bars":len(minute),"source_signals":len(actionable),"aligned_signals":int(minute.signal.isin(["BUY","SELL"]).sum()),"missing_signal_minutes":int((~actionable.index.isin(minute.index)).sum())}
+report["signal_directions"] = actionable.signal.value_counts().to_dict()
 report["profile"] = os.getenv("PROFILE", "baseline")
 report["causality_audit"] = audit
 assert not any(a["mismatches"] for a in audit), "Causality regression"
@@ -92,6 +93,8 @@ for bps in (0, 1, 2, 5):
             report[f"{exit_profile}_split_{bps}bps"] = { "development": summarize(alternative[alternative.entry_time < split_at]), "holdout": summarize(alternative[alternative.entry_time >= split_at]) }
     trades.to_csv(f"comparison_execution_{bps}bps.csv", index=False)
     report[f"execution_{bps}bps"] = summarize(trades)
+    if not trades.empty:
+        report[f"execution_directions_{bps}bps"] = {str(side):summarize(group) for side,group in trades.groupby("side")}
     cutoff = signals.index[int(len(signals)*0.7)]
     report["chronological_cutoff"] = str(cutoff)
     if not trades.empty:
