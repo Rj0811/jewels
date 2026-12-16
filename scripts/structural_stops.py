@@ -13,6 +13,8 @@ def structural_signals(minute, history, tf=1, buffer_atr=0.0):
     atr = tr.rolling(14,min_periods=14).mean()
     levels = pd.DataFrame({"high":high.ffill(),"low":low.ffill(),"atr":atr}).reindex(minute.index,method="ffill")
     out = minute.copy()
+    out['trail_long'] = levels.low - (levels.atr*buffer_atr if buffer_atr else 0.0)
+    out['trail_short'] = levels.high + (levels.atr*buffer_atr if buffer_atr else 0.0)
     buy = out.signal.eq("BUY")
     sell = out.signal.eq("SELL")
     pad = levels.atr*buffer_atr if buffer_atr else 0.0
