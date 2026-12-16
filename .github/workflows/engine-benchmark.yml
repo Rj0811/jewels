@@ -1,0 +1,36 @@
+name: Engine optimization parity benchmark
+on:
+  push:
+    branches: [codex/engine-performance]
+    paths: ['.github/workflows/engine-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 1d6c964668a7116dd0798f95f1463430e932d4b2
+          path: model
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e5712b7757981e92baf4bafb1a4fc8d63d6f6d7
+          path: reference
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: |
+          mkdir -p model/scripts model/data/xauusd/tickerlayer/5m
+          cp data/xauusd/extended/5m/jan-0.csv model/data/xauusd/tickerlayer/5m/
+          cp scripts/causal_patterns.py model/ict_smc_system/patterns.py
+          cp scripts/causal_strategy.py model/ict_smc_system/strategy.py
+          cp reference/scripts/causal_patterns.py model/scripts/reference_patterns.py
+          cp reference/scripts/causal_strategy.py model/scripts/reference_strategy.py
+          cp scripts/benchmark_engine.py model/scripts/
+          cd model
+          python -u scripts/benchmark_engine.py
