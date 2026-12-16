@@ -26,7 +26,7 @@ jobs:
       - run: pip install numpy pandas
       - run: |
           mkdir -p model/scripts model/data/xauusd/tickerlayer/5m
-          cp data/xauusd/extended/5m/jan-0.csv model/data/xauusd/tickerlayer/5m/
+          cp data/xauusd/extended/5m/{jan,feb,mar}-*.csv model/data/xauusd/tickerlayer/5m/
           cp scripts/causal_patterns.py model/ict_smc_system/patterns.py
           cp scripts/causal_strategy.py model/ict_smc_system/strategy.py
           cp reference/scripts/causal_patterns.py model/scripts/reference_patterns.py
