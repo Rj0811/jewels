@@ -1,6 +1,8 @@
 import pandas as pd
 
-def execute(signals, cost_bps=1.0):
+def execute(signals, cost_bps=1.0, exit_profile='legacy'):
+    if exit_profile not in ('legacy', 'one_r_be', 'one_r_trail'):
+        raise ValueError(exit_profile)
     trades = []
     pos = None
     pending = None
@@ -12,13 +14,13 @@ def execute(signals, cost_bps=1.0):
             entry = o * (1 + side*cost)
             risk = side*(entry-sl)
             if risk > 0 and side*(tp-entry)>0:
-                pos = dict(side=side,entry=entry,sl=sl,tp=tp,risk=risk,entry_time=t,signal_time=signal_time,partial=False,realized=0.0)
+                pos = dict(side=side,entry=entry,sl=sl,tp=tp if exit_profile == "legacy" else entry+side*2*risk,trail=entry,risk=risk,entry_time=t,signal_time=signal_time,partial=False,realized=0.0)
         pending = None
         if pos is not None:
             s,e,r = pos["side"],pos["entry"],pos["risk"]
-            stop = e if pos["partial"] else pos["sl"]
+            stop = pos["trail"] if pos["partial"] else pos["sl"]
             target = pos["tp"]
-            milestone = e+s*2*r
+            milestone = e+s*(2 if exit_profile == "legacy" else 1)*r
             def hit(price, favorable):
                 return (h>=price if s==1 else l<=price) if favorable else (l<=price if s==1 else h>=price)
             def rr(price):
@@ -28,6 +30,15 @@ def execute(signals, cost_bps=1.0):
             if hit(stop,False):
                 exit_price = min(o,stop) if s==1 else max(o,stop)
                 reason = "STOP"
+            elif exit_profile != "legacy" and not pos["partial"] and hit(milestone,True):
+                pos["partial"] = True
+                pos["realized"] = 0.5*rr(milestone)
+                if hit(e,False):
+                    exit_price=e
+                    reason="PARTIAL_BE"
+                elif hit(target,True):
+                    exit_price=target
+                    reason="TARGET"
             elif hit(target,True):
                 if not pos["partial"] and s*(target-milestone)>=0:
                     pos["partial"]=True
@@ -40,6 +51,9 @@ def execute(signals, cost_bps=1.0):
                 if hit(e,False):
                     exit_price=e
                     reason="PARTIAL_BE"
+            # Ratchet only for the next bar; do not assume intrabar ordering.
+            if exit_profile == "one_r_trail" and pos["partial"] and hit(e+s*1.5*r,True):
+                pos["trail"] = e+s*0.5*r
             if exit_price is not None:
                 trades.append(dict(pos,exit_time=t,exit_price=exit_price,exit_reason=reason,r_multiple=pos["realized"]+(0.5 if pos["partial"] else 1)*rr(exit_price)))
                 pos=None
