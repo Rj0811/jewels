@@ -436,7 +436,7 @@ class MTFICTStrategy:
                 if self.enforce_discount_premium:
                     valid_short_zone = (zone in ["PREMIUM", "DEEP_PREMIUM", "EQUILIBRIUM"])
 
-                elif m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
+                if m.direction == Direction.BEARISH and active_short_poi is not None and valid_short_bias and valid_short_zone:
                     # Strict Scalp Invalidation SL: Anchored to micro manipulation sweep high + ATR buffer
                     curr_atr = float(ltf_atr.iloc[i]) if not np.isnan(ltf_atr.iloc[i]) else (curr_c * 0.001)
                     min_stop = max(curr_atr * 0.45, curr_c * 0.0004)
