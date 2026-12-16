@@ -68,16 +68,18 @@ report["causality_audit"] = audit
 assert not any(a["mismatches"] for a in audit), "Causality regression"
 report["missing_signal_details"] = actionable.loc[~actionable.index.isin(minute.index), ["signal","stop_loss","take_profit"]].reset_index().astype(str).to_dict("records")
 from structural_stops import structural_signals
-for tf in (1,3,5):
+for tf in (5,):
     for buffer in (0.0,0.1):
         label = f"swing_{tf}m_buffer_{buffer}"
         structural = structural_signals(minute, minute_history, tf, buffer)
         report[label+"_signals"] = int(structural.signal.isin(["BUY","SELL"]).sum())
         for bps in (0,1,2,5):
-            for mode in ("one_r_be","one_r_trail"):
+            for mode in ("one_r_be","one_r_trail","one_r_structure"):
                 trades_struct = execute(structural,cost_bps=bps,exit_profile=mode)
                 key = f"{label}_{mode}_{bps}bps"
                 report[key] = summarize(trades_struct)
+                if not trades_struct.empty:
+                    report[key+"_directions"] = {str(side):summarize(group) for side,group in trades_struct.groupby("side")}
                 trades_struct.to_csv(f"comparison_{key}.csv",index=False)
                 cutoff = signals.index[int(len(signals)*0.7)]
                 if not trades_struct.empty:
