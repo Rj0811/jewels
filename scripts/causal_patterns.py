@@ -562,15 +562,15 @@ class SMCPatternEngine:
         times = df.index
 
         # Cluster Buy-Side Liquidity (Equal Highs - EQH)
+        high_prices = np.array([s.price for s in highs])
         clustered_high_indices = set()
         for i in range(len(highs)):
             if highs[i].index in clustered_high_indices:
                 continue
             base_p = highs[i].price
             cluster = [highs[i]]
-            for j in range(i + 1, len(highs)):
-                if abs(highs[j].price - base_p) / max(base_p, 1) <= cluster_tolerance:
-                    cluster.append(highs[j])
+            matches = np.flatnonzero(np.abs(high_prices[i+1:] - base_p) / max(base_p, 1) <= cluster_tolerance)
+            cluster.extend(highs[i+1+int(j)] for j in matches)
 
             if len(cluster) >= 2:
                 for c in cluster:
@@ -592,15 +592,15 @@ class SMCPatternEngine:
                 pools.append(pool)
 
         # Cluster Sell-Side Liquidity (Equal Lows - EQL)
+        low_prices = np.array([s.price for s in lows])
         clustered_low_indices = set()
         for i in range(len(lows)):
             if lows[i].index in clustered_low_indices:
                 continue
             base_p = lows[i].price
             cluster = [lows[i]]
-            for j in range(i + 1, len(lows)):
-                if abs(lows[j].price - base_p) / max(base_p, 1) <= cluster_tolerance:
-                    cluster.append(lows[j])
+            matches = np.flatnonzero(np.abs(low_prices[i+1:] - base_p) / max(base_p, 1) <= cluster_tolerance)
+            cluster.extend(lows[i+1+int(j)] for j in matches)
 
             if len(cluster) >= 2:
                 for c in cluster:
