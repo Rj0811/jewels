@@ -1,7 +1,7 @@
 import pandas as pd
 
 def execute(signals, cost_bps=1.0, exit_profile='legacy'):
-    if exit_profile not in ('legacy', 'one_r_be', 'one_r_trail'):
+    if exit_profile not in ('legacy', 'one_r_be', 'one_r_trail', 'one_r_structure'):
         raise ValueError(exit_profile)
     trades = []
     pos = None
@@ -54,6 +54,10 @@ def execute(signals, cost_bps=1.0, exit_profile='legacy'):
             # Ratchet only for the next bar; do not assume intrabar ordering.
             if exit_profile == "one_r_trail" and pos["partial"] and hit(e+s*1.5*r,True):
                 pos["trail"] = e+s*0.5*r
+            if exit_profile == "one_r_structure" and pos["partial"]:
+                candidate = b.get("trail_long" if s == 1 else "trail_short", float("nan"))
+                if pd.notna(candidate) and s*(candidate-pos["trail"]) > 0 and s*(c-candidate)>0 and s*(target-candidate)>0:
+                    pos["trail"] = float(candidate)
             if exit_price is not None:
                 trades.append(dict(pos,exit_time=t,exit_price=exit_price,exit_reason=reason,r_multiple=pos["realized"]+(0.5 if pos["partial"] else 1)*rr(exit_price)))
                 pos=None
