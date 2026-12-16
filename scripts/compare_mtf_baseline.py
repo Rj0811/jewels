@@ -73,6 +73,16 @@ for tf in (5,):
         label = f"swing_{tf}m_buffer_{buffer}"
         structural = structural_signals(minute, minute_history, tf, buffer)
         report[label+"_signals"] = int(structural.signal.isin(["BUY","SELL"]).sum())
+        for direction in ("BUY","SELL"):
+            isolated = structural.copy()
+            isolated.loc[isolated.signal.ne(direction),"signal"] = "HOLD"
+            for bps in (0,2,5):
+                isolated_trades = execute(isolated,cost_bps=bps,exit_profile="one_r_structure")
+                key = f"{label}_{direction}_isolated_{bps}bps"
+                report[key] = summarize(isolated_trades)
+                cutoff = signals.index[int(len(signals)*0.7)]
+                if not isolated_trades.empty:
+                    report[key+"_split"] = {"development":summarize(isolated_trades[isolated_trades.entry_time<cutoff]),"holdout":summarize(isolated_trades[isolated_trades.entry_time>=cutoff])}
         for bps in (0,1,2,5):
             for mode in ("one_r_be","one_r_trail","one_r_structure"):
                 trades_struct = execute(structural,cost_bps=bps,exit_profile=mode)
