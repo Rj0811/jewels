@@ -191,6 +191,15 @@ class MTFICTStrategy:
                 'created_time': manip_sd.leg_start_time
             })
 
+        profile = os.getenv("PROFILE", "")
+        if profile == "msnr":
+            pois = [p for p in pois if p["type"].startswith("MSNR_") and "QML" not in p["type"].upper()]
+        elif profile == "qml":
+            pois = [p for p in pois if p["type"].startswith("MSNR_") and "QML" in p["type"].upper()]
+        elif profile == "fvg":
+            pois = [p for p in pois if p["type"] == "FVG"]
+        elif profile == "ob":
+            pois = [p for p in pois if p["type"] == "OB"]
         return pois
 
     def generate_signals(
