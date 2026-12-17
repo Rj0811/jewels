@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 from collections import Counter
+from scripts.juls_confluence import features, storyline
 
 def frames(raw, n):
     r=raw.resample(f"{n}min",label="right",closed="right")
@@ -10,16 +11,20 @@ def frames(raw, n):
 def atr(f):
     return pd.concat([f.high-f.low,(f.high-f.close.shift()).abs(),(f.low-f.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
 
-def generate(raw):
+def generate(raw, min_score=85):
     out=raw.copy()
     out["signal"]="HOLD"
     for k in ["stop_loss","take_profit","trail_long","trail_short","score"]: out[k]=np.nan
     out["entry_model"]=""
     out["score"]=np.nan
+    out["confluences"]=""
     counts=Counter()
+    extra=features(raw)
+    story=storyline(raw)
     hourly=frames(raw,60)
     ema=hourly.close.ewm(span=20,min_periods=20,adjust=False).mean()
     bias=pd.Series(np.where((hourly.close>ema)&(ema.diff()>0),1,np.where((hourly.close<ema)&(ema.diff()<0),-1,0)),index=hourly.index).reindex(raw.index,method="ffill").fillna(0).to_numpy()
+    higher=features(hourly).reindex(raw.index,method="ffill").fillna(False)
     events={}
     for n in (60,240):
         f=frames(raw,n); a=atr(f)
@@ -27,7 +32,13 @@ def generate(raw):
             p,q=f.iloc[i-1],f.iloc[i]
             if f.index[i]-f.index[i-1]!=pd.Timedelta(minutes=n): continue
             d=1 if p.close<p.open and q.close>q.open else -1 if p.close>p.open and q.close<q.open else 0
-            if not d or not np.isfinite(a.iloc[i]): continue
+            if not np.isfinite(a.iloc[i]): continue
+            # Same-direction body junction and doji departure proxies.
+            if not d and (p.close-p.open)*(q.close-q.open)>0:
+                d=1 if q.close>q.open else -1
+            if not d and abs(p.close-p.open)<=.1*(p.high-p.low):
+                d=1 if q.close>p.high else -1 if q.close<p.low else 0
+            if not d: continue
             line=p.close
             wick=min(p.low,q.low) if d==1 else max(p.high,q.high)
             if d*(q.close-line)<.8*a.iloc[i]: continue
@@ -69,9 +80,17 @@ def generate(raw):
                 stop=setup[2]-d*.1*a[i]
                 risk=d*(c[i]-stop)
                 road=[d*((z[1] if d==1 else z[2])-c[i]) for z in levels if z[0]==-d]
-                if np.isfinite(risk) and risk>0 and not any(0<v<2*risk for v in road):
-                    for k,v in dict(signal="BUY" if d==1 else "SELL",stop_loss=stop,take_profit=c[i]+d*2*risk,entry_model=model).items(): out.iat[i,cols[k]]=v
+                name="long" if d==1 else "short"
+                flags=[]
+                for key in ("trend","trend_retest","qm","double","engulf"):
+                    if extra[key+"_"+name].iloc[i] or higher[key+"_"+name].iloc[i]: flags.append(key)
+                if story.daily.iloc[i]==d: flags.append("daily")
+                if story.weekly.iloc[i]==d: flags.append("weekly")
+                score=85+min(15,sum({"trend":3,"trend_retest":3,"qm":3,"double":3,"engulf":2,"daily":2,"weekly":2}[k] for k in flags))
+                if np.isfinite(risk) and risk>0 and score>=min_score and not any(0<v<2*risk for v in road):
+                    for k,v in dict(signal="BUY" if d==1 else "SELL",stop_loss=stop,take_profit=c[i]+d*2*risk,entry_model=model,score=score,confluences=",".join(flags)).items(): out.iat[i,cols[k]]=v
                     counts[model]+=1
+                    for flag in flags: counts["confluence_"+flag]+=1
                 else: counts["risk_or_roadblock"]+=1
                 setup=zone=None
         if not setup and d and np.isfinite(a[i]) and any(z[0]==d for z in touched):
@@ -96,6 +115,9 @@ def generate(raw):
                 for j,s,x,y in reversed(gaps):
                     if s==-d and d*(c[i]-(y if d==1 else x))>0 and d*(c[i-1]-(y if d==1 else x))<=0:
                         zone=(i,x,y,"IFVG"); break
+        if setup and setup[3] is not None and zone is None and i>setup[3] and d*(c[i]-o[i])>0 and d*(c[i-1]-o[i-1])<0:
+            x,y=sorted((c[i-1],o[i-1]))
+            if y>x: zone=(i,x,y,"SNR_RETEST")
         if fresh: gaps.append(fresh)
         for s,x,y,_,_ in events.get(t,[]): levels.append([s,x,y,i])
     return out,dict(counts)
