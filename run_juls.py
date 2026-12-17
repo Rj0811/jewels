@@ -1,18 +1,30 @@
 import json
+import argparse
+import time
 from pathlib import Path
 import pandas as pd
 from scripts.juls import generate
 from scripts.conservative_execution import execute,summarize
 
 def main():
-    root=Path("juls-results"); root.mkdir(exist_ok=True)
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--smoke",action="store_true")
+    args=parser.parse_args()
+    root=Path("juls-results") / ("smoke" if args.smoke else "full"); root.mkdir(parents=True,exist_ok=True)
     report={}
     for split in ("extended","unseen"):
         files=sorted(Path("data/xauusd",split,"5m").glob("*.csv"))
+        started=time.monotonic()
+        if not files: raise FileNotFoundError(f"No 5m CSV files for {split}")
+        print(f"Loading {split}: {len(files)} files",flush=True)
         raw=pd.concat([pd.read_csv(p) for p in files])
         raw["timestamp"]=pd.to_datetime(raw.timestamp,utc=True)+pd.Timedelta(minutes=5)
         raw=raw.drop_duplicates("timestamp").set_index("timestamp").sort_index()
         assert raw.index.is_unique and raw.index.is_monotonic_increasing
+        for col in ("open","high","low","close"):
+            raw[col]=pd.to_numeric(raw[col],errors="raise")
+        if args.smoke: raw=raw.loc[raw.index<raw.index[0]+pd.Timedelta(days=30)]
+        print(f"Generating {split}: {len(raw)} candles",flush=True)
         signals,counts=generate(raw)
         # Prefix invariance check: future candles must not change historical signals.
         n=len(raw)//2
@@ -27,6 +39,8 @@ def main():
             if len(trades):
                 summary["monthly_r"]=trades.groupby(pd.to_datetime(trades.exit_time,utc=True).dt.strftime("%Y-%m")).r_multiple.sum().to_dict()
             report[split]["costs"][str(cost)]=summary
+        report[split]["seconds"]=time.monotonic()-started
+        (root/"report.json").write_text(json.dumps(report,indent=2))
         print(json.dumps(report[split],indent=2),flush=True)
     (root/"report.json").write_text(json.dumps(report,indent=2))
 if __name__=="__main__": main()
