@@ -15,6 +15,7 @@ def generate(raw):
     out["signal"]="HOLD"
     for k in ["stop_loss","take_profit","trail_long","trail_short","score"]: out[k]=np.nan
     out["entry_model"]=""
+    out["score"]=np.nan
     counts=Counter()
     hourly=frames(raw,60)
     ema=hourly.close.ewm(span=20,min_periods=20,adjust=False).mean()
@@ -27,14 +28,13 @@ def generate(raw):
             if f.index[i]-f.index[i-1]!=pd.Timedelta(minutes=n): continue
             d=1 if p.close<p.open and q.close>q.open else -1 if p.close>p.open and q.close<q.open else 0
             if not d or not np.isfinite(a.iloc[i]): continue
-            line=(p.close+q.open)/2
+            line=p.close
             wick=min(p.low,q.low) if d==1 else max(p.high,q.high)
             if d*(q.close-line)<.8*a.iloc[i]: continue
             events.setdefault(f.index[i],[]).append([d,min(line,wick),max(line,wick),i,n])
     h,l,c,o=[raw[k].to_numpy() for k in ("high","low","close","open")]
     a=atr(raw).shift().to_numpy()
     fifteen=frames(raw,15)
-    hi=fifteen.high.rolling(4).max().shift(); lo=fifteen.low.rolling(4).min().shift()
     # Prior completed 15m range, excluding the current 15m candle.
     hi=fifteen.high.rolling(4).max().reindex(raw.index,method="ffill").shift(3).to_numpy()
     lo=fifteen.low.rolling(4).min().reindex(raw.index,method="ffill").shift(3).to_numpy()
@@ -70,7 +70,7 @@ def generate(raw):
                 risk=d*(c[i]-stop)
                 road=[d*((z[1] if d==1 else z[2])-c[i]) for z in levels if z[0]==-d]
                 if np.isfinite(risk) and risk>0 and not any(0<v<2*risk for v in road):
-                    for k,v in dict(signal="BUY" if d==1 else "SELL",stop_loss=stop,take_profit=c[i]+d*2*risk,score=85,entry_model=model).items(): out.iat[i,cols[k]]=v
+                    for k,v in dict(signal="BUY" if d==1 else "SELL",stop_loss=stop,take_profit=c[i]+d*2*risk,entry_model=model).items(): out.iat[i,cols[k]]=v
                     counts[model]+=1
                 else: counts["risk_or_roadblock"]+=1
                 setup=zone=None
