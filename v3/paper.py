@@ -7,7 +7,7 @@ from costs import estimate_linear_cost
 from fills import simulate_fill
 
 class Paper:
-    def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits(),linear_fee_rate=None,slippage_points=0):
+    def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits(),linear_fee_rate=None,slippage_points=0,exit_latency_seconds=0.25):
         self.j=journal
         self.symbol=symbol
         self.initial=equity
@@ -15,6 +15,9 @@ class Paper:
         self.limits=limits
         self.linear_fee_rate=linear_fee_rate
         self.slippage_points=slippage_points
+        if not math.isfinite(exit_latency_seconds) or exit_latency_seconds<0:
+            raise ValueError('invalid exit latency')
+        self.exit_latency_seconds=exit_latency_seconds
         if linear_fee_rate is not None:
             estimate_linear_cost(entry=1,exit=1,point_value=point_value,taker_rate=linear_fee_rate,slippage_points=slippage_points)
         self.position=None
@@ -29,7 +32,7 @@ class Paper:
             elif e["kind"]=="paper_exit_pending":
                 if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
                     raise ValueError("unmatched pending exit")
-                self.position=dict(self.position,pending_exit=p["reason"])
+                self.position=dict(self.position,pending_exit=p["reason"],exit_ready_ts=p.get("exit_ready_ts",e["observed_ts"]))
             elif e["kind"]=="paper_partial_exit":
                 if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
                     raise ValueError("unmatched partial exit")
@@ -56,9 +59,12 @@ class Paper:
         if reason is None:
             return None
         if not p.get("pending_exit"):
-            self.j.append(self.symbol,"paper_exit_pending",ts,{"candidate_id":p["candidate_id"],"reason":reason},observed_ts=now,source_id=p["candidate_id"])
-            p=dict(p,pending_exit=reason)
+            ready=now+self.exit_latency_seconds if p.get("depth_required") else now
+            self.j.append(self.symbol,"paper_exit_pending",ts,{"candidate_id":p["candidate_id"],"reason":reason,"exit_ready_ts":ready},observed_ts=now,source_id=p["candidate_id"])
+            p=dict(p,pending_exit=reason,exit_ready_ts=ready)
             self.position=p
+        if ts<p.get("exit_ready_ts",0):
+            return None
         fill=None
         remaining=Decimal(str(p.get("remaining",p["quantity"])))
         filled=remaining
