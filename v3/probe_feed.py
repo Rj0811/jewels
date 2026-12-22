@@ -8,7 +8,7 @@ from contracts import discover
 from journal import Journal
 from runtime import Runtime, URL
 
-async def probe(symbol, seconds):
+async def probe(symbol, seconds, db=':memory:'):
     import websockets
     contract=discover(symbol)
     counts=Counter()
@@ -17,8 +17,10 @@ async def probe(symbol, seconds):
     rejected=[]
     previous={}
     timing={}
-    with Journal(":memory:") as j:
+    with Journal(db) as j:
+        initial_seq=max((e["seq"] for e in j.replay(symbol)),default=0)
         runtime=Runtime(j,symbol,float(contract["tick_size"]))
+        runtime.reset()
         async with websockets.connect(URL,open_timeout=15) as ws:
             await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
                 {"name":"trades","symbols":[symbol]},
@@ -26,9 +28,14 @@ async def probe(symbol, seconds):
             deadline=time.monotonic()+seconds
             while time.monotonic()<deadline:
                 try:
-                    raw=await asyncio.wait_for(ws.recv(),deadline-time.monotonic())
+                    raw=await asyncio.wait_for(ws.recv(),max(0.001,min(0.25,deadline-time.monotonic())))
                 except asyncio.TimeoutError:
-                    break
+                    try:
+                        runtime.flush_trades(time.time())
+                    except Exception as exc:
+                        errors[str(exc)]+=1
+                        runtime.reset()
+                    continue
                 msg=json.loads(raw)
                 if not isinstance(msg,dict):
                     errors["non-object message"]+=1
@@ -61,21 +68,29 @@ async def probe(symbol, seconds):
                         rejected.append(dict(error=str(exc),received_at=time.time(),message=msg,previous_same_type=previous.get(kind),last_market_ts=dict(runtime.last_market_ts)))
                     runtime.reset()
                     previous.clear()
-        accepted=Counter(e["kind"] for e in j.replay(symbol))
-    return dict(symbol=symbol,contract=contract,received=dict(counts),
+            pending_at_end=len(runtime.trade_buffer)
+            await asyncio.sleep(runtime.trade_window)
+            try:
+                runtime.flush_trades(time.time())
+            except Exception as exc:
+                errors[str(exc)]+=1
+            pending_after_drain=len(runtime.trade_buffer)
+        accepted=Counter(e["kind"] for e in j.replay(symbol,after_seq=initial_seq))
+    return dict(symbol=symbol,contract=contract,db=db,pending_at_end=pending_at_end,pending_after_drain=pending_after_drain,received=dict(counts),
                 accepted=dict(accepted),errors=dict(errors),samples=samples,rejected=rejected,timing=timing,
-                basic_feed_check=bool(accepted["trade"] and accepted["book"] and not errors),
+                basic_feed_check=bool(accepted["trade"] and accepted["book"] and not errors and not pending_after_drain and accepted["trade"]==counts["trades"] and accepted["book"]==counts["ob_l2"]),
                 execution_enabled=False)
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--symbol",default="XAUTUSD")
     p.add_argument("--seconds",type=int,default=60)
+    p.add_argument("--db",default=":memory:",help="Optional persistent research journal")
     a=p.parse_args()
-    if not 1<=a.seconds<=300:
-        p.error("seconds must be 1..300")
+    if not 1<=a.seconds<=3600:
+        p.error("seconds must be 1..3600")
     try:
-        report=asyncio.run(probe(a.symbol,a.seconds))
+        report=asyncio.run(probe(a.symbol,a.seconds,a.db))
     except Exception as exc:
         report=dict(symbol=a.symbol,basic_feed_check=False,error=type(exc).__name__+": "+str(exc),execution_enabled=False)
     print(json.dumps(report,indent=2,default=str))
