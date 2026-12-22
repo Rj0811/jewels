@@ -3,13 +3,15 @@ import math
 
 def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
              liquidity, previous_regime=None, alignment="unknown",
-             target=10.0, stop=5.0, max_spread=1.0, max_event_age=300):
+             target=10.0, stop=5.0, max_spread=1.0, max_event_age=300, cost_points=0.0):
     out={"decision":"WAIT","candidate":None,"probability":None,"reasons":[]}
     def wait(reason):
         out["reasons"].append(reason)
         return out
     if not all(math.isfinite(x) and x>0 for x in (target,stop,max_spread,max_event_age)):
         raise ValueError("invalid configuration")
+    if not math.isfinite(cost_points) or cost_points<0:
+        raise ValueError("invalid cost")
     try:
         bid,ask,ts=(quote[k] for k in ("bid","ask","ts"))
         if not all(math.isfinite(x) for x in (now,bid,ask,ts)) or not 0<bid<=ask or not 0<=now-ts<=5 or ask-bid>max_spread:
@@ -50,8 +52,8 @@ def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
             model="breakout_expansion_candidate"
         if model is None:
             return wait("no complete setup")
-        if target/stop<2:
-            return wait("nominal reward risk below minimum")
+        if (target-cost_points)/(stop+cost_points)<2:
+            return wait("net reward risk below minimum")
         out["candidate"]={"model":model,"side":side,"entry_reference":entry,
                           "target_reference":entry+sign*target,"stop_reference":entry-sign*stop,
                           "trigger_ts":trigger["ts"],"executable":False}
