@@ -25,6 +25,10 @@ class Paper:
                 if self.position: raise ValueError("overlapping journal positions")
                 self.position=p
                 self.used.add(p["candidate_id"])
+            elif e["kind"]=="paper_exit_pending":
+                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
+                    raise ValueError("unmatched pending exit")
+                self.position=dict(self.position,pending_exit=p["reason"])
             elif e["kind"]=="paper_exit":
                 if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
                     raise ValueError("unmatched journal exit")
@@ -43,8 +47,13 @@ class Paper:
         sign=1 if p["side"]=="BUY" else -1
         price=bid if sign==1 else ask
         reason=("stop" if sign*(price-p["stop"])<=0 else "target" if sign*(price-p["target"])>=0 else "timeout" if now-p["ts"]>=3600 else None)
+        reason=p.get("pending_exit") or reason
         if reason is None:
             return None
+        if not p.get("pending_exit"):
+            self.j.append(self.symbol,"paper_exit_pending",ts,{"candidate_id":p["candidate_id"],"reason":reason},observed_ts=now,source_id=p["candidate_id"])
+            p=dict(p,pending_exit=reason)
+            self.position=p
         fill=None
         if p.get("depth_required"):
             if book is None:
