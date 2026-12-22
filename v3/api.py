@@ -3,6 +3,11 @@ import argparse
 import json
 import sqlite3
 from pathlib import Path
+from regime import Bar
+from structure import structure
+from auction import profile
+from engine import Trade
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
@@ -53,11 +58,21 @@ def handler(path,symbol):
                     self.reply(200,{"mode":"paper","symbol":symbol,"database_readable":True,
                                     "last_event":events[-1] if events else None,
                                     "feed_verified":False})
+                elif url.path=="/overlays":
+                    now=time.time()
+                    events=read_events(path,symbol,"bar",1000)
+                    resets=read_events(path,symbol,"feed_reset",1)
+                    cutoff=resets[-1]["seq"] if resets else 0
+                    bars=[Bar(e["exchange_ts"],*[float(e["payload"][k]) for k in ("open","high","low","close")]) for e in events if e["seq"]>cutoff and e["payload"]["interval"]==60]
+                    trades=read_events(path,symbol,"trade",1000)
+                    tick=float(q["tick"][0])
+                    samples=[Trade(e["exchange_ts"],float(e["payload"]["price"]),float(e["payload"]["size"]),e["payload"]["side"]) for e in trades if e["seq"]>cutoff]
+                    self.reply(200,{"structure":structure(bars,now),"auction":profile(samples,now-900,now,tick),"profile_complete":False,"observed_ts":now})
                 elif url.path in routes:
                     self.reply(200,{"symbol":symbol,"events":read_events(path,symbol,routes[url.path],limit)})
                 else:
                     self.reply(404,{"error":"unknown route"})
-            except ValueError:
+            except (ValueError,KeyError,TypeError):
                 self.reply(400,{"error":"invalid request"})
             except sqlite3.Error:
                 self.reply(503,{"error":"journal unavailable"})
