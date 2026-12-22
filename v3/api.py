@@ -33,6 +33,15 @@ def handler(path,symbol):
             self.wfile.write(raw)
         def do_GET(self):
             url=urlsplit(self.path)
+            if url.path=="/":
+                raw=Path(__file__).with_name("terminal.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type","text/html; charset=utf-8")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             try:
                 q=parse_qs(url.query)
                 limit=int(q.get("limit",["100"])[0])
