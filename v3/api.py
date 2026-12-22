@@ -2,6 +2,7 @@
 import argparse
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from performance import summarize_paper
 from regime import Bar
@@ -16,7 +17,7 @@ def read_events(path,symbol,kind=None,limit=100):
     if not 1<=limit<=1000:
         raise ValueError("limit must be 1..1000")
     uri=Path(path).resolve().as_uri()+"?mode=ro"
-    with sqlite3.connect(uri,uri=True,timeout=2) as db:
+    with closing(sqlite3.connect(uri,uri=True,timeout=2)) as db:
         sql="SELECT seq,kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=?"
         args=[symbol]
         if kind:
@@ -60,7 +61,7 @@ def handler(path,symbol):
                                     "last_event":events[-1] if events else None,
                                     "feed_verified":False})
                 elif url.path=="/performance":
-                    with sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2) as db:
+                    with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
                         rows=db.execute("SELECT payload FROM events WHERE symbol=? AND kind='paper_exit' ORDER BY seq",(symbol,)).fetchall()
                     self.reply(200,summarize_paper(json.loads(r[0]) for r in rows))
                 elif url.path=="/intelligence":
