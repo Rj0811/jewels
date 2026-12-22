@@ -3,6 +3,7 @@ import math
 from datetime import datetime, timezone
 from risk import assess, Limits
 from costs import estimate_linear_cost
+from fills import simulate_fill
 
 class Paper:
     def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits(),linear_fee_rate=None,slippage_points=0):
@@ -32,7 +33,7 @@ class Paper:
     @staticmethod
     def day(ts):
         return datetime.fromtimestamp(ts,timezone.utc).date()
-    def quote(self,quote,now):
+    def quote(self,quote,now,book=None):
         bid,ask,ts=(quote[k] for k in ("bid","ask","ts"))
         if not all(math.isfinite(x) for x in (bid,ask,ts,now)) or not 0<bid<=ask or not 0<=now-ts<=5:
             return None
@@ -44,18 +45,26 @@ class Paper:
         reason=("stop" if sign*(price-p["stop"])<=0 else "target" if sign*(price-p["target"])>=0 else "timeout" if now-p["ts"]>=3600 else None)
         if reason is None:
             return None
+        fill=None
+        if p.get("depth_required"):
+            if book is None:
+                return None
+            fill=simulate_fill("SELL" if sign==1 else "BUY",p["quantity"],book["buy"],book["sell"])
+            if not fill["complete"]:
+                return None
+            price=float(fill["average_price"])
         gross=sign*(price-p["entry"])
         actual_cost=p["cost_per_unit"]
         if p.get("linear_fee_rate") is not None:
             actual_cost=float(estimate_linear_cost(entry=p["entry"],exit=price,point_value=p["point_value"],taker_rate=p["linear_fee_rate"],slippage_points=p["slippage_points"])["cost_per_unit"])
         net_points=gross-actual_cost/p["point_value"]
-        result=dict(p,exit=price,exit_ts=now,reason=reason,gross_points=gross,
+        result=dict(p,exit_fill=fill,exit=price,exit_ts=now,reason=reason,gross_points=gross,
                     realized_cost_per_unit=actual_cost,net_points=net_points,net=net_points*p["point_value"]*p["quantity"])
         self.j.append(self.symbol,"paper_exit",ts,result,observed_ts=now,source_id=p["candidate_id"])
         self.closed.append(result)
         self.position=None
         return result
-    def consider(self,candidate,quote,now):
+    def consider(self,candidate,quote,now,book=None):
         if not candidate:
             return {"allowed":False,"reason":"no candidate"}
         ident=f'{candidate["model"]}:{candidate["side"]}:{candidate["trigger_ts"]}'
@@ -86,10 +95,16 @@ class Paper:
                         trades_today=entries,consecutive_losses=streak,
                         last_exit_ts=self.closed[-1]["exit_ts"] if self.closed else None,
                         open_position=self.position is not None,limits=self.limits,**spec)
+        fill=None
+        if decision["allowed"] and book is not None:
+            fill=simulate_fill(candidate["side"],decision["quantity"],book["buy"],book["sell"])
+            # Conservative first integration: reject entries requiring price walking.
+            if not fill["complete"] or float(fill["average_price"])!=decision["entry_reference"]:
+                decision=dict(decision,allowed=False,quantity=0,reason="insufficient liquidity at risk-approved entry")
         self.j.append(self.symbol,"risk",quote["ts"],dict(decision,candidate_id=ident),observed_ts=now)
         if not decision["allowed"]:
             return decision
-        p=dict(candidate_id=ident,side=candidate["side"],entry=decision["entry_reference"],
+        p=dict(depth_required=book is not None,entry_fill=fill,candidate_id=ident,side=candidate["side"],entry=decision["entry_reference"],
                stop=candidate["stop_reference"],target=candidate["target_reference"],
                quantity=decision["quantity"],ts=now,point_value=self.spec["point_value"],
                cost_per_unit=spec["cost_per_unit"],linear_fee_rate=self.linear_fee_rate,slippage_points=self.slippage_points)
