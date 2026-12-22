@@ -1,0 +1,83 @@
+"""Persistent paper execution. No exchange order endpoints."""
+import math
+from datetime import datetime, timezone
+from risk import assess, Limits
+
+class Paper:
+    def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits()):
+        self.j=journal
+        self.symbol=symbol
+        self.initial=equity
+        self.spec=dict(point_value=point_value,quantity_step=quantity_step,min_quantity=min_quantity,max_quantity=max_quantity,cost_per_unit=cost_per_unit)
+        self.limits=limits
+        self.position=None
+        self.closed=[]
+        self.used=set()
+        for e in journal.replay(symbol):
+            p=e["payload"]
+            if e["kind"]=="paper_entry":
+                if self.position: raise ValueError("overlapping journal positions")
+                self.position=p
+                self.used.add(p["candidate_id"])
+            elif e["kind"]=="paper_exit":
+                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
+                    raise ValueError("unmatched journal exit")
+                self.closed.append(p)
+                self.position=None
+    @staticmethod
+    def day(ts):
+        return datetime.fromtimestamp(ts,timezone.utc).date()
+    def quote(self,quote,now):
+        bid,ask,ts=(quote[k] for k in ("bid","ask","ts"))
+        if not all(math.isfinite(x) for x in (bid,ask,ts,now)) or not 0<bid<=ask or not 0<=now-ts<=5:
+            return None
+        p=self.position
+        if not p or ts<=p["ts"]:
+            return None
+        sign=1 if p["side"]=="BUY" else -1
+        price=bid if sign==1 else ask
+        reason=("stop" if sign*(price-p["stop"])<=0 else "target" if sign*(price-p["target"])>=0 else "timeout" if now-p["ts"]>=3600 else None)
+        if reason is None:
+            return None
+        gross=sign*(price-p["entry"])
+        net_points=gross-p["cost_per_unit"]/p["point_value"]
+        result=dict(p,exit=price,exit_ts=now,reason=reason,gross_points=gross,
+                    net_points=net_points,net=net_points*p["point_value"]*p["quantity"])
+        self.j.append(self.symbol,"paper_exit",ts,result,observed_ts=now,source_id=p["candidate_id"])
+        self.closed.append(result)
+        self.position=None
+        return result
+    def consider(self,candidate,quote,now):
+        if not candidate:
+            return {"allowed":False,"reason":"no candidate"}
+        ident=f'{candidate["model"]}:{candidate["side"]}:{candidate["trigger_ts"]}'
+        if ident in self.used:
+            return {"allowed":False,"reason":"duplicate setup"}
+        if not 0<=now-candidate["observed_ts"]<=5:
+            return {"allowed":False,"reason":"stale candidate"}
+        today=self.day(now)
+        daily=[p for p in self.closed if self.day(p["exit_ts"])==today]
+        equity=self.initial+sum(p["net"] for p in self.closed)
+        streak=0
+        for p in reversed(daily):
+            if p["net"]>=0: break
+            streak+=1
+        entries=sum(self.day(p["ts"])==today for p in self.closed)
+        decision=assess(candidate=candidate,quote=quote,now=now,equity=equity,
+                        day_start_equity=equity-sum(p["net"] for p in daily),
+                        realized_net=sum(p["net"] for p in daily),
+                        realized_points=sum(p["net_points"] for p in daily),
+                        trades_today=entries,consecutive_losses=streak,
+                        last_exit_ts=self.closed[-1]["exit_ts"] if self.closed else None,
+                        open_position=self.position is not None,limits=self.limits,**self.spec)
+        self.j.append(self.symbol,"risk",quote["ts"],dict(decision,candidate_id=ident),observed_ts=now)
+        if not decision["allowed"]:
+            return decision
+        p=dict(candidate_id=ident,side=candidate["side"],entry=decision["entry_reference"],
+               stop=candidate["stop_reference"],target=candidate["target_reference"],
+               quantity=decision["quantity"],ts=now,point_value=self.spec["point_value"],
+               cost_per_unit=self.spec["cost_per_unit"])
+        self.j.append(self.symbol,"paper_entry",quote["ts"],p,observed_ts=now,source_id=ident)
+        self.position=p
+        self.used.add(ident)
+        return decision
