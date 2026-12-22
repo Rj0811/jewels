@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from journal import Journal
 from test_paper import ledger, candidate, quote
 from paper import Paper
@@ -35,11 +36,11 @@ class ExecutionIntegrationTests(unittest.TestCase):
             p=self.enter(j)
             p.quote(quote(101,94,95),101,book=book(94,95))
             self.assertIsNone(p.quote(quote(102,94,95),102,book=book(94,95,4)))
-            self.assertEqual(p.position["remaining"],"5")
+            self.assertEqual(Decimal(p.position["remaining"]),Decimal("5"))
             p=ledger(j)
-            self.assertEqual(p.position["remaining"],"5")
+            self.assertEqual(Decimal(p.position["remaining"]),Decimal("5"))
             self.assertIsNone(p.quote(quote(102,94,95),102,book=book(94,95,4)))
-            self.assertEqual(p.position["remaining"],"5")
+            self.assertEqual(Decimal(p.position["remaining"]),Decimal("5"))
             r=p.quote(quote(103,96,97),103,book=book(96,97,5))
             self.assertEqual(r["reason"],"stop")
             self.assertEqual(len(r["exit_legs"]),2)
