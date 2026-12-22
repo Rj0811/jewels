@@ -4,7 +4,8 @@ import asyncio
 import json
 import logging
 import time
-from delta_feed import timestamp, URL, SYMBOL
+from delta_feed import timestamp, SYMBOL
+URL='wss://public-socket.india.delta.exchange'
 from journal import Journal
 from pipeline import Pipeline
 from paper import Paper
@@ -32,6 +33,11 @@ class Runtime:
         now=time.time()
         self.emit("feed_reset",now,{},now)
     def handle(self,msg,now):
+        if msg.get("type")=="trades":
+            role={"m":"maker","t":"taker"}[msg["r"]]
+            msg=dict(symbol=msg["sy"],type="all_trades",timestamp=msg["t"],buyer_role=role,price=msg["p"],size=msg["s"],trade_id=None,public_trade=True)
+        elif msg.get("type")=="ob_l2":
+            msg=dict(symbol=msg["sy"],type="l2_orderbook",timestamp=msg["ts"],buy=[dict(price=float(p),size=float(q)) for p,q in msg["b"]],sell=[dict(price=float(p),size=float(q)) for p,q in msg["a"]])
         if msg.get("symbol")!=self.symbol:
             return
         kind=msg.get("type")
@@ -45,11 +51,11 @@ class Runtime:
                 self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
             return
         role=msg["buyer_role"]
-        if role not in ("maker","taker") or msg.get("trade_id") is None:
+        if role not in ("maker","taker") or (msg.get("trade_id") is None and not msg.get("public_trade")):
             raise ValueError("unverified trade fields")
         price=float(msg["price"])
         if not self.emit("trade",ts,{"price":price,"size":float(msg["size"]),
-                         "side":"buy" if role=="taker" else "sell"},now,str(msg["trade_id"])):
+                         "side":"buy" if role=="taker" else "sell"},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
             return
         for interval in (60,300):
             start=int(ts//interval)*interval
@@ -74,14 +80,14 @@ class Runtime:
             try:
                 async with websockets.connect(URL,open_timeout=15,ping_interval=20,ping_timeout=20) as ws:
                     await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
-                        {"name":"all_trades","symbols":[self.symbol]},
-                        {"name":"l2_orderbook","symbols":[self.symbol]}]}}))
+                        {"name":"trades","symbols":[self.symbol]},
+                        {"name":"ob_l2","symbols":[self.symbol]}]}}))
                     last=0
                     while True:
                         msg=json.loads(await asyncio.wait_for(ws.recv(),30))
                         if not isinstance(msg,dict):
                             raise ValueError("unexpected message")
-                        if msg.get("type")=="error":
+                        if msg.get("type")=="error" or msg.get("action")=="error":
                             raise ValueError("subscription rejected")
                         now=time.time()
                         self.handle(msg,now)
