@@ -50,7 +50,7 @@ class Runtime:
         self.pipeline.ingest(dict(seq=seq,symbol=self.symbol,kind=kind,exchange_ts=ts,
                                   observed_ts=now,payload=payload))
         return True
-    def reset(self):
+    def reset(self,reason='session_start'):
         self.clock.reset()
         self.pending.clear()
         self.trade_buffer.clear()
@@ -59,7 +59,7 @@ class Runtime:
         self.last_book_receipt=None
         self.last_book=None
         now=time.time()
-        self.emit("feed_reset",now,{},now)
+        self.emit("feed_reset",now,{"reason":reason},now)
     def flush_trades(self,now):
         while self.trade_buffer and self.trade_buffer[0][0]<=now-self.trade_window:
             _,_,msg=heapq.heappop(self.trade_buffer)
@@ -189,7 +189,7 @@ class Runtime:
             except Exception:
                 logging.exception("feed interrupted")
             finally:
-                self.reset()
+                self.reset("feed_interrupted")
             await asyncio.sleep(delay)
             delay=min(delay*2,30)
 
