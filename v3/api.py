@@ -3,6 +3,7 @@ import argparse
 import json
 import sqlite3
 from pathlib import Path
+from performance import summarize_paper
 from regime import Bar
 from structure import structure
 from auction import profile
@@ -58,6 +59,10 @@ def handler(path,symbol):
                     self.reply(200,{"mode":"paper","symbol":symbol,"database_readable":True,
                                     "last_event":events[-1] if events else None,
                                     "feed_verified":False})
+                elif url.path=="/performance":
+                    with sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2) as db:
+                        rows=db.execute("SELECT payload FROM events WHERE symbol=? AND kind='paper_exit' ORDER BY seq",(symbol,)).fetchall()
+                    self.reply(200,summarize_paper(json.loads(r[0]) for r in rows))
                 elif url.path=="/intelligence":
                     events=read_events(path,symbol,"intelligence",1)
                     resets=read_events(path,symbol,"feed_reset",1)
