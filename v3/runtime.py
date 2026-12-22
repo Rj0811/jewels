@@ -7,6 +7,7 @@ import math
 import time
 from decimal import Decimal
 from contracts import discover
+from costs import estimate_linear_cost
 from delta_feed import timestamp, SYMBOL
 URL='wss://public-socket.india.delta.exchange'
 from journal import Journal
@@ -167,7 +168,20 @@ def main():
         paper=None
         if a.paper_config:
             with open(a.paper_config,encoding="utf-8") as f:
-                paper=Paper(j,a.symbol,**json.load(f))
+                config=json.load(f)
+            estimate=config.pop("linear_cost_estimate",None)
+            if estimate is not None:
+                if estimate.get("verified_linear_quote_settlement") is not True:
+                    p.error("linear payoff and quote settlement must be explicitly verified")
+                if "cost_per_unit" in config:
+                    p.error("choose explicit cost or linear estimate, not both")
+                rate=contract.get("taker_commission_rate")
+                if rate is None:
+                    p.error("exchange taker commission unavailable")
+                result=estimate_linear_cost(entry=estimate["entry"],exit=estimate["exit"],point_value=config["point_value"],taker_rate=rate,slippage_points=estimate.get("slippage_points",0))
+                config["cost_per_unit"]=float(result["cost_per_unit"])
+                logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
+            paper=Paper(j,a.symbol,**config)
         asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points).run())
 if __name__=="__main__":
     main()
