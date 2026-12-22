@@ -1,5 +1,6 @@
 """Journal-driven research integration. No automatic entries."""
 from collections import deque
+import math
 from engine import Engine, Trade
 from liquidity import Liquidity
 from regime import Bar, classify
@@ -9,11 +10,14 @@ from auction import profile
 from strategy import evaluate
 
 class Pipeline:
-    def __init__(self,symbol,tick_size,profile_seconds=900):
+    def __init__(self,symbol,tick_size,profile_seconds=900,*,target=10.0,stop=5.0,cost_points=0.0,max_spread=1.0):
+        if not all(math.isfinite(v) and v>0 for v in (target,stop,max_spread)) or not math.isfinite(cost_points) or cost_points<0:
+            raise ValueError('invalid strategy settings')
+        self.strategy_settings=dict(target=target,stop=stop,cost_points=cost_points,max_spread=max_spread)
         self.symbol=symbol
         self.tick=tick_size
         self.profile_seconds=profile_seconds
-        self.engine=Engine()
+        self.engine=Engine(target=target,stop=stop,max_spread=max_spread)
         self.depth=Liquidity(tick_size)
         self.bars={60:deque(maxlen=500),300:deque(maxlen=500)}
         self.last_seq=0
@@ -94,7 +98,7 @@ class Pipeline:
         l=self.depth.snapshot(now)
         decision=evaluate(now=now,quote={"bid":self.engine.bid,"ask":self.engine.ask,"ts":self.engine.quote_ts},
                           regime=r,structure=s,flow=e["current"],evidence=e,auction=a,
-                          liquidity=l,previous_regime=self.previous_regime,alignment=alignment(s,higher))
+                          liquidity=l,previous_regime=self.previous_regime,alignment=alignment(s,higher),**self.strategy_settings)
         if decision["candidate"]:
             decision["candidate"]["observed_ts"]=now
         result.update(decision)
