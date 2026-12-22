@@ -11,9 +11,11 @@ from paper import Paper
 from assistant import explain
 
 class Runtime:
-    def __init__(self,journal,symbol,tick,paper=None):
+    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0):
         self.journal=journal
-        self.pipeline=Pipeline(symbol,tick)
+        if paper:
+            cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
+        self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
         self.pending={}
         self.paper=paper
@@ -117,12 +119,15 @@ def main():
     p.add_argument("--tick",type=float,required=True)
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--paper-config",help="Explicit paper account and contract JSON; omitted means research only")
+    p.add_argument("--target",type=float,default=10.0)
+    p.add_argument("--stop",type=float,default=5.0)
+    p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
     a=p.parse_args()
     with Journal(a.db) as j:
         paper=None
         if a.paper_config:
             with open(a.paper_config,encoding="utf-8") as f:
                 paper=Paper(j,a.symbol,**json.load(f))
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper).run())
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points).run())
 if __name__=="__main__":
     main()
