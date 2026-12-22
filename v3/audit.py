@@ -6,6 +6,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 from pathlib import Path
+from clock import market_time
 
 def audit(path,symbol,book_gap=10):
     if not math.isfinite(book_gap) or book_gap<=0:
@@ -33,22 +34,33 @@ def audit(path,symbol,book_gap=10):
             last_observed=obs
             if kind=="feed_reset":
                 previous.clear()
+                if json.loads(raw).get("reason")=="feed_interrupted":
+                    issues["unexpected_reset"]+=1
                 continue
             if kind not in ("trade","book"):
                 continue
             age=obs-ts
             if not 0<=age<=30:
                 issues["invalid_market_age"]+=1
+            p=json.loads(raw)
+            source=p.get("source_exchange_ts",ts)
+            try:
+                timing=market_time(source,obs)
+                if timing["effective_ts"]!=ts:
+                    issues["invalid_effective_timestamp"]+=1
+            except (ValueError,TypeError):
+                issues["invalid_source_timestamp"]+=1
+                source=ts
             old=previous.get(kind)
             if old is not None:
-                if ts<old or (kind=="book" and ts==old):
+                if source<old or (kind=="book" and source==old):
                     issues["market_timestamp_regression"]+=1
                 if kind=="book":
-                    gap=ts-old
+                    gap=source-old
                     max_book_gap=max(max_book_gap,gap)
                     if gap>book_gap:
                         issues["book_gap"]+=1
-            previous[kind]=ts
+            previous[kind]=source
             try:
                 p=json.loads(raw)
                 if kind=="trade":
