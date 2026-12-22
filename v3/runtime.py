@@ -169,6 +169,8 @@ def main():
         if a.paper_config:
             with open(a.paper_config,encoding="utf-8") as f:
                 config=json.load(f)
+            if "linear_fee_rate" in config or "slippage_points" in config:
+                p.error("dynamic fees require verified linear_cost_estimate configuration")
             estimate=config.pop("linear_cost_estimate",None)
             if estimate is not None:
                 if estimate.get("verified_linear_quote_settlement") is not True:
@@ -180,6 +182,8 @@ def main():
                     p.error("exchange taker commission unavailable")
                 result=estimate_linear_cost(entry=estimate["entry"],exit=estimate["exit"],point_value=config["point_value"],taker_rate=rate,slippage_points=estimate.get("slippage_points",0))
                 config["cost_per_unit"]=float(result["cost_per_unit"])
+                config["linear_fee_rate"]=float(rate)
+                config["slippage_points"]=float(estimate.get("slippage_points",0))
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
             paper=Paper(j,a.symbol,**config)
         asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points).run())
