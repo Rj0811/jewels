@@ -2,14 +2,19 @@
 import math
 from datetime import datetime, timezone
 from risk import assess, Limits
+from costs import estimate_linear_cost
 
 class Paper:
-    def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits()):
+    def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits(),linear_fee_rate=None,slippage_points=0):
         self.j=journal
         self.symbol=symbol
         self.initial=equity
         self.spec=dict(point_value=point_value,quantity_step=quantity_step,min_quantity=min_quantity,max_quantity=max_quantity,cost_per_unit=cost_per_unit)
         self.limits=limits
+        self.linear_fee_rate=linear_fee_rate
+        self.slippage_points=slippage_points
+        if linear_fee_rate is not None:
+            estimate_linear_cost(entry=1,exit=1,point_value=point_value,taker_rate=linear_fee_rate,slippage_points=slippage_points)
         self.position=None
         self.closed=[]
         self.used=set()
@@ -40,9 +45,12 @@ class Paper:
         if reason is None:
             return None
         gross=sign*(price-p["entry"])
-        net_points=gross-p["cost_per_unit"]/p["point_value"]
+        actual_cost=p["cost_per_unit"]
+        if p.get("linear_fee_rate") is not None:
+            actual_cost=float(estimate_linear_cost(entry=p["entry"],exit=price,point_value=p["point_value"],taker_rate=p["linear_fee_rate"],slippage_points=p["slippage_points"])["cost_per_unit"])
+        net_points=gross-actual_cost/p["point_value"]
         result=dict(p,exit=price,exit_ts=now,reason=reason,gross_points=gross,
-                    net_points=net_points,net=net_points*p["point_value"]*p["quantity"])
+                    realized_cost_per_unit=actual_cost,net_points=net_points,net=net_points*p["point_value"]*p["quantity"])
         self.j.append(self.symbol,"paper_exit",ts,result,observed_ts=now,source_id=p["candidate_id"])
         self.closed.append(result)
         self.position=None
@@ -63,20 +71,28 @@ class Paper:
             if p["net"]>=0: break
             streak+=1
         entries=sum(self.day(p["ts"])==today for p in self.closed)
+        spec=dict(self.spec)
+        if self.linear_fee_rate is not None:
+            try:
+                entry=quote["ask"] if candidate["side"]=="BUY" else quote["bid"]
+                worst_exit=max(candidate["target_reference"],candidate["stop_reference"])
+                spec["cost_per_unit"]=max(spec["cost_per_unit"],float(estimate_linear_cost(entry=entry,exit=worst_exit,point_value=spec["point_value"],taker_rate=self.linear_fee_rate,slippage_points=self.slippage_points)["cost_per_unit"]))
+            except (KeyError,TypeError,ValueError,ArithmeticError):
+                return {"allowed":False,"reason":"invalid dynamic cost estimate"}
         decision=assess(candidate=candidate,quote=quote,now=now,equity=equity,
                         day_start_equity=equity-sum(p["net"] for p in daily),
                         realized_net=sum(p["net"] for p in daily),
                         realized_points=sum(p["net_points"] for p in daily),
                         trades_today=entries,consecutive_losses=streak,
                         last_exit_ts=self.closed[-1]["exit_ts"] if self.closed else None,
-                        open_position=self.position is not None,limits=self.limits,**self.spec)
+                        open_position=self.position is not None,limits=self.limits,**spec)
         self.j.append(self.symbol,"risk",quote["ts"],dict(decision,candidate_id=ident),observed_ts=now)
         if not decision["allowed"]:
             return decision
         p=dict(candidate_id=ident,side=candidate["side"],entry=decision["entry_reference"],
                stop=candidate["stop_reference"],target=candidate["target_reference"],
                quantity=decision["quantity"],ts=now,point_value=self.spec["point_value"],
-               cost_per_unit=self.spec["cost_per_unit"])
+               cost_per_unit=spec["cost_per_unit"],linear_fee_rate=self.linear_fee_rate,slippage_points=self.slippage_points)
         self.j.append(self.symbol,"paper_entry",quote["ts"],p,observed_ts=now,source_id=ident)
         self.position=p
         self.used.add(ident)
