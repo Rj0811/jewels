@@ -8,6 +8,7 @@ from delta_feed import timestamp, URL, SYMBOL
 from journal import Journal
 from pipeline import Pipeline
 from paper import Paper
+from assistant import explain
 
 class Runtime:
     def __init__(self,journal,symbol,tick,paper=None):
@@ -90,6 +91,9 @@ class Runtime:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
                                 snapshot["paper_position"]=self.paper.position
+                            report=explain(snapshot)
+                            report["observed_ts"]=now
+                            self.emit("intelligence",now,report,now)
                             print(json.dumps(snapshot,allow_nan=False),flush=True)
                             last=now
                         delay=1
