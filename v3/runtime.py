@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import logging
+import heapq
 import math
 import time
 from decimal import Decimal
@@ -27,6 +28,9 @@ class Runtime:
         self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
         self.pending={}
+        self.trade_buffer=[]
+        self.trade_serial=0
+        self.trade_window=1.0
         self.tick=Decimal(str(tick))
         self.last_market_ts={}
         self.last_book_receipt=None
@@ -46,13 +50,34 @@ class Runtime:
         return True
     def reset(self):
         self.pending.clear()
+        self.trade_buffer.clear()
         self.pending_entry=None
         self.last_market_ts.clear()
         self.last_book_receipt=None
         self.last_book=None
         now=time.time()
         self.emit("feed_reset",now,{},now)
+    def flush_trades(self,now):
+        while self.trade_buffer and self.trade_buffer[0][0]<=now-self.trade_window:
+            _,_,msg=heapq.heappop(self.trade_buffer)
+            self._handle(msg,now)
     def handle(self,msg,now):
+        if msg.get('type')=='trades' and msg.get('sy')==self.symbol:
+            ts=timestamp(msg['t'])
+            if not math.isfinite(ts) or not 0<=now-ts<=30:
+                raise ValueError('invalid market timestamp')
+            previous=self.last_market_ts.get('all_trades')
+            if previous is not None and ts<previous:
+                raise ValueError('trade arrived beyond reorder window')
+            if len(self.trade_buffer)>=10000:
+                raise ValueError('trade reorder buffer overflow')
+            self.trade_serial+=1
+            heapq.heappush(self.trade_buffer,(ts,self.trade_serial,dict(msg)))
+            self.flush_trades(now)
+            return
+        self.flush_trades(now)
+        self._handle(msg,now)
+    def _handle(self,msg,now):
         if msg.get("type")=="trades":
             role={"m":"maker","t":"taker"}[msg["r"]]
             msg=dict(symbol=msg["sy"],type="all_trades",timestamp=msg["t"],buyer_role=role,price=msg["p"],size=msg["s"],trade_id=None,public_trade=True)
