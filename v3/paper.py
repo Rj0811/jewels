@@ -1,5 +1,6 @@
 """Persistent paper execution. No exchange order endpoints."""
 import math
+from decimal import Decimal
 from datetime import datetime, timezone
 from risk import assess, Limits
 from costs import estimate_linear_cost
@@ -29,6 +30,10 @@ class Paper:
                 if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
                     raise ValueError("unmatched pending exit")
                 self.position=dict(self.position,pending_exit=p["reason"])
+            elif e["kind"]=="paper_partial_exit":
+                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
+                    raise ValueError("unmatched partial exit")
+                self.position=dict(self.position,remaining=p["remaining"],exit_legs=p["exit_legs"],last_fill_ts=p["last_fill_ts"])
             elif e["kind"]=="paper_exit":
                 if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
                     raise ValueError("unmatched journal exit")
@@ -42,7 +47,7 @@ class Paper:
         if not all(math.isfinite(x) for x in (bid,ask,ts,now)) or not 0<bid<=ask or not 0<=now-ts<=5:
             return None
         p=self.position
-        if not p or ts<=p["ts"]:
+        if not p or ts<=max(p["ts"],p.get("last_fill_ts",0)):
             return None
         sign=1 if p["side"]=="BUY" else -1
         price=bid if sign==1 else ask
@@ -55,11 +60,14 @@ class Paper:
             p=dict(p,pending_exit=reason)
             self.position=p
         fill=None
+        remaining=Decimal(str(p.get("remaining",p["quantity"])))
+        filled=remaining
         if p.get("depth_required"):
             if book is None:
                 return None
-            fill=simulate_fill("SELL" if sign==1 else "BUY",p["quantity"],book["buy"],book["sell"])
-            if not fill["complete"]:
+            fill=simulate_fill("SELL" if sign==1 else "BUY",remaining,book["buy"],book["sell"])
+            filled=Decimal(fill["filled"])
+            if filled<=0:
                 return None
             price=float(fill["average_price"])
         gross=sign*(price-p["entry"])
@@ -67,8 +75,21 @@ class Paper:
         if p.get("linear_fee_rate") is not None:
             actual_cost=float(estimate_linear_cost(entry=p["entry"],exit=price,point_value=p["point_value"],taker_rate=p["linear_fee_rate"],slippage_points=p["slippage_points"])["cost_per_unit"])
         net_points=gross-actual_cost/p["point_value"]
-        result=dict(p,exit_fill=fill,exit=price,exit_ts=now,reason=reason,gross_points=gross,
-                    realized_cost_per_unit=actual_cost,net_points=net_points,net=net_points*p["point_value"]*p["quantity"])
+        legs=list(p.get("exit_legs",[]))
+        legs.append(dict(quantity=str(filled),price=price,cost_per_unit=actual_cost,ts=now,fill=fill))
+        remaining-=filled
+        if remaining>0:
+            state=dict(candidate_id=p["candidate_id"],remaining=str(remaining),exit_legs=legs,last_fill_ts=ts)
+            self.j.append(self.symbol,"paper_partial_exit",ts,state,observed_ts=now,source_id=f'{p["candidate_id"]}:{ts}')
+            self.position=dict(p,**state)
+            return None
+        total=float(p["quantity"])
+        price=sum(float(l["quantity"])*l["price"] for l in legs)/total
+        actual_cost=sum(float(l["quantity"])*l["cost_per_unit"] for l in legs)/total
+        gross=sign*(price-p["entry"])
+        net_points=gross-actual_cost/p["point_value"]
+        result=dict(p,remaining="0",exit_legs=legs,exit_fill=fill,exit=price,exit_ts=now,reason=reason,gross_points=gross,
+                    realized_cost_per_unit=actual_cost,net_points=net_points,net=net_points*p["point_value"]*total)
         self.j.append(self.symbol,"paper_exit",ts,result,observed_ts=now,source_id=p["candidate_id"])
         self.closed.append(result)
         self.position=None
