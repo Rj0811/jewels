@@ -30,6 +30,7 @@ class Runtime:
         self.tick=Decimal(str(tick))
         self.last_market_ts={}
         self.last_book_receipt=None
+        self.last_book=None
         self.paper=paper
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
@@ -43,6 +44,7 @@ class Runtime:
         self.pending.clear()
         self.last_market_ts.clear()
         self.last_book_receipt=None
+        self.last_book=None
         now=time.time()
         self.emit("feed_reset",now,{},now)
     def handle(self,msg,now):
@@ -70,9 +72,10 @@ class Runtime:
             self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"]},now)
             self.last_market_ts[kind]=ts
             self.last_book_receipt=now
+            self.last_book={"buy":msg["buy"],"sell":msg["sell"]}
             if self.paper:
                 e=self.pipeline.engine
-                self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
+                self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
             return
         role=msg["buyer_role"]
         if role not in ("maker","taker") or (msg.get("trade_id") is None and not msg.get("public_trade")):
@@ -129,8 +132,8 @@ class Runtime:
                                 if ident not in self.recorded_candidates:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     self.recorded_candidates.add(ident)
-                                if self.paper:
-                                    snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
+                                if self.paper and self.last_book is not None and 0<=now-self.last_book_receipt<=5:
+                                    snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
                             if self.paper:
                                 snapshot["paper_position"]=self.paper.position
                             report=explain(snapshot)
