@@ -4,6 +4,8 @@ import asyncio
 import json
 import logging
 import time
+from decimal import Decimal
+from contracts import discover
 from delta_feed import timestamp, SYMBOL
 URL='wss://public-socket.india.delta.exchange'
 from journal import Journal
@@ -122,13 +124,19 @@ class Runtime:
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--symbol",default=SYMBOL)
-    p.add_argument("--tick",type=float,required=True)
+    p.add_argument("--tick",type=Decimal,help="Optional assertion against exchange tick size")
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--paper-config",help="Explicit paper account and contract JSON; omitted means research only")
     p.add_argument("--target",type=float,default=10.0)
     p.add_argument("--stop",type=float,default=5.0)
     p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
     a=p.parse_args()
+    contract=discover(a.symbol)
+    tick=Decimal(contract['tick_size'])
+    if a.tick is not None and a.tick!=tick:
+        p.error('configured tick does not match exchange contract')
+    logging.info('Verified contract %s tick=%s',a.symbol,tick)
+    a.tick=float(tick)
     with Journal(a.db) as j:
         paper=None
         if a.paper_config:
