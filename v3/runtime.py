@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import time
 from decimal import Decimal
 from contracts import discover
@@ -21,6 +22,9 @@ class Runtime:
         self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
         self.pending={}
+        self.tick=Decimal(str(tick))
+        self.last_market_ts={}
+        self.last_book_receipt=None
         self.paper=paper
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
@@ -32,6 +36,8 @@ class Runtime:
         return True
     def reset(self):
         self.pending.clear()
+        self.last_market_ts.clear()
+        self.last_book_receipt=None
         now=time.time()
         self.emit("feed_reset",now,{},now)
     def handle(self,msg,now):
@@ -46,8 +52,19 @@ class Runtime:
         if kind not in ("all_trades","l2_orderbook"):
             return
         ts=timestamp(msg["timestamp"])
+        if not math.isfinite(ts) or not 0<=now-ts<=30:
+            raise ValueError("invalid market timestamp")
+        previous=self.last_market_ts.get(kind)
+        if previous is not None and (ts<previous or (kind=="l2_orderbook" and ts==previous)):
+            raise ValueError("out-of-order market event")
+        if self.last_book_receipt is not None and now-self.last_book_receipt>10:
+            raise ValueError("book continuity lost")
         if kind=="l2_orderbook":
+            self.pipeline.depth._levels(msg["buy"])
+            self.pipeline.depth._levels(msg["sell"])
             self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"]},now)
+            self.last_market_ts[kind]=ts
+            self.last_book_receipt=now
             if self.paper:
                 e=self.pipeline.engine
                 self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
@@ -55,10 +72,15 @@ class Runtime:
         role=msg["buyer_role"]
         if role not in ("maker","taker") or (msg.get("trade_id") is None and not msg.get("public_trade")):
             raise ValueError("unverified trade fields")
-        price=float(msg["price"])
+        raw_price=Decimal(str(msg["price"]))
+        size=float(msg["size"])
+        if not raw_price.is_finite() or raw_price<=0 or raw_price%self.tick!=0 or not math.isfinite(size) or size<=0:
+            raise ValueError("invalid or off-tick trade")
+        price=float(raw_price)
         if not self.emit("trade",ts,{"price":price,"size":float(msg["size"]),
                          "side":"buy" if role=="taker" else "sell"},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
             return
+        self.last_market_ts[kind]=ts
         for interval in (60,300):
             start=int(ts//interval)*interval
             old=self.pending.get(interval)
