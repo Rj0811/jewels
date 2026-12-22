@@ -1,0 +1,66 @@
+"""Read-only local API for the V3 journal. No trading or mutation routes."""
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit, parse_qs
+
+def read_events(path,symbol,kind=None,limit=100):
+    if not 1<=limit<=1000:
+        raise ValueError("limit must be 1..1000")
+    uri=Path(path).resolve().as_uri()+"?mode=ro"
+    with sqlite3.connect(uri,uri=True,timeout=2) as db:
+        sql="SELECT seq,kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=?"
+        args=[symbol]
+        if kind:
+            sql+=" AND kind=?"
+            args.append(kind)
+        rows=db.execute(sql+" ORDER BY seq DESC LIMIT ?",[*args,limit]).fetchall()
+    return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
+            for s,k,t,o,p in reversed(rows)]
+
+def handler(path,symbol):
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self,status,data):
+            raw=json.dumps(data,allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Length",str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        def do_GET(self):
+            url=urlsplit(self.path)
+            try:
+                q=parse_qs(url.query)
+                limit=int(q.get("limit",["100"])[0])
+                routes={"/events":None,"/candles":"bar","/trades":"trade",
+                        "/book":"book","/candidates":"candidate","/risk":"risk",
+                        "/paper/exits":"paper_exit","/paper/entries":"paper_entry"}
+                if url.path=="/health":
+                    events=read_events(path,symbol,limit=1)
+                    self.reply(200,{"mode":"paper","symbol":symbol,"database_readable":True,
+                                    "last_event":events[-1] if events else None,
+                                    "feed_verified":False})
+                elif url.path in routes:
+                    self.reply(200,{"symbol":symbol,"events":read_events(path,symbol,routes[url.path],limit)})
+                else:
+                    self.reply(404,{"error":"unknown route"})
+            except ValueError:
+                self.reply(400,{"error":"invalid request"})
+            except sqlite3.Error:
+                self.reply(503,{"error":"journal unavailable"})
+    return Handler
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--db",default="jewels-v3.sqlite")
+    p.add_argument("--symbol",default="XAUTUSD")
+    p.add_argument("--port",type=int,default=8765)
+    a=p.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol)) as server:
+        server.serve_forever()
+if __name__=="__main__":
+    main()
