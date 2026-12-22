@@ -7,13 +7,15 @@ import time
 from delta_feed import timestamp, URL, SYMBOL
 from journal import Journal
 from pipeline import Pipeline
+from paper import Paper
 
 class Runtime:
-    def __init__(self,journal,symbol,tick):
+    def __init__(self,journal,symbol,tick,paper=None):
         self.journal=journal
         self.pipeline=Pipeline(symbol,tick)
         self.symbol=symbol
         self.pending={}
+        self.paper=paper
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
         if seq is None:
@@ -34,6 +36,9 @@ class Runtime:
         ts=timestamp(msg["timestamp"])
         if kind=="l2_orderbook":
             self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"]},now)
+            if self.paper:
+                e=self.pipeline.engine
+                self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
             return
         role=msg["buyer_role"]
         if role not in ("maker","taker") or msg.get("trade_id") is None:
@@ -77,7 +82,15 @@ class Runtime:
                         now=time.time()
                         self.handle(msg,now)
                         if now-last>=5:
-                            print(json.dumps(self.pipeline.snapshot(),allow_nan=False),flush=True)
+                            snapshot=self.pipeline.snapshot()
+                            if self.paper:
+                                e=self.pipeline.engine
+                                candidate=snapshot["candidate"]
+                                if candidate and e.quote_ts is not None and 0<=now-candidate["observed_ts"]<=5:
+                                    self.emit("candidate",candidate["trigger_ts"],candidate,now)
+                                    snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
+                                snapshot["paper_position"]=self.paper.position
+                            print(json.dumps(snapshot,allow_nan=False),flush=True)
                             last=now
                         delay=1
             except asyncio.CancelledError:
@@ -94,8 +107,13 @@ def main():
     p.add_argument("--symbol",default=SYMBOL)
     p.add_argument("--tick",type=float,required=True)
     p.add_argument("--db",default="jewels-v3.sqlite")
+    p.add_argument("--paper-config",help="Explicit paper account and contract JSON; omitted means research only")
     a=p.parse_args()
     with Journal(a.db) as j:
-        asyncio.run(Runtime(j,a.symbol,a.tick).run())
+        paper=None
+        if a.paper_config:
+            with open(a.paper_config,encoding="utf-8") as f:
+                paper=Paper(j,a.symbol,**json.load(f))
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper).run())
 if __name__=="__main__":
     main()
