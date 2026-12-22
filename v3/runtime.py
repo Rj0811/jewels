@@ -19,6 +19,10 @@ class Runtime:
         self.journal=journal
         if paper:
             cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
+        if not all(math.isfinite(v) for v in (target,stop,cost_points)) or target<=0 or stop<=0 or cost_points<0:
+            raise ValueError('invalid target, stop or cost')
+        if (target-cost_points)/(stop+cost_points)<2:
+            raise ValueError('incompatible target, stop and costs: minimum net reward/risk is 2')
         self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
         self.pending={}
