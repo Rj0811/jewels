@@ -83,7 +83,7 @@ class Pipeline:
             result["reason"]="warming up or stale quote"
             return result
         trades=list(self.engine.trades)
-        if not trades or len(trades)>=self.engine.trades.maxlen or trades[0].ts>now-self.profile_seconds+5:
+        if not trades or len(trades)>=self.engine.trades.maxlen or trades[0].ts>now-self.profile_seconds+30:
             result["reason"]="insufficient retained trade coverage"
             return result
         r=classify(self.bars[60],now)
