@@ -1,0 +1,17 @@
+name: JEWELS V3 tests
+on:
+  push:
+    branches: [jewels-v3-clean]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q v3
+      - run: python -m unittest discover -s v3 -p 'test_*.py' -v
