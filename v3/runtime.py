@@ -6,6 +6,7 @@ import logging
 import heapq
 import math
 import time
+from clock import market_time, ClockMonitor
 from decimal import Decimal
 from contracts import discover
 from costs import estimate_linear_cost
@@ -31,6 +32,7 @@ class Runtime:
         self.trade_buffer=[]
         self.trade_serial=0
         self.trade_window=1.0
+        self.clock=ClockMonitor()
         self.tick=Decimal(str(tick))
         self.last_market_ts={}
         self.last_book_receipt=None
@@ -49,6 +51,7 @@ class Runtime:
                                   observed_ts=now,payload=payload))
         return True
     def reset(self):
+        self.clock.reset()
         self.pending.clear()
         self.trade_buffer.clear()
         self.pending_entry=None
@@ -64,8 +67,7 @@ class Runtime:
     def handle(self,msg,now):
         if msg.get('type')=='trades' and msg.get('sy')==self.symbol:
             ts=timestamp(msg['t'])
-            if not math.isfinite(ts) or not 0<=now-ts<=30:
-                raise ValueError('invalid market timestamp')
+            market_time(ts,now)
             previous=self.last_market_ts.get('all_trades')
             if previous is not None and ts<previous:
                 raise ValueError('trade arrived beyond reorder window')
@@ -89,18 +91,19 @@ class Runtime:
         if kind not in ("all_trades","l2_orderbook"):
             return
         ts=timestamp(msg["timestamp"])
-        if not math.isfinite(ts) or not 0<=now-ts<=30:
-            raise ValueError("invalid market timestamp")
+        timing=market_time(ts,now)
+        raw_ts=ts
+        ts=timing["effective_ts"]
         previous=self.last_market_ts.get(kind)
-        if previous is not None and (ts<previous or (kind=="l2_orderbook" and ts==previous)):
+        if previous is not None and (raw_ts<previous or (kind=="l2_orderbook" and raw_ts==previous)):
             raise ValueError("out-of-order market event")
         if self.last_book_receipt is not None and now-self.last_book_receipt>10:
             raise ValueError("book continuity lost")
         if kind=="l2_orderbook":
             self.pipeline.depth._levels(msg["buy"])
             self.pipeline.depth._levels(msg["sell"])
-            self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"]},now)
-            self.last_market_ts[kind]=ts
+            self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"],"source_exchange_ts":raw_ts},now)
+            self.last_market_ts[kind]=raw_ts
             self.last_book_receipt=now
             self.last_book={"buy":msg["buy"],"sell":msg["sell"]}
             if self.paper:
@@ -123,9 +126,9 @@ class Runtime:
             raise ValueError("invalid or off-tick trade")
         price=float(raw_price)
         if not self.emit("trade",ts,{"price":price,"size":float(msg["size"]),
-                         "side":"buy" if role=="taker" else "sell"},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
+                         "side":"buy" if role=="taker" else "sell","source_exchange_ts":raw_ts},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
             return
-        self.last_market_ts[kind]=ts
+        self.last_market_ts[kind]=raw_ts
         for interval in (60,300):
             start=int(ts//interval)*interval
             old=self.pending.get(interval)
@@ -159,6 +162,7 @@ class Runtime:
                         if msg.get("type")=="error" or msg.get("action")=="error":
                             raise ValueError("subscription rejected")
                         now=time.time()
+                        self.clock.observe(now,time.monotonic())
                         self.handle(msg,now)
                         if now-last>=5:
                             snapshot=self.pipeline.snapshot()
