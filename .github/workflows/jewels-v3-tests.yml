@@ -13,5 +13,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m compileall -q v3
-      - run: python -m unittest discover -s v3 -p 'test_*.py' -v
+      - name: Compile and test
+        shell: bash
+        run: |
+          set +e
+          python -m compileall -q v3 > v3-test-results.txt 2>&1
+          compile_status=$?
+          python -m unittest discover -s v3 -p 'test_*.py' -v >> v3-test-results.txt 2>&1
+          test_status=$?
+          cat v3-test-results.txt
+          cat v3-test-results.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$compile_status" -ne 0 ] || [ "$test_status" -ne 0 ]; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-test-results
+          path: v3-test-results.txt
