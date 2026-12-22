@@ -4,7 +4,7 @@ import json
 import math
 import time
 
-KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","feed_reset","intelligence"}
+KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","paper_exit_pending","feed_reset","intelligence"}
 
 class Journal:
     def __init__(self,path):
