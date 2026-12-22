@@ -34,7 +34,7 @@ async def probe(symbol, seconds, db=':memory:'):
                         runtime.flush_trades(time.time())
                     except Exception as exc:
                         errors[str(exc)]+=1
-                        runtime.reset()
+                        runtime.reset('feed_interrupted')
                     continue
                 msg=json.loads(raw)
                 if not isinstance(msg,dict):
@@ -49,6 +49,7 @@ async def probe(symbol, seconds, db=':memory:'):
                     break
                 try:
                     now=time.time()
+                    runtime.clock.observe(now,time.monotonic())
                     runtime.handle(msg,now)
                     if kind in ('trades','ob_l2'):
                         previous[kind]=msg
@@ -66,7 +67,7 @@ async def probe(symbol, seconds, db=':memory:'):
                     errors[type(exc).__name__+": "+str(exc)]+=1
                     if len(rejected)<20:
                         rejected.append(dict(error=str(exc),received_at=time.time(),message=msg,previous_same_type=previous.get(kind),last_market_ts=dict(runtime.last_market_ts)))
-                    runtime.reset()
+                    runtime.reset('feed_interrupted')
                     previous.clear()
             pending_at_end=len(runtime.trade_buffer)
             await asyncio.sleep(runtime.trade_window)
