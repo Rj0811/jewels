@@ -16,7 +16,7 @@ from paper import Paper
 from assistant import explain
 
 class Runtime:
-    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0):
+    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25):
         self.journal=journal
         if paper:
             cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
@@ -32,6 +32,10 @@ class Runtime:
         self.last_book_receipt=None
         self.last_book=None
         self.paper=paper
+        if not math.isfinite(entry_latency_seconds) or not 0<=entry_latency_seconds<5:
+            raise ValueError('invalid entry latency')
+        self.entry_latency_seconds=entry_latency_seconds
+        self.pending_entry=None
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
@@ -42,6 +46,7 @@ class Runtime:
         return True
     def reset(self):
         self.pending.clear()
+        self.pending_entry=None
         self.last_market_ts.clear()
         self.last_book_receipt=None
         self.last_book=None
@@ -76,6 +81,13 @@ class Runtime:
             if self.paper:
                 e=self.pipeline.engine
                 self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
+                if self.pending_entry:
+                    candidate,ready=self.pending_entry
+                    if now-candidate["observed_ts"]>5:
+                        self.pending_entry=None
+                    elif ts>=ready and 0<=now-ts<=5:
+                        self.pending_entry=None
+                        self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
             return
         role=msg["buyer_role"]
         if role not in ("maker","taker") or (msg.get("trade_id") is None and not msg.get("public_trade")):
@@ -132,8 +144,9 @@ class Runtime:
                                 if ident not in self.recorded_candidates:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     self.recorded_candidates.add(ident)
-                                if self.paper and self.last_book is not None and 0<=now-self.last_book_receipt<=5:
-                                    snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
+                                if self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5:
+                                    self.pending_entry=(dict(candidate),now+self.entry_latency_seconds)
+                                    snapshot["risk"]={"allowed":False,"reason":"pending simulated entry latency"}
                             if self.paper:
                                 snapshot["paper_position"]=self.paper.position
                             report=explain(snapshot)
@@ -160,6 +173,7 @@ def main():
     p.add_argument("--target",type=float,default=10.0)
     p.add_argument("--stop",type=float,default=5.0)
     p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
+    p.add_argument("--entry-latency",type=float,default=.25)
     a=p.parse_args()
     contract=discover(a.symbol)
     tick=Decimal(contract['tick_size'])
@@ -189,6 +203,6 @@ def main():
                 config["slippage_points"]=float(estimate.get("slippage_points",0))
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
             paper=Paper(j,a.symbol,**config)
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points).run())
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency).run())
 if __name__=="__main__":
     main()
