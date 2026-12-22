@@ -14,6 +14,9 @@ async def probe(symbol, seconds):
     counts=Counter()
     errors=Counter()
     samples={}
+    rejected=[]
+    previous={}
+    timing={}
     with Journal(":memory:") as j:
         runtime=Runtime(j,symbol,float(contract["tick_size"]))
         async with websockets.connect(URL,open_timeout=15) as ws:
@@ -38,13 +41,29 @@ async def probe(symbol, seconds):
                     errors["subscription error"]+=1
                     break
                 try:
-                    runtime.handle(msg,time.time())
+                    now=time.time()
+                    runtime.handle(msg,now)
+                    if kind in ('trades','ob_l2'):
+                        previous[kind]=msg
+                        from delta_feed import timestamp
+                        for field in ('t','ts','lts'):
+                            if field in msg:
+                                age=now-timestamp(msg[field])
+                                key=kind+'.'+field
+                                stat=timing.setdefault(key,dict(count=0,min_age=age,max_age=age,sum_age=0.0))
+                                stat['count']+=1
+                                stat['min_age']=min(stat['min_age'],age)
+                                stat['max_age']=max(stat['max_age'],age)
+                                stat['sum_age']+=age
                 except Exception as exc:
                     errors[type(exc).__name__+": "+str(exc)]+=1
+                    if len(rejected)<20:
+                        rejected.append(dict(error=str(exc),received_at=time.time(),message=msg,previous_same_type=previous.get(kind),last_market_ts=dict(runtime.last_market_ts)))
                     runtime.reset()
+                    previous.clear()
         accepted=Counter(e["kind"] for e in j.replay(symbol))
     return dict(symbol=symbol,contract=contract,received=dict(counts),
-                accepted=dict(accepted),errors=dict(errors),samples=samples,
+                accepted=dict(accepted),errors=dict(errors),samples=samples,rejected=rejected,timing=timing,
                 basic_feed_check=bool(accepted["trade"] and accepted["book"] and not errors),
                 execution_enabled=False)
 
