@@ -17,6 +17,7 @@ class Runtime:
         self.symbol=symbol
         self.pending={}
         self.paper=paper
+        self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
         if seq is None:
@@ -84,12 +85,16 @@ class Runtime:
                         self.handle(msg,now)
                         if now-last>=5:
                             snapshot=self.pipeline.snapshot()
-                            if self.paper:
-                                e=self.pipeline.engine
-                                candidate=snapshot["candidate"]
-                                if candidate and e.quote_ts is not None and 0<=now-candidate["observed_ts"]<=5:
+                            e=self.pipeline.engine
+                            candidate=snapshot["candidate"]
+                            if candidate and e.quote_ts is not None and 0<=now-candidate["observed_ts"]<=5:
+                                ident=f'{candidate["model"]}:{candidate["side"]}:{candidate["trigger_ts"]}'
+                                if ident not in self.recorded_candidates:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
+                                    self.recorded_candidates.add(ident)
+                                if self.paper:
                                     snapshot["risk"]=self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now)
+                            if self.paper:
                                 snapshot["paper_position"]=self.paper.position
                             report=explain(snapshot)
                             report["observed_ts"]=now
