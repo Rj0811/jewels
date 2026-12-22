@@ -58,6 +58,12 @@ def handler(path,symbol):
                     self.reply(200,{"mode":"paper","symbol":symbol,"database_readable":True,
                                     "last_event":events[-1] if events else None,
                                     "feed_verified":False})
+                elif url.path=="/intelligence":
+                    events=read_events(path,symbol,"intelligence",1)
+                    resets=read_events(path,symbol,"feed_reset",1)
+                    e=events[-1] if events else None
+                    fresh=bool(e and 0<=time.time()-e["observed_ts"]<=15 and (not resets or e["seq"]>resets[-1]["seq"]))
+                    self.reply(200,{"fresh":fresh,"report":e["payload"] if fresh else None,"decision":"WAIT"})
                 elif url.path=="/overlays":
                     now=time.time()
                     events=read_events(path,symbol,"bar",1000)
