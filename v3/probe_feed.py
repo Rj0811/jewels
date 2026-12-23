@@ -27,12 +27,21 @@ async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
         interruptions=0
         connected_seconds=0.0
         backoff=1.0
+        discarded_buffered_trades=0
+        def reset_interrupted():
+            nonlocal discarded_buffered_trades
+            discarded_buffered_trades+=len(runtime.trade_buffer)
+            runtime.reset('feed_interrupted')
+            previous.clear()
+
         pending_at_end=0
         pending_after_drain=0
         while time.monotonic()<deadline:
             connected_at=None
             try:
                 async with websockets.connect(URL,open_timeout=15) as ws:
+                    connected_at=time.monotonic()
+                    connections+=1
                     await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
                         {"name":"trades","symbols":[symbol]},
                         {"name":"ob_l2","symbols":[symbol]}]}}))
@@ -44,7 +53,7 @@ async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
                                 runtime.flush_trades(time.time())
                             except Exception as exc:
                                 errors[str(exc)]+=1
-                                runtime.reset('feed_interrupted')
+                                reset_interrupted()
                             continue
                         msg=json.loads(raw)
                         if not isinstance(msg,dict):
@@ -77,21 +86,24 @@ async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
                             errors[type(exc).__name__+": "+str(exc)]+=1
                             if len(rejected)<20:
                                 rejected.append(dict(error=str(exc),received_at=time.time(),message=msg,previous_same_type=previous.get(kind),last_market_ts=dict(runtime.last_market_ts)))
-                            runtime.reset('feed_interrupted')
-                            previous.clear()
+                            reset_interrupted()
                     pending_at_end=len(runtime.trade_buffer)
                     await asyncio.sleep(runtime.trade_window)
                     try:
                         runtime.flush_trades(time.time())
                     except Exception as exc:
                         errors[str(exc)]+=1
-                    pending_after_drain=len(runtime.trade_buffer)
+                        pending_after_drain=len(runtime.trade_buffer)
+                        reset_interrupted()
+                    else:
+                        pending_after_drain=len(runtime.trade_buffer)
+                        if pending_after_drain:
+                            reset_interrupted()
                 break
             except (OSError, asyncio.TimeoutError, websockets.exceptions.ConnectionClosed, RuntimeError) as exc:
                 interruptions+=1
                 errors[type(exc).__name__+": "+str(exc)]+=1
-                runtime.reset('feed_interrupted')
-                previous.clear()
+                reset_interrupted()
             finally:
                 if connected_at is not None:
                     connected_seconds+=max(0,min(time.monotonic(),deadline)-connected_at)
@@ -107,9 +119,9 @@ async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
                 latency["sum_seconds"]+=lag
                 latency["max_seconds"]=max(latency["max_seconds"],lag)
         latency["mean_seconds"]=latency["sum_seconds"]/latency["count"] if latency["count"] else None
-    return dict(symbol=symbol,connections=connections,interruptions=interruptions,connected_seconds=connected_seconds,elapsed_seconds=time.monotonic()-started,contract=contract,db=db,trade_window=trade_window,buffer_latency=latency,pending_at_end=pending_at_end,pending_after_drain=pending_after_drain,received=dict(counts),
+    return dict(symbol=symbol,connections=connections,interruptions=interruptions,connected_seconds=connected_seconds,discarded_buffered_trades=discarded_buffered_trades,elapsed_seconds=time.monotonic()-started,contract=contract,db=db,trade_window=trade_window,buffer_latency=latency,pending_at_end=pending_at_end,pending_after_drain=pending_after_drain,received=dict(counts),
                 accepted=dict(accepted),errors=dict(errors),samples=samples,rejected=rejected,timing=timing,
-                basic_feed_check=bool(accepted["trade"] and accepted["book"] and not errors and not pending_after_drain and accepted["trade"]==counts["trades"] and accepted["book"]==counts["ob_l2"]),
+                basic_feed_check=bool(accepted["trade"] and accepted["book"] and not errors and not discarded_buffered_trades and not pending_after_drain and accepted["trade"]==counts["trades"] and accepted["book"]==counts["ob_l2"]),
                 execution_enabled=False)
 
 def main():

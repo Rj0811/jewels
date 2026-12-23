@@ -38,6 +38,9 @@ class RecorderTests(unittest.IsolatedAsyncioTestCase):
             path=Path(tmp)/"feed.sqlite"
             report=await self.record(path)
             self.assertTrue(report["basic_feed_check"])
+            self.assertEqual(report["connections"],1)
+            self.assertGreater(report["connected_seconds"],0)
+            self.assertEqual(report["discarded_buffered_trades"],0)
             self.assertEqual(report["pending_at_end"],1)
             self.assertEqual(report["pending_after_drain"],0)
             with Journal(str(path)) as j:
@@ -66,3 +69,24 @@ class RecorderTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(report["errors"])
         self.assertEqual(report["accepted"].get("trade",0),0)
         self.assertEqual(report["received"]["trades"],1)
+
+    async def test_disconnect_counts_buffered_loss(self):
+        class DroppingSocket(Socket):
+            async def recv(self):
+                if self.messages:
+                    return await super().recv()
+                raise OSError("connection lost")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"feed.sqlite"
+            with patch("probe_feed.discover",return_value={"tick_size":"1"}), patch("websockets.connect",side_effect=[DroppingSocket(),Socket()]):
+                report=await probe("X",1.2,str(path),trade_window=.5)
+            with Journal(path) as j:
+                resets=[e["payload"] for e in j.replay("X") if e["kind"]=="feed_reset"]
+            self.assertEqual([p["discarded_buffered_trades"] for p in resets],[0,1])
+        self.assertEqual(report["connections"],2)
+        self.assertEqual(report["interruptions"],1)
+        self.assertEqual(report["discarded_buffered_trades"],1)
+        self.assertGreater(report["connected_seconds"],0)
+        self.assertEqual(report["received"]["trades"],2)
+        self.assertEqual(report["accepted"]["trade"],1)
+        self.assertFalse(report["basic_feed_check"])

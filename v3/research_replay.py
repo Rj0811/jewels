@@ -2,23 +2,64 @@
 import argparse
 import json
 from collections import Counter
-from audit import audit
-from journal import Journal
+from audit import audit_connection
+from contextlib import closing
+from pathlib import Path
+import sqlite3
 from pipeline import Pipeline
 from validate import validate
 import math
 
-def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None):
-    if cadence<=0:
+def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False):
+    if not math.isfinite(cadence) or cadence<=0:
         raise ValueError("invalid cadence")
     if (cutoff is None)!=(cost_points is None):
         raise ValueError("cutoff and cost_points must be supplied together")
     if cutoff is not None and (not math.isfinite(cutoff) or not math.isfinite(cost_points) or cost_points<0):
         raise ValueError("invalid evaluation settings")
+    uri=Path(path).resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True)) as db:
+        db.execute("BEGIN")
+        quality=audit_connection(db,symbol)
+        if not segments:
+            if not quality["basic_quality_check"]:
+                return dict(eligible=False,audit=quality,execution_enabled=False)
+            return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points)
+
+        # Reset boundaries are explicit journal events, never inferred from gaps.
+        # Do not waive any other integrity failure, even between segments.
+        result=dict(eligible=False,audit=quality,segments=[],live_probability=None,
+                    completeness_verified=False,execution_enabled=False)
+        if not quality["sqlite_ok"] or set(quality["issues"])-{"unexpected_reset"}:
+            return result
+        bounds=db.execute("SELECT MIN(seq),MAX(seq) FROM events WHERE symbol=?",(symbol,)).fetchone()
+        if bounds[0] is None:
+            return result
+        first,last=bounds
+        starts=[first]+[seq for (seq,) in db.execute(
+            "SELECT seq FROM events WHERE symbol=? AND kind='feed_reset' AND seq>? ORDER BY seq",
+            (symbol,first))]
+        for start,end in zip(starts,starts[1:]+[last+1]):
+            q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
+            segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
+            if q["basic_quality_check"]:
+                segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points))
+            result["segments"].append(segment)
+        result["eligible"]=any(s["eligible"] for s in result["segments"])
+        result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
+        return result
+
+def _events(db,symbol,start,end):
+    if end is None:
+        end=db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+    for seq,kind,ets,ots,sid,raw,version in db.execute(
+        "SELECT seq,kind,exchange_ts,observed_ts,source_id,payload,schema_version FROM events "
+        "WHERE symbol=? AND seq>=? AND seq<=? ORDER BY seq",(symbol,start,end)):
+        yield dict(seq=seq,symbol=symbol,kind=kind,exchange_ts=ets,observed_ts=ots,
+                   source_id=sid,payload=json.loads(raw),schema_version=version)
+
+def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points):
     evaluation_events=[]
-    quality=audit(path,symbol)
-    if not quality["basic_quality_check"]:
-        return dict(eligible=False,audit=quality,execution_enabled=False)
     pipeline=Pipeline(symbol,tick)
     reasons=Counter()
     models=Counter()
@@ -28,37 +69,40 @@ def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None):
     seen=set()
     last=None
     snapshots=0
-    with Journal(path) as journal:
-        for event in journal.replay(symbol):
-            if event["kind"] not in ("trade","book","quote","bar","feed_reset"):
-                continue
+    for event in _events(db,symbol,start,end):
+        if event["kind"] not in ("trade","book","quote","bar","feed_reset"):
+            continue
+        try:
             pipeline.ingest(event)
-            if cutoff is not None and event['kind'] in ('book','quote','feed_reset'):
-                evaluation_events.append(event)
-            now=event["observed_ts"]
-            if event["kind"]=="feed_reset":
-                last=None
-                continue
-            if last is not None and now-last<cadence:
-                continue
-            last=now
-            snapshot=pipeline.snapshot()
-            snapshots+=1
-            for key,value in snapshot.get("readiness",{}).items():
-                if isinstance(value,bool):
-                    readiness_checked[key]+=1
-                    readiness[key]+=int(value)
-            for reason in snapshot.get("reasons",[]) or [snapshot.get("reason","unspecified")]:
-                reasons[str(reason)]+=1
-            candidate=snapshot.get("candidate")
-            if candidate:
-                key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
-                if key not in seen:
-                    seen.add(key)
-                    candidates.append(candidate)
-                    if cutoff is not None:
-                        evaluation_events.append(dict(kind='candidate',observed_ts=now,payload=candidate))
-                    models[candidate["model"]]+=1
+        except (KeyError,TypeError,ValueError,OverflowError) as exc:
+            return dict(eligible=False,audit=quality,replay_error=str(exc),
+                        failed_seq=event["seq"],execution_enabled=False)
+        if cutoff is not None and event['kind'] in ('book','quote','feed_reset'):
+            evaluation_events.append(event)
+        now=event["observed_ts"]
+        if event["kind"]=="feed_reset":
+            last=None
+            continue
+        if last is not None and now-last<cadence:
+            continue
+        last=now
+        snapshot=pipeline.snapshot()
+        snapshots+=1
+        for key,value in snapshot.get("readiness",{}).items():
+            if isinstance(value,bool):
+                readiness_checked[key]+=1
+                readiness[key]+=int(value)
+        for reason in snapshot.get("reasons",[]) or [snapshot.get("reason","unspecified")]:
+            reasons[str(reason)]+=1
+        candidate=snapshot.get("candidate")
+        if candidate:
+            key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
+            if key not in seen:
+                seen.add(key)
+                candidates.append(candidate)
+                if cutoff is not None:
+                    evaluation_events.append(dict(kind='candidate',observed_ts=now,payload=candidate))
+                models[candidate["model"]]+=1
     report=dict(eligible=True,audit=quality,snapshots=snapshots,reasons=dict(reasons),
                 readiness={key:{"passed":readiness[key],"checked":n} for key,n in readiness_checked.items()},
                 models=dict(models),candidates=candidates,live_probability=None,execution_enabled=False)
@@ -74,8 +118,9 @@ def main():
     p.add_argument("--tick",type=float,required=True)
     p.add_argument('--cutoff',type=float)
     p.add_argument('--cost-points',type=float)
+    p.add_argument('--segments',action='store_true',help='Research each reset-delimited segment independently')
     a=p.parse_args()
-    result=replay(a.db,a.symbol,a.tick,cutoff=a.cutoff,cost_points=a.cost_points)
+    result=replay(a.db,a.symbol,a.tick,cutoff=a.cutoff,cost_points=a.cost_points,segments=a.segments)
     print(json.dumps(result,indent=2,allow_nan=False))
     raise SystemExit(0 if result["eligible"] else 1)
 

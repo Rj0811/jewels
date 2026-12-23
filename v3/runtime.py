@@ -55,13 +55,14 @@ class Runtime:
     def reset(self,reason='session_start'):
         self.clock.reset()
         self.pending.clear()
+        discarded_buffered_trades=len(self.trade_buffer)
         self.trade_buffer.clear()
         self.pending_entry=None
         self.last_market_ts.clear()
         self.last_book_receipt=None
         self.last_book=None
         now=time.time()
-        self.emit("feed_reset",now,{"reason":reason},now)
+        self.emit("feed_reset",now,{"reason":reason,"discarded_buffered_trades":discarded_buffered_trades},now)
     def flush_trades(self,now):
         while self.trade_buffer and self.trade_buffer[0][0]<=now-self.trade_window:
             _,_,msg=heapq.heappop(self.trade_buffer)

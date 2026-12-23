@@ -22,3 +22,28 @@ Goal: estimate whether a USD 10 XAUUSD move is reachable before a structural sto
 5. Dashboard and paper alerts.
 
 Open dependencies: licensed GC tick/depth provider, broker spot feed, definition of session day, cost assumptions and risk limits. USD 10 target and 60-minute horizon are research defaults, not validated settings.
+
+## Interrupted recording recovery (research only)
+
+The ordinary audit and replay still reject an unexpected feed reset. To inspect
+usable portions of a recording without treating it as continuous, run:
+
+```sh
+python v3/research_replay.py --db PATH_TO_RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --segments
+```
+
+Use the instrument's recorded tick size. The report keeps the original strict
+audit, lists inclusive sequence ranges, and reports eligibility, readiness and
+candidates for each reset-delimited segment. Each segment has independent
+pipeline state and warm-up. A missing book/trade stream makes that segment
+ineligible; any other global audit issue blocks recovery. Optional
+`--cutoff` and `--cost-points` evaluate each segment independently and censor
+unresolved outcomes at segment end. No pooled probability is computed.
+The read-only transaction pins the same database snapshot for audit and replay.
+Neither segment eligibility nor a successful probe establishes feed completeness
+or authorizes execution.
+
+New probe reports include successful socket connections, connected time within
+the requested observation window, and buffered trades discarded on reset.
+Reset journal markers also record discarded buffer counts. Historical reports
+cannot retroactively establish the number of discarded trades or connection time.
