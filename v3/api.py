@@ -28,7 +28,7 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol,report_paths=None):
+def handler(path,symbol,report_paths=None,readiness_path=None):
     report_paths=dict(report_paths or {})
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,data):
@@ -66,6 +66,9 @@ def handler(path,symbol,report_paths=None):
                 if url.path=="/dashboard":
                     tick=float(q["tick"][0]) if "tick" in q else None
                     self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/readiness":
+                    from recording_readiness import read_report
+                    self.reply(200,read_report(readiness_path,symbol))
                 elif url.path=="/research":
                     self.reply(200,read_reports(report_paths,symbol))
                 elif url.path=="/health":
@@ -108,6 +111,7 @@ def main():
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--symbol",default="XAUTUSD")
     p.add_argument("--port",type=int,default=8765)
+    p.add_argument("--readiness-report",help="Optional recording readiness monitor JSON")
     p.add_argument("--report-dir",help="Finalized research_runner output directory")
     p.add_argument("--audit-report")
     p.add_argument("--walk-forward-report")
@@ -123,7 +127,7 @@ def main():
             paths=bundle_paths(a.report_dir,a.symbol)
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             p.error(str(exc))
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths)) as server:
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()

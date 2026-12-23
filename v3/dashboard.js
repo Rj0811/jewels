@@ -205,6 +205,34 @@ function renderResearch(r){
     facts("offlinePosition",pos?[["Unresolved position",pos.side],["Remaining quantity",pos.remaining??pos.quantity],["Entry",fmt(pos.entry)],["Pending exit",pos.pending_exit??"None"]]:[["Unresolved position",p?.status==="ready"?"None reported":"—"]]);
     text("reportStatus",sources.map(([name,v])=>name+": "+stateText(v)).join(" · "));
 }
+let monitorBusy=false;
+function renderMonitor(r){
+    const c=obj(r.coverage),q=obj(r.continuity),l=obj(r.latest_segment),a=obj(r.audit);
+    const loaded=r.status==="coverage_ready"||r.status==="waiting"||r.status==="blocked";
+    const stale=r.report_stale===true;
+    status("monitorState",stale?"Outdated check":r.status==="coverage_ready"?"Coverage preflight passed":r.status==="waiting"?"Waiting for coverage":r.status==="blocked"?"Audit blocked":r.status==="error"?"Monitor error":r.status==="unavailable"?"Unavailable":"Not configured",stale?"warn":r.status==="coverage_ready"?"good":r.status==="waiting"?"warn":(r.status==="error"||r.status==="blocked")?"bad":"");
+    text("monitorReason",arr(r.reasons).join(" · ")||(r.status==="not_configured"?"Configure a recording monitor report.":"No current readiness report."));
+    el("monitorDetails").hidden=!loaded;
+    facts("monitorFacts",loaded?[
+        ["Checked UTC",stamp(r.checked_at)],["Report age (s)",fmt(r.report_age_seconds,0)],
+        ["Covered / requested hours",fmt(c.observed_joint_seconds/3600,2)+" / "+fmt(c.requested_seconds/3600,2)],
+        ["Folds covered",fmt(c.folds_covered,0)+" / "+fmt(c.folds_planned,0)],
+        ["Strict audit",a.basic_quality_check===true?"Passed":"Blocked"],
+        ["Whole paper interval",c.paper_interval_covered===true?"Covered":"Not continuous"],
+        ["Book / trade breaks",fmt(q.book_breaks,0)+" / "+fmt(q.trade_breaks,0)],
+        ["Market freshness at check",l.book_recent===true&&l.trade_recent===true?"Recent (unverified)":"Stale or missing"],
+        ["1m / 5m contiguous bars",fmt(l.bars?.["60"]?.contiguous_tail,0)+" / "+fmt(l.bars?.["300"]?.contiguous_tail,0)],
+        ["Unclosed / invalid bars",fmt(q.invalid_bars,0)]
+    ]:[]);
+    el("monitorProgress").value=finite(c.coverage_fraction)?Math.max(0,Math.min(1,c.coverage_fraction)):0;
+    text("monitorPercent",pct(c.coverage_fraction));
+    rows("monitorFolds",arr(c.folds).map(f=>[fmt(f.index,0),stamp(f.development_start),stamp(f.holdout_start),stamp(f.holdout_end),f.continuous_coverage===true?"Covered":"Waiting"]));
+}
+async function refreshMonitor(){
+    if(monitorBusy)return;monitorBusy=true;
+    try{renderMonitor(await get("/readiness"))}catch{renderMonitor({status:"unavailable"})}
+    finally{monitorBusy=false}
+}
 let reportBusy=false;
 async function refreshResearch(){
     if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
@@ -216,12 +244,13 @@ function selectView(researchView){
     for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView)refreshResearch();
+    if(researchView){refreshResearch();refreshMonitor()}
 }
 el("marketTab").addEventListener("click",()=>selectView(false));
 el("researchTab").addEventListener("click",()=>selectView(true));
-el("reloadReports").addEventListener("click",refreshResearch);
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
+setInterval(()=>{if(!el("researchView").hidden)refreshMonitor()},30000);

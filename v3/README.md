@@ -356,3 +356,58 @@ bundle path after the next run. The live journal shown in the market tab can
 continue to change independently of the offline reports. Individual report
 flags remain available and cannot be combined with bundle mode. Dashboard
 report loading retains its 64 MiB per-file limit.
+
+## Recording readiness monitor
+
+Before spending time on research replay, check whether a fixed historical
+evaluation window is covered by observed trades and displayed books:
+
+```sh
+python v3/recording_readiness.py --db RECORDING.sqlite --symbol XAUTUSD --start START_EPOCH --end END_EPOCH --train-seconds TRAIN_SECONDS --test-seconds TEST_SECONDS --out readiness.json --watch-seconds 60
+```
+
+Omit `--watch-seconds` for a one-shot check; use Ctrl+C to stop continuous
+monitoring. The one-shot exit codes are 0 for a coverage preflight pass,
+1 for waiting or blocked coverage, and 2 for a scan/configuration error.
+The fixed folds use the same horizon and embargo validation as walk-forward;
+set `--horizon` and `--max-book-gap` to the corresponding research settings.
+
+Every check pins a read-only SQLite transaction before the existing strict
+audit and a sequence-ordered scan. It reports the requested duration, jointly
+observed book/trade duration, the longest observed span, each planned fold,
+and whether the whole paper-validation interval is bracketed by one joint
+span. Book runs split on excessive effective timestamp/receipt gaps or stale
+snapshots (default five seconds); trade runs split on observed trade silence
+(default 30 seconds, configurable with `--max-trade-gap`). Trade silence is a
+conservative coverage limitation, not proof that the feed dropped trades.
+No run bridges a reset, and the strict audit still flags interrupted recordings.
+For a reset-only journal, independently covered folds are diagnostic only;
+they do not turn a blocked strict audit into a passing one.
+
+The most recent segment reports wall-clock book/trade recency separately from
+archived candle freshness, retained contiguous 1m/5m bars, and structure/regime
+readiness at the recorded time. Invalid or unordered closed bars block
+preflight. Candles alone and persisted candidate/risk events do not extend
+joint book/trade coverage. This does not prove that trade order flow, feature
+warm-up or executable liquidity were valid throughout every fold.
+
+The full scan is intentionally opt-in, with a minimum 30-second watch interval;
+each subsequent scan starts after the previous scan and sleep. Large journals
+may take longer, and sustained readers may temporarily retain WAL pages.
+The status file is atomically replaced, not the database. The monitor never
+automatically launches research, paper execution, or orders.
+
+Load its atomically updated results alongside the research bundle:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --report-dir reports-run-001 --readiness-report readiness.json
+```
+
+Both report options are optional. The Offline Research view reads the
+configured status file when opened, on reload and every 30 seconds while
+visible. It marks old checks as outdated (after 120 seconds or twice the
+configured watch interval, whichever is longer). HTTP polling does not run
+full database audits, and cannot choose a different status file path.
+A coverage pass is not a trading approval, a successful statistical test,
+or verified feed completeness; the actual research runner and paper risk
+gates must still be evaluated independently.

@@ -45,6 +45,16 @@
   </div>
   <div id="researchView" hidden>
     <div class="research-head"><div><h2>Offline research</h2><p class="muted">Saved reports from a fixed historical evaluation. Not live signals or verified fills.</p></div><button id="reloadReports" class="action">Reload reports</button></div>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Recording readiness</h2><span class="pill" id="monitorState">Not configured</span></div>
+      <p class="muted" id="monitorReason">Configure a recording monitor report to track the requested evaluation window.</p>
+      <dl class="facts" id="monitorFacts"></dl>
+      <div id="monitorDetails" hidden>
+        <div class="monitor-progress"><progress id="monitorProgress" max="1" value="0" aria-label="Observed joint stream coverage"></progress><span id="monitorPercent">—</span></div>
+        <div class="table-scroll"><table><thead><tr><th>Fold</th><th>Development UTC</th><th>Holdout UTC</th><th>End UTC</th><th>Coverage</th></tr></thead><tbody id="monitorFolds"></tbody></table></div>
+      </div>
+      <p class="small">Observed continuity preflight only; not proof of complete market data or trading readiness.</p>
+    </section>
     <div id="reportStatus" class="notice">Loading configured reports…</div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Recording audit</h2><span id="auditState" class="pill">—</span></div><dl id="auditFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Event / issue</th><th>Count</th></tr></thead><tbody id="auditCounts"></tbody></table></div></section>
