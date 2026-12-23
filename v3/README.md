@@ -210,3 +210,55 @@ regime-specific probability model. Sparse groups must not be interpreted as
 proven performance, and any strategy selection based on these reports
 requires a separate untouched evaluation. Live probability and execution
 remain disabled.
+
+## Depth-aware offline paper validation
+
+Run the existing paper risk/position/fill engine forwards over a fixed,
+audited market recording without writing to that recording or submitting
+orders:
+
+```sh
+python v3/paper_replay.py --db RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --config PAPER_CONFIG.json --start START_EPOCH --end END_EPOCH --target TARGET_POINTS --stop STOP_POINTS
+```
+
+Use explicit simulated account and verified instrument assumptions in the
+JSON file. Required numeric keys are `equity`, `point_value`, `quantity_step`,
+`min_quantity`, `max_quantity`, and `cost_per_unit` (round-trip additional
+cost per unit in account settlement currency). Optional `limits` is an object
+using the existing paper risk-limit fields. For dynamic linear fees, specify
+`linear_fee_rate` and explicitly set `verified_linear_quote_settlement` true
+only after verifying linear payoff and matching quote/settlement currency.
+Optional `slippage_points` is additional modeled cost for the dynamic fee
+case. Funding, taxes, and other charges are not automatically modeled.
+The target/stop/static cost combination must pass the existing minimum net
+reward/risk of 2; incompatible inputs fail before simulation.
+
+The fixed UTC range is inclusive at start and exclusive at end. Earlier
+market events may warm up the causal pipeline, but cannot create entries
+before start. Recorded candidates, risk decisions, paper fills, and balances
+are ignored. The actual existing Paper engine sizes entries and enforces
+daily loss/profit locks, trade/streak limits, cooldown, quantity steps, and
+single-position limits. Each regenerated setup can queue once, uses a later
+fresh depth snapshot after the configured entry latency, rechecks risk at
+that quote, and rejects insufficient depth at the approved entry. Exits use
+the existing latched stop/target/3600-second timeout, exit latency and partial
+depth fills. Simulated events live only in an isolated in-memory journal.
+
+An unexpected feed reset while flat cancels pending entry and clears feature
+warm-up. A stale book or gap while flat does likewise. An open position at a
+reset or excessive book gap stops validation, reports unresolved exposure,
+and does not invent a closing price. Positions open at the exclusive end are
+also unresolved. The strict global audit is retained; other audit failures
+reject the run. A completed validation means no unresolved exposure, not
+verified market completeness, profitability or sufficient evidence.
+
+Reports include simulated fills, risk-denial reasons, pending/unresolved
+positions, completed-position net points and costs, closed-equity drawdown,
+and UTC daily results including observed-book days without exits. Closed
+equity counts only fully closed positions; open/partial exit legs are
+reported separately, never marked to a fabricated price. The day objective
+uses the existing paper risk limits; observed-book days can be partial and
+are not proof of full session coverage. The provisional completed-position
+sample minimum defaults to 100. Displayed depth is a snapshot fill model,
+not verified queue priority, executable broker inventory, or live liquidity.
+No live order endpoints are used.
