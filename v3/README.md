@@ -294,3 +294,65 @@ The dashboard serves local assets only, binds to loopback, does not modify
 the journal or generate research reports on request, and does not activate
 execution or live probabilities. Report eligibility is not proof of
 recording completeness or strategy profitability.
+
+## Automated research bundle
+
+Run the audit, calibrated walk-forward, baseline/ablation and depth-paper
+validation in one command. Supply a fixed UTC epoch interval, actual instrument
+tick size and explicit simulated account/contract assumptions (the same JSON
+configuration used by paper_replay.py). Choose train/test windows that exceed
+the research horizon plus twice the maximum quote gap. Do not tune these
+settings on the holdout results.
+
+```sh
+python v3/research_runner.py --db RECORDING.sqlite --out reports-run-001 --symbol XAUTUSD --tick TICK_SIZE --config PAPER_CONFIG.json --start START_EPOCH --end END_EPOCH --train-seconds TRAIN_SECONDS --test-seconds TEST_SECONDS --cost-points COST_POINTS --target TARGET_POINTS --stop STOP_POINTS
+```
+
+The walk-forward horizon defaults to 3600 seconds; paper validation retains the
+existing fixed 3600-second timeout. Walk-forward additional cost points and
+paper account costs are separate explicit assumptions. The existing sample
+minimums, calibration censor/holdout gates and paper risk engine remain in
+force. See `--help` for the other settings.
+
+The output directory must not already exist (its parent must exist). Each
+stage reads the same temporary SQLite backup, including committed WAL rows,
+so a running recorder cannot change the input between evaluations. The copy
+requires temporary disk space approximately the size of the journal and is
+removed when the runner leaves its snapshot context. The original journal
+is never updated. This runner invokes the existing engines sequentially; it
+does not yet share all intermediate feature calculations across engines.
+
+Files produced:
+
+- `audit.json`: strict recording audit
+- `walk.json`: walk-forward holdout, calibration and regime attribution
+- `ablation.json`: full policy and independent comparison policies
+- `paper.json`: offline depth-based paper validation
+- `manifest.json`: snapshot hash, symbol sequence bounds, explicit settings,
+  per-stage status and evidence gates, report byte sizes and SHA-256 hashes
+
+The manifest is written last. If a stage fails, its report is marked blocked
+with a stage error; other independent stages continue. An interruption or
+snapshot/storage failure may leave an unfinished directory without a manifest.
+Use a new output directory for a retry. The manifest includes the simulated
+account assumptions, so keep the report bundle local if those are sensitive.
+
+Exit codes: 0 means all *configured evidence gates* passed; 1 means the
+pipeline finished but one or more gates did not pass; 2 means an error or
+invalid configuration. Reset-only recovery can run research without passing
+strict audit. No exit code certifies profitable or deployable trading, feed
+completeness, or live execution readiness. A sparse or empty sample is not
+successful evidence.
+
+Load a finalized bundle directly into the dashboard:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --report-dir reports-run-001
+```
+
+Bundle mode checks the manifest symbol, expected file names, lengths and
+hashes at API startup. Treat bundles as immutable; start the API with a new
+bundle path after the next run. The live journal shown in the market tab can
+continue to change independently of the offline reports. Individual report
+flags remain available and cannot be combined with bundle mode. Dashboard
+report loading retains its 64 MiB per-file limit.

@@ -108,12 +108,21 @@ def main():
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--symbol",default="XAUTUSD")
     p.add_argument("--port",type=int,default=8765)
+    p.add_argument("--report-dir",help="Finalized research_runner output directory")
     p.add_argument("--audit-report")
     p.add_argument("--walk-forward-report")
     p.add_argument("--ablation-report")
     p.add_argument("--paper-report")
     a=p.parse_args()
     paths=dict(audit=a.audit_report,walk_forward=a.walk_forward_report,ablation=a.ablation_report,paper=a.paper_report)
+    if a.report_dir:
+        if any(paths.values()):
+            p.error("--report-dir cannot be combined with individual report flags")
+        from research_runner import bundle_paths
+        try:
+            paths=bundle_paths(a.report_dir,a.symbol)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+            p.error(str(exc))
     with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths)) as server:
         server.serve_forever()
 if __name__=="__main__":
