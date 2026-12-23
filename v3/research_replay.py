@@ -15,6 +15,8 @@ def replay(path,symbol,tick,*,cadence=5):
     pipeline=Pipeline(symbol,tick)
     reasons=Counter()
     models=Counter()
+    readiness=Counter()
+    readiness_checked=Counter()
     candidates=[]
     seen=set()
     last=None
@@ -33,6 +35,10 @@ def replay(path,symbol,tick,*,cadence=5):
             last=now
             snapshot=pipeline.snapshot()
             snapshots+=1
+            for key,value in snapshot.get("readiness",{}).items():
+                if isinstance(value,bool):
+                    readiness_checked[key]+=1
+                    readiness[key]+=int(value)
             for reason in snapshot.get("reasons",[]) or [snapshot.get("reason","unspecified")]:
                 reasons[str(reason)]+=1
             candidate=snapshot.get("candidate")
@@ -43,6 +49,7 @@ def replay(path,symbol,tick,*,cadence=5):
                     candidates.append(candidate)
                     models[candidate["model"]]+=1
     return dict(eligible=True,audit=quality,snapshots=snapshots,reasons=dict(reasons),
+                readiness={key:{"passed":readiness[key],"checked":n} for key,n in readiness_checked.items()},
                 models=dict(models),candidates=candidates,live_probability=None,execution_enabled=False)
 
 def main():
