@@ -146,12 +146,33 @@ class Runtime:
                 b.update(high=max(b["high"],price),low=min(b["low"],price),close=price)
             else:
                 self.pending[interval]=(start,dict(open=price,high=price,low=price,close=price),False)
-    async def run(self):
+    def seed_history(self, history, now):
+        # Only seed a fresh pipeline; journal observation time is acquisition time.
+        from history import validate_candles
+        if any(self.pipeline.bars.values()) or self.pending or self.trade_buffer:
+            raise ValueError("history requires fresh pipeline")
+        validated={}
+        for interval in (60,300):
+            rows=history[interval]
+            end=int(now//interval)*interval
+            validated[interval]=validate_candles(
+                [dict(row,time=row["ts"]) for row in rows],
+                interval=interval,start=end-len(rows)*interval,end=end)
+        for interval, rows in validated.items():
+            for row in rows:
+                self.emit("bar",row["ts"],dict(row,interval=interval,source="historical_rest"),now)
+
+    async def run(self, *, historical_bootstrap=False):
         import websockets
         delay=1
         while True:
             self.reset()
             try:
+                if historical_bootstrap:
+                    from history import bootstrap
+                    acquired=time.time()
+                    history=await asyncio.to_thread(bootstrap,self.symbol,now=acquired)
+                    self.seed_history(history,time.time())
                 async with websockets.connect(URL,open_timeout=15,ping_interval=20,ping_timeout=20) as ws:
                     await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
                         {"name":"trades","symbols":[self.symbol]},
@@ -206,6 +227,7 @@ def main():
     p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
     p.add_argument("--entry-latency",type=float,default=.25)
     p.add_argument("--trade-window",type=float,default=2.5)
+    p.add_argument("--historical-bootstrap",action="store_true",help="Opt in to validated REST candle warmup")
     a=p.parse_args()
     contract=discover(a.symbol)
     tick=Decimal(contract['tick_size'])
@@ -235,6 +257,6 @@ def main():
                 config["slippage_points"]=float(estimate.get("slippage_points",0))
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
             paper=Paper(j,a.symbol,**config)
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window).run())
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window).run(historical_bootstrap=a.historical_bootstrap))
 if __name__=="__main__":
     main()
