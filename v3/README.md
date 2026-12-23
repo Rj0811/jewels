@@ -179,3 +179,34 @@ zero return or target rate. Do not select a policy on these holdouts and then
 treat the same holdouts as independent validation; use a separate untouched
 dataset for any subsequent selection. Live probability and execution remain
 disabled.
+
+## Market-regime and volatility attribution
+
+The existing `walk_forward.py` and `ablation.py` reports now include
+`regime_performance` in each development/holdout window and in pooled
+**holdout-only** performance. Each replayed candidate carries the directional
+regime and volatility state observed at its own signal timestamp, with the
+latest closed one-minute bar timestamp. Later outcome prices cannot change
+that context. Missing, stale or unclassifiable history is explicitly unknown.
+
+Report dimensions are directional regime (bullish trend, bearish trend,
+balanced, transition, choppy, unknown), volatility (normal, compression,
+expansion, unknown), their joint buckets, and model-by-regime/model-by-volatility.
+Each includes candidate opportunities, boundary purges, skipped overlaps,
+completed and censored outcomes, target rate, cost-adjusted net points,
+drawdown, MAE/MFE and the existing per-bucket completed-sample minimum.
+Empty completed samples retain null rates and returns.
+
+Attribution includes counts of sampled replay snapshots in each regime,
+including closed-bar classifications available during the trade-profile
+warm-up. Snapshot counts measure observations at the replay cadence, not
+elapsed market time or verified feed completeness. Missing snapshot tracking
+is reported as unavailable. Pooled counts exclude development windows.
+The ablation report also includes descriptive holdout differences by regime
+and volatility versus the full policy, not paired trade comparisons.
+
+These are descriptive subgroup diagnostics, not an optimization or a
+regime-specific probability model. Sparse groups must not be interpreted as
+proven performance, and any strategy selection based on these reports
+requires a separate untouched evaluation. Live probability and execution
+remain disabled.

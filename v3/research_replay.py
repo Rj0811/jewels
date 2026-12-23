@@ -9,6 +9,8 @@ import sqlite3
 from pipeline import Pipeline
 from validate import validate
 import math
+from regime_attribution import capture
+from regime import classify
 
 def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False):
     uri=Path(path).resolve().as_uri()+"?mode=ro"
@@ -17,7 +19,7 @@ def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=Fa
         return replay_connection(db,symbol,tick,cadence=cadence,cutoff=cutoff,
                                  cost_points=cost_points,segments=segments)
 
-def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False):
+def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False,regime_tracking=False):
     """Generate causal candidates using the caller's pinned read transaction."""
     if not math.isfinite(tick) or tick<=0:
         raise ValueError("invalid tick")
@@ -31,7 +33,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
     if not segments:
         if not quality["basic_quality_check"]:
             return dict(eligible=False,audit=quality,execution_enabled=False)
-        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons)
+        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking)
 
     # Reset boundaries are explicit journal events, never inferred from gaps.
     # Do not waive any other integrity failure, even between segments.
@@ -50,7 +52,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
         q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
         segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
         if q["basic_quality_check"]:
-            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons))
+            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking))
         result["segments"].append(segment)
     result["eligible"]=any(s["eligible"] for s in result["segments"])
     result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
@@ -65,7 +67,7 @@ def _events(db,symbol,start,end):
         yield dict(seq=seq,symbol=symbol,kind=kind,exchange_ts=ets,observed_ts=ots,
                    source_id=sid,payload=json.loads(raw),schema_version=version)
 
-def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False):
+def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False,regime_tracking=False):
     evaluation_events=[]
     pipeline=Pipeline(symbol,tick)
     reasons=Counter()
@@ -76,6 +78,7 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
     seen=set()
     last=None
     snapshots=0
+    regime_observations=[]
     if comparisons:
         from research_policies import POLICIES
         alternatives={name:[] for name in POLICIES if name!="full"}
@@ -99,6 +102,15 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
         last=now
         snapshot=pipeline.research_snapshot() if comparisons else pipeline.snapshot()
         snapshots+=1
+        # On offline tracked snapshots, closed candles can establish a regime
+        # even when the trade profile is still warming up. Never create a signal.
+        context_snapshot=snapshot
+        bars=getattr(pipeline,"bars",None)
+        if regime_tracking and "regime" not in snapshot and bars is not None:
+            context_snapshot={"regime":classify(bars[60],now)}
+        context=capture(context_snapshot,now,getattr(pipeline,"last_regime_bar",None))
+        if regime_tracking:
+            regime_observations.append(context)
         for key,value in snapshot.get("readiness",{}).items():
             if isinstance(value,bool):
                 readiness_checked[key]+=1
@@ -112,12 +124,13 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
                 key=(alt["model"],alt["side"],alt["trigger_ts"])
                 if key not in alternative_seen[name]:
                     alternative_seen[name].add(key)
-                    alternatives[name].append(alt)
+                    alternatives[name].append(dict(alt,regime_context=dict(context)))
         candidate=snapshot.get("candidate")
         if candidate:
             key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
             if key not in seen:
                 seen.add(key)
+                candidate=dict(candidate,regime_context=dict(context))
                 candidates.append(candidate)
                 if cutoff is not None:
                     evaluation_events.append(dict(kind='candidate',observed_ts=now,payload=candidate))
@@ -126,6 +139,8 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
                 readiness={key:{"passed":readiness[key],"checked":n} for key,n in readiness_checked.items()},
                 models=dict(models),candidates=candidates,live_probability=None,execution_enabled=False)
 
+    if regime_tracking:
+        report["regime_observations"]=regime_observations
     if comparisons:
         report["comparison_candidates"]=alternatives
     if cutoff is not None:

@@ -49,7 +49,8 @@ def compare_segments(segments,**settings):
     evaluations={}
     for name in POLICIES:
         prepared=[dict(first_observed=s["first_observed"],last_observed=s["last_observed"],
-                       candidates=s["policies"][name],quotes=s["quotes"]) for s in segments]
+                       candidates=s["policies"][name],quotes=s["quotes"],
+                       **({"regime_observations":s["regime_observations"]} if "regime_observations" in s else {})) for s in segments]
         evaluations[name]=evaluate_segments(prepared,**settings)
     full=evaluations["full"]
     policies={}
@@ -58,6 +59,14 @@ def compare_segments(segments,**settings):
                    evaluation=v)
         if name!="full":
             entry["versus_full"]=_compare(v["out_of_sample"]["overall"],full["out_of_sample"]["overall"])
+            a=v["out_of_sample"]["regime_performance"]
+            b=full["out_of_sample"]["regime_performance"]
+            entry["regime_comparisons"]={}
+            for dimension in ("by_regime","by_volatility","by_regime_volatility"):
+                entry["regime_comparisons"][dimension]={
+                    key:(_compare(a[dimension][key],b[dimension][key])
+                         if key in a[dimension] and key in b[dimension] else None)
+                    for key in sorted(set(a[dimension])|set(b[dimension]))}
             entry["holdout_signal_overlap"]=_signal_overlap(segments,name,full["folds"])
             entry["fold_comparisons"]=[
                 dict(index=a["index"],**_compare(a["holdout"]["overall"],b["holdout"]["overall"]))
@@ -79,12 +88,12 @@ def run(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_points,
     uri=Path(path).resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         db.execute("BEGIN")
-        replay=replay_connection(db,symbol,tick,cadence=cadence,segments=True,comparisons=True)
+        replay=replay_connection(db,symbol,tick,cadence=cadence,segments=True,comparisons=True,regime_tracking=True)
         result=dict(symbol=symbol,eligible=False,audit=replay["audit"],segments=[],
                     live_probability=None,execution_enabled=False,completeness_verified=False)
         segments=[]
         for s in replay["segments"]:
-            info={k:v for k,v in s.items() if k not in ("candidates","comparison_candidates")}
+            info={k:v for k,v in s.items() if k not in ("candidates","comparison_candidates","regime_observations")}
             result["segments"].append(info)
             if not s["eligible"]:
                 continue
@@ -92,6 +101,7 @@ def run(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_points,
             info["candidate_counts"]={k:len(v) for k,v in policies.items()}
             segments.append(dict(first_observed=s["audit"]["first_observed"],
                     last_observed=s["audit"]["last_observed"],policies=policies,
+                    regime_observations=s["regime_observations"],
                     quotes=[_quote(e,max_gap) for e in _events(db,symbol,s["start_seq"],s["end_seq"])
                             if e["kind"] in ("book","quote")]))
         if not replay["eligible"]:

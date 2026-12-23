@@ -11,6 +11,7 @@ from statistics import mean
 from research_replay import replay_connection,_events
 from statistics_engine import replay as outcome,summarize
 import calibration
+import regime_attribution as regimes
 
 
 def _settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples):
@@ -90,7 +91,7 @@ def _span_seconds(segments,start,end):
     return covered
 
 
-def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,min_samples):
+def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,min_samples,tracked):
     candidates=[]
     for index,s in enumerate(segments):
         times=s["candidate_times"]
@@ -100,14 +101,25 @@ def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,mi
     candidates.sort(key=lambda x:(x[0],x[1]))
     rows=[]
     counts=Counter()
+    opportunities=Counter()
+    observations=Counter()
+    for s in segments:
+        times=s["regime_times"]
+        for context in s["regime_observations"][bisect_left(times,start):bisect_left(times,end)]:
+            observations[regimes.labels(context)]+=1
     next_start=start
     for t,index,c in candidates:
+        context=c["regime_context"]
+        key=(*regimes.labels(context),c["model"])
+        opportunities[(*key,"candidate")]+=1
         deadline=t+embargo
         if deadline>=end:
             counts["purged_boundary"]+=1
+            opportunities[(*key,"purged_boundary")]+=1
             continue
         if t<next_start:
             counts["skipped_overlap"]+=1
+            opportunities[(*key,"skipped_overlap")]+=1
             continue
         next_start=deadline
         segment=segments[index]
@@ -117,14 +129,15 @@ def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,mi
         quotes=(q if q.get("market_ts",q["ts"])>t else dict(q,bid=0,ask=0) for q in quotes)
         # No quotes are taken from another reset-delimited segment.
         r=outcome(c,quotes,horizon=horizon,cost_points=cost_points,max_gap=max_gap)
-        r.update(observed_ts=t,segment=index,label_available_ts=deadline)
+        r.update(observed_ts=t,segment=index,label_available_ts=deadline,regime_context=context)
         rows.append(r)
     span=_span_seconds(segments,start,end)
     summary=dict(start=start,end=end,observation_span_seconds=span,
                  uncovered_span_seconds=max(0,end-start-span),candidate_count=len(candidates),
                  purged_boundary=counts["purged_boundary"],skipped_overlap=counts["skipped_overlap"],
                  **_group(rows,min_samples))
-    return summary,rows
+    summary["regime_performance"]=regimes.report(rows,opportunities,observations,describe=_describe,min_samples=min_samples,tracked=tracked)
+    return summary,rows,opportunities,observations
 
 
 def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_points,
@@ -136,9 +149,11 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
     count,embargo=_settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
     if calibrate:
         calibration.check_settings(min_samples,calibration_max_censor_rate,calibration_min_folds)
+    segments=list(segments)
     prepared=[]
+    tracked=bool(segments) and all("regime_observations" in s for s in segments)
     for s in segments:
-        candidates=list(s["candidates"])
+        candidates=[dict(c,regime_context=regimes.validate(c.get("regime_context"),c["observed_ts"])) for c in s["candidates"]]
         quotes=list(s["quotes"])
         first,last=s["first_observed"],s["last_observed"]
         if not all(math.isfinite(v) for v in (first,last)) or first>last:
@@ -155,16 +170,23 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
         if (any(not math.isfinite(t) or not first<=t<=last for t in ct+qt)
                 or ct!=sorted(ct) or qt!=sorted(qt)):
             raise ValueError("invalid segment event order")
-        prepared.append(dict(s,candidates=candidates,quotes=quotes,candidate_times=ct,quote_times=qt))
+        observations=[regimes.validate(c,c["as_of_ts"]) for c in s.get("regime_observations",[])]
+        rt=[c["as_of_ts"] for c in observations]
+        if rt!=sorted(rt) or any(not first<=t<=last for t in rt):
+            raise ValueError("invalid regime observation order")
+        prepared.append(dict(s,candidates=candidates,quotes=quotes,candidate_times=ct,quote_times=qt,
+                             regime_observations=observations,regime_times=rt))
     prepared.sort(key=lambda s:s["first_observed"])
     if any(a["last_observed"]>b["first_observed"] for a,b in zip(prepared,prepared[1:])):
         raise ValueError("overlapping segments")
     folds=[]
     pooled=[]
     forecasts=[]
+    pooled_opportunities=Counter()
+    pooled_observations=Counter()
     first=min((s["first_observed"] for s in prepared),default=math.inf)
     last=max((s["last_observed"] for s in prepared),default=-math.inf)
-    settings=dict(horizon=horizon,max_gap=max_gap,cost_points=cost_points,embargo=embargo,min_samples=min_samples)
+    settings=dict(horizon=horizon,max_gap=max_gap,cost_points=cost_points,embargo=embargo,min_samples=min_samples,tracked=tracked)
     for i in range(count):
         train_start=start+i*test_seconds
         test_start=train_start+train_seconds
@@ -177,12 +199,14 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
         if not _span_seconds(prepared,train_start,test_start) or not _span_seconds(prepared,test_start,test_end):
             folds.append(dict(fold,status="missing_segment_coverage"))
             continue
-        development,dev_rows=_evaluate_window(prepared,train_start,test_start,**settings)
+        development,dev_rows,_,_=_evaluate_window(prepared,train_start,test_start,**settings)
         if calibrate:
             fitted=calibration.fit(dev_rows,cutoff=test_start,min_samples=min_samples,
                                    max_censor_rate=calibration_max_censor_rate)
-        holdout,rows=_evaluate_window(prepared,test_start,test_end,**settings)
+        holdout,rows,opportunities,observations=_evaluate_window(prepared,test_start,test_end,**settings)
         pooled.extend(rows)
+        pooled_opportunities.update(opportunities)
+        pooled_observations.update(observations)
         fold.update(status="evaluated",development=development,holdout=holdout)
         if calibrate:
             records=calibration.score(fitted,rows,fold=i+1,holdout_end=test_end)
@@ -192,6 +216,7 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
         folds.append(fold)
     completed=sum(f["status"]=="evaluated" for f in folds)
     out=_group(pooled,min_samples)
+    out["regime_performance"]=regimes.report(pooled,pooled_opportunities,pooled_observations,describe=_describe,min_samples=min_samples,tracked=tracked)
     result=dict(mode="fixed_policy_walk_forward",policy_fitted=False,
                 candidate_policy="default pipeline; costs applied to outcome simulation",
                 pooled_development=False,
@@ -222,12 +247,12 @@ def walk_forward(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_po
     uri=Path(path).resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         db.execute("BEGIN")
-        research=replay_connection(db,symbol,tick,cadence=cadence,segments=True)
+        research=replay_connection(db,symbol,tick,cadence=cadence,segments=True,regime_tracking=True)
         report=dict(symbol=symbol,eligible=False,audit=research["audit"],segments=[],
                     execution_enabled=False,live_probability=None,completeness_verified=False)
         segments=[]
         for s in research["segments"]:
-            info={k:v for k,v in s.items() if k!="candidates"}
+            info={k:v for k,v in s.items() if k not in ("candidates","regime_observations")}
             report["segments"].append(info)
             if not s["eligible"]:
                 continue
@@ -235,7 +260,7 @@ def walk_forward(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_po
                     if e["kind"] in ("book","quote")]
             segments.append(dict(first_observed=s["audit"]["first_observed"],
                                  last_observed=s["audit"]["last_observed"],
-                                 candidates=s["candidates"],quotes=quotes))
+                                 candidates=s["candidates"],quotes=quotes,regime_observations=s["regime_observations"]))
         if not research["eligible"]:
             return report
         evaluation=evaluate_segments(segments,start=start,end=end,train_seconds=train_seconds,
