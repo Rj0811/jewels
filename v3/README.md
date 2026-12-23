@@ -138,3 +138,44 @@ Even if the sample gates pass, these are descriptive offline forecasts;
 `live_probability` remains null and execution remains disabled. A separate
 untouched validation dataset and forward paper tests are still required
 before considering any live use.
+
+## Offline strategy baselines and confirmation ablations
+
+Run the same predeclared walk-forward settings with the comparison entry point:
+
+```sh
+python v3/ablation.py --db RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --start START_EPOCH --end END_EPOCH --train-seconds 14400 --test-seconds 7200 --cost-points COST_POINTS
+```
+
+The seven predeclared policies are:
+
+| Policy | Difference |
+|---|---|
+| full | Unchanged deterministic strategy |
+| no_orderflow_confirmation | Remove directional delta and stacked-imbalance checks; keep absorption for sweep reversals |
+| no_liquidity_confirmation | Remove the directional depth-imbalance check; keep fresh depth |
+| no_higher_alignment | Remove higher-timeframe directional agreement; keep ready higher structure and the lower-timeframe break |
+| no_auction_location | Remove entry-location checks; keep a valid auction value area |
+| structure_break_baseline | Follow the latest recent lower-timeframe break aligned with its bias |
+| regime_trend_baseline | Follow a classified trend once per closed one-minute bar |
+
+The baseline policies ignore other directional confirmations, but use the same
+data-readiness, valid quote/spread, order-flow coverage, valid auction context
+and fresh-liquidity requirements. The normal runtime and signal selector do not
+offer an ablation switch; all comparison candidates are offline research only.
+
+All policies use the same pinned read-only journal snapshot, reset boundaries,
+cadence, historical observation times, fixed development/holdout windows,
+target/stop settings, horizon, additional round-trip costs and sample minimum.
+Each policy independently deduplicates its own candidates and enforces the
+same non-overlap and fold-boundary embargo. The report includes per-policy
+holdout metrics, per-fold differences versus the full policy, and overlap of
+observation-time/direction opportunities before the embargo.
+
+Differences are variant minus full, on independently selected (not paired)
+trade paths. They are descriptive comparisons, not causal proof or statistical
+significance. A policy that generates fewer or no outcomes is not assigned a
+zero return or target rate. Do not select a policy on these holdouts and then
+treat the same holdouts as independent validation; use a separate untouched
+dataset for any subsequent selection. Live probability and execution remain
+disabled.

@@ -4,6 +4,16 @@ import math
 def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
              liquidity, previous_regime=None, alignment="unknown",
              target=10.0, stop=5.0, max_spread=1.0, max_event_age=300, cost_points=0.0):
+    return _evaluate(now=now,quote=quote,regime=regime,structure=structure,flow=flow,
+        evidence=evidence,auction=auction,liquidity=liquidity,previous_regime=previous_regime,
+        alignment=alignment,target=target,stop=stop,max_spread=max_spread,
+        max_event_age=max_event_age,cost_points=cost_points)
+
+
+def _evaluate(*, now, quote, regime, structure, flow, evidence, auction,
+              liquidity, previous_regime=None, alignment="unknown",
+              target=10.0, stop=5.0, max_spread=1.0, max_event_age=300, cost_points=0.0,
+              omit=None):
     out={"decision":"WAIT","candidate":None,"probability":None,"reasons":[]}
     def wait(reason):
         out["reasons"].append(reason)
@@ -20,6 +30,8 @@ def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
             return wait("incomplete evidence")
         if regime["regime"] in ("unknown","choppy","transition"):
             return wait("ineligible regime")
+        if omit=="no_higher_alignment":
+            alignment=structure["bias"]
         if alignment not in ("bullish","bearish"):
             return wait("no directional alignment")
         side="BUY" if alignment=="bullish" else "SELL"
@@ -28,9 +40,12 @@ def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
             return wait("structure disagreement")
         delta=flow["delta_fraction"]
         depth=liquidity["imbalance"]
-        if delta is None or depth is None or not all(math.isfinite(x) for x in (delta,depth)) or sign*delta<.2 or sign*depth<0:
+        if delta is None or depth is None or not all(math.isfinite(x) for x in (delta,depth)):
             return wait("order flow or depth disagreement")
-        if not flow["buy_stacks" if sign==1 else "sell_stacks"]:
+        if (omit!="no_orderflow_confirmation" and sign*delta<.2) or (omit!="no_liquidity_confirmation" and sign*depth<0):
+            return wait("order flow or depth disagreement")
+        stacks=flow["buy_stacks" if sign==1 else "sell_stacks"]
+        if omit!="no_orderflow_confirmation" and not stacks:
             return wait("no stacked imbalance")
         events=[e for e in structure["events"] if 0<=now-e["ts"]<=max_event_age]
         breaks=[e for e in events if e["kind"] in ("BOS","MSS_candidate","initial_break")]
@@ -44,11 +59,11 @@ def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
         sweep_side="low" if sign==1 else "high"
         sweeps=[e for e in events if e["kind"]=="sweep_candidate" and e["side"]==sweep_side and e["ts"]<trigger["ts"]]
         model=None
-        if regime["regime"]=="balanced" and sweeps and evidence["absorption_candidate"]==("buyer" if sign==1 else "seller") and (entry<=val if sign==1 else entry>=vah):
+        if regime["regime"]=="balanced" and sweeps and evidence["absorption_candidate"]==("buyer" if sign==1 else "seller") and (omit=="no_auction_location" or (entry<=val if sign==1 else entry>=vah)):
             model="sweep_reversal"
-        elif regime["regime"]==alignment+"_trend" and trigger["kind"]=="BOS" and val<=entry<=vah:
+        elif regime["regime"]==alignment+"_trend" and trigger["kind"]=="BOS" and (omit=="no_auction_location" or val<=entry<=vah):
             model="trend_pullback_candidate"
-        elif previous_regime and previous_regime.get("volatility")=="compression" and regime["volatility"]=="expansion" and trigger.get("displacement") is True and (entry>vah if sign==1 else entry<val):
+        elif previous_regime and previous_regime.get("volatility")=="compression" and regime["volatility"]=="expansion" and trigger.get("displacement") is True and (omit=="no_auction_location" or (entry>vah if sign==1 else entry<val)):
             model="breakout_expansion_candidate"
         if model is None:
             return wait("no complete setup")

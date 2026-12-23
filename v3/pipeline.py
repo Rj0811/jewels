@@ -81,6 +81,13 @@ class Pipeline:
             self.reset()
             raise
     def snapshot(self):
+        return self._snapshot()
+
+    def research_snapshot(self):
+        """Offline alternatives; never consumed by the runtime's snapshot method."""
+        return self._snapshot(comparisons=True)
+
+    def _snapshot(self,*,comparisons=False):
         now=self.now
         base=self.engine.snapshot(now)
         result={"symbol":self.symbol,"observed_ts":now,"market":base,
@@ -113,9 +120,13 @@ class Pipeline:
         e=evidence(trades,now,self.tick)
         a=profile(trades,now-self.profile_seconds,now,self.tick)
         l=self.depth.snapshot(now)
-        decision=evaluate(now=now,quote={"bid":self.engine.bid,"ask":self.engine.ask,"ts":self.engine.quote_ts},
+        args=dict(now=now,quote={"bid":self.engine.bid,"ask":self.engine.ask,"ts":self.engine.quote_ts},
                           regime=r,structure=s,flow=e["current"],evidence=e,auction=a,
                           liquidity=l,previous_regime=self.previous_regime,alignment=alignment(s,higher),**self.strategy_settings)
+        decision=evaluate(**args)
+        if comparisons:
+            from research_policies import compare
+            result["comparison_candidates"]=compare(higher_structure=higher,regime_bar_ts=self.last_regime_bar,**args)
         if decision["candidate"]:
             decision["candidate"]["observed_ts"]=now
         result["readiness"].update(regime_ready=r["regime"]!="unknown",structure_ready=bool(s.get("ready")),higher_structure_ready=bool(higher.get("ready")),evidence_ready=bool(e.get("ready")),liquidity_fresh=bool(l.get("fresh")))
