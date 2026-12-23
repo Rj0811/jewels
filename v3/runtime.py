@@ -12,7 +12,7 @@ from contracts import discover
 from costs import estimate_linear_cost
 from delta_feed import timestamp, SYMBOL
 URL='wss://public-socket.india.delta.exchange'
-from journal import Journal
+from journal import Journal, writer_lease
 from pipeline import Pipeline
 from paper import Paper
 from assistant import explain
@@ -21,7 +21,7 @@ class CandleRepairError(ValueError):
     """Invalid repair input; no bars have been written."""
 
 class Runtime:
-    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5):
+    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5,supervised=False,paper_max_book_gap=5):
         self.journal=journal
         if paper:
             cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
@@ -49,6 +49,14 @@ class Runtime:
             raise ValueError('invalid entry latency')
         self.entry_latency_seconds=entry_latency_seconds
         self.pending_entry=None
+        self.supervisor=None
+        if supervised:
+            if paper is None:
+                raise ValueError("paper supervisor requires paper configuration")
+            from forward_supervisor import ForwardSupervisor
+            self.supervisor=ForwardSupervisor(paper,dict(tick=tick,target=target,stop=stop,
+                entry_latency_seconds=entry_latency_seconds,trade_window=trade_window),
+                max_book_gap=paper_max_book_gap)
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
@@ -70,12 +78,23 @@ class Runtime:
         self.last_book_receipt=None
         self.last_book=None
         now=time.time()
+        if self.supervisor:
+            self.supervisor.reset(reason,now)
         self.emit("feed_reset",now,{"reason":reason,"discarded_buffered_trades":discarded_buffered_trades},now)
     def flush_trades(self,now):
         while self.trade_buffer and self.trade_buffer[0][0]<=now-self.trade_window:
             _,_,msg=heapq.heappop(self.trade_buffer)
             self._handle(msg,now)
+    def check_paper_time(self,now):
+        if self.supervisor:
+            try:
+                self.supervisor.check_time(now)
+            except ValueError:
+                self.pending_entry=None
+                raise
+
     def handle(self,msg,now):
+        self.check_paper_time(now)
         if msg.get('type')=='trades' and msg.get('sy')==self.symbol:
             ts=timestamp(msg['t'])
             market_time(ts,now)
@@ -111,6 +130,12 @@ class Runtime:
         if self.last_book_receipt is not None and now-self.last_book_receipt>10:
             raise ValueError("book continuity lost")
         if kind=="l2_orderbook":
+            if self.supervisor:
+                try:
+                    self.supervisor.before_book(ts,now)
+                except ValueError:
+                    self.pending_entry=None
+                    raise
             self.pipeline.depth._levels(msg["buy"])
             self.pipeline.depth._levels(msg["sell"])
             self.emit("book",ts,{"buy":msg["buy"],"sell":msg["sell"],"source_exchange_ts":raw_ts},now)
@@ -119,14 +144,23 @@ class Runtime:
             self.last_book={"buy":msg["buy"],"sell":msg["sell"]}
             if self.paper:
                 e=self.pipeline.engine
-                self.paper.quote({"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
+                quote={"bid":e.bid,"ask":e.ask,"ts":e.quote_ts}
+                if self.supervisor:
+                    self.supervisor.on_book(quote,now,self.last_book)
+                    if not self.supervisor.active:
+                        self.pending_entry=None
+                else:
+                    self.paper.quote(quote,now,book=self.last_book)
                 if self.pending_entry:
                     candidate,ready=self.pending_entry
                     if now-candidate["observed_ts"]>5:
                         self.pending_entry=None
                     elif ts>=ready and 0<=now-ts<=5:
                         self.pending_entry=None
-                        self.paper.consider(candidate,{"bid":e.bid,"ask":e.ask,"ts":e.quote_ts},now,book=self.last_book)
+                        if self.supervisor:
+                            self.supervisor.consider(candidate,quote,now,self.last_book)
+                        else:
+                            self.paper.consider(candidate,quote,now,book=self.last_book)
             return
         role=msg["buyer_role"]
         if role not in ("maker","taker") or (msg.get("trade_id") is None and not msg.get("public_trade")):
@@ -221,6 +255,16 @@ class Runtime:
         self.history_seeded=True
 
     async def run(self, *, historical_bootstrap=False):
+        if self.supervisor:
+            self.supervisor.start(time.time(),historical_bootstrap=historical_bootstrap)
+        try:
+            await self._run_feed(historical_bootstrap=historical_bootstrap)
+        finally:
+            self.pending_entry=None
+            if self.supervisor:
+                self.supervisor.finish(time.time())
+
+    async def _run_feed(self, *, historical_bootstrap=False):
         import websockets
         delay=1
         self.reset()
@@ -261,7 +305,10 @@ class Runtime:
                         if raw is not None:
                             self.handle(msg,now)
                         else:
+                            self.check_paper_time(now)
                             self.flush_trades(now)
+                        if self.supervisor:
+                            self.supervisor.heartbeat(now)
                         if repair_task is not None and repair_task.done():
                             interval,start,end=repair_range
                             try:
@@ -293,7 +340,7 @@ class Runtime:
                                 if ident not in self.recorded_candidates:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     self.recorded_candidates.add(ident)
-                                if self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5:
+                                if self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5 and (self.supervisor is None or self.supervisor.can_queue(ident,now)):
                                     self.pending_entry=(dict(candidate),now+self.entry_latency_seconds)
                                     snapshot["risk"]={"allowed":False,"reason":"pending simulated entry latency"}
                             if self.paper:
@@ -326,6 +373,7 @@ def main():
     p.add_argument("--stop",type=float,default=5.0)
     p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
     p.add_argument("--entry-latency",type=float,default=.25)
+    p.add_argument("--paper-max-book-gap",type=float,default=5,help="Maximum supervised paper book age/gap in seconds (at most 5)")
     p.add_argument("--trade-window",type=float,default=2.5)
     p.add_argument("--historical-bootstrap",action="store_true",help="Opt in to validated REST candle warmup")
     a=p.parse_args()
@@ -335,7 +383,7 @@ def main():
         p.error('configured tick does not match exchange contract')
     logging.info('Verified contract %s tick=%s',a.symbol,tick)
     a.tick=float(tick)
-    with Journal(a.db) as j:
+    with writer_lease(a.db), Journal(a.db) as j:
         paper=None
         if a.paper_config:
             with open(a.paper_config,encoding="utf-8") as f:
@@ -354,9 +402,11 @@ def main():
                 result=estimate_linear_cost(entry=estimate["entry"],exit=estimate["exit"],point_value=config["point_value"],taker_rate=rate,slippage_points=estimate.get("slippage_points",0))
                 config["cost_per_unit"]=float(result["cost_per_unit"])
                 config["linear_fee_rate"]=float(rate)
+                config["verified_linear_quote_settlement"]=True
                 config["slippage_points"]=float(estimate.get("slippage_points",0))
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
-            paper=Paper(j,a.symbol,**config)
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window).run(historical_bootstrap=a.historical_bootstrap))
+            from paper_replay import parse_config
+            paper=Paper(j,a.symbol,**parse_config(config))
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window,supervised=paper is not None,paper_max_book_gap=a.paper_max_book_gap).run(historical_bootstrap=a.historical_bootstrap))
 if __name__=="__main__":
     main()

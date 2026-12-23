@@ -140,7 +140,10 @@ function renderMarket(d){
     }
     rows("foot",[...m].sort((a,b)=>b[0]-a[0]).slice(0,30).map(([k,v])=>[fmt(k,4),...v.map(x=>fmt(x,3))]));
     text("delta",m.size?"Signed delta "+fmt(delta):"No trades in recorded minute");
-    const p=obj(d.paper),pos=p.position,perf=obj(p.performance);
+    const p=obj(d.paper),pos=p.position,perf=obj(p.performance),sup=obj(p.supervisor);
+    status("supervisorState",!p.available?"Ledger unavailable":label(sup.status??"not_supervised"),
+        sup.status==="halted"?"bad":sup.status==="observing"?"good":sup.status==="heartbeat_stale"?"warn":"");
+    text("supervisorReason",sup.halt_reason??(sup.heartbeat_at?"Supervisor heartbeat: "+stamp(sup.heartbeat_at):"No recent supervisor heartbeat"));
     text("positionHeadline",p.available?(pos?pos.side+" · open":"Flat"):"Unavailable");
     text("positionSub",pos?"Remaining "+(pos.remaining??pos.quantity??"—")+(pos.pending_exit?" · exit pending":""):"Persistent paper journal");
     facts("positionFacts",!p.available?[["Ledger","Unavailable"]]:pos?[["Status","Recorded open position"],["Side",pos.side],["Entry",fmt(pos.entry,4)],

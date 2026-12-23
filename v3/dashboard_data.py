@@ -8,6 +8,7 @@ import time
 from auction import profile
 from engine import Trade
 from paper import recover_paper_state
+from forward_supervisor import SESSION_KINDS,session_summary
 from performance import summarize_paper
 from regime import Bar,classify
 from structure import structure
@@ -70,7 +71,10 @@ def market_snapshot(path,symbol,tick=None,now=None):
             rows=db.execute("SELECT seq,kind,exchange_ts,observed_ts,payload FROM events "
                             "WHERE symbol=? AND kind IN ('paper_entry','paper_exit_pending','paper_partial_exit','paper_exit') ORDER BY seq",(symbol,))
             position,closed,_=recover_paper_state(_event(r) for r in rows)
-            paper=dict(available=True,position=position,performance=summarize_paper(closed),recent_exits=closed[-20:])
+            states=[next(iter(recent(db,symbol,(k,),1)),None) for k in SESSION_KINDS]
+            supervisor=session_summary(*states,now)
+            paper=dict(available=True,position=position,performance=summarize_paper(closed),
+                       recent_exits=closed[-20:],supervisor=supervisor)
         except (ValueError,KeyError,TypeError,OverflowError):
             paper=dict(available=False,error="paper ledger could not be reconciled")
         return dict(symbol=symbol,server_now=now,as_of=as_of,last_reset=reset,

@@ -411,3 +411,59 @@ full database audits, and cannot choose a different status file path.
 A coverage pass is not a trading approval, a successful statistical test,
 or verified feed completeness; the actual research runner and paper risk
 gates must still be evaluated independently.
+
+## Supervised forward paper sessions
+
+The runtime CLI now automatically enables the forward supervisor whenever
+`--paper-config` is supplied. Research-only mode (without this option) is
+unchanged. Use a **dedicated paper journal**, not the recording currently
+being collected or an old simulated account with different assumptions:
+
+```sh
+python v3/runtime.py --symbol XAUTUSD --db FORWARD_PAPER.sqlite --paper-config PAPER_CONFIG.json --target TARGET_POINTS --stop STOP_POINTS --historical-bootstrap
+```
+
+Use explicit verified contract assumptions in the paper configuration and
+the existing target/stop/cost constraints; the config is validated using the
+same rules as offline paper validation, including JSON risk limits. Public
+contract discovery and data only are used. No order endpoints or credentials
+are involved. A maximum supervised book age/gap of five seconds is enforced
+(`--paper-max-book-gap` may tighten it). Runtime and probe CLI writers acquire
+a cooperating cross-process SQLite writer lease with an adjacent
+`.writer-lock.sqlite` file. The file can remain after exit; the OS/SQLite
+releases the lock when the process exits. Do not run an older or custom writer
+against the same paper journal because it may not honor the lease.
+
+Every process session records an immutable configuration fingerprint, start,
+periodic status heartbeat and normal end in the journal. A flat interruption
+cancels pending entry and restarts feature warm-up. If an open simulated
+position (including a partially exited position) encounters missing or stale
+depth, a feed reset, shutdown, or process restart, the supervisor durably
+halts paper fills/entries. A fresh quote after an unobserved gap does **not**
+close the exposure at an invented price. The original paper ledger and
+partial legs remain intact. A failed paper simulation, a changed account/
+strategy configuration on restart, or an unverifiable legacy paper ledger
+also halts. Risk-denied setup identities recorded in the ledger are not
+retried. The halt is retained across restarts and has no automatic clearance
+or manual price override. Inspect the unresolved exposure and preserve the
+old journal; a separate new simulated account/journal is required to start
+an independent paper experiment. Market research recording can continue
+while the paper supervisor is halted.
+
+The dashboard shows session heartbeat freshness, halted/stopped state and
+the durable halt reason separately from the open paper position. The
+following read-only session report provides UTC daily book observations
+(including observed days with no exits), risk denials, entries, fully closed
+net points/currency units and all unresolved position information:
+
+```sh
+python v3/forward_supervisor.py --db FORWARD_PAPER.sqlite --symbol XAUTUSD
+```
+
+For a crashed/unclosed session, book observation counts stop at the latest
+durable supervisor event. Counts include observation during halted sessions
+and are not proof of complete sessions; old legacy entry/exit/risk outcomes
+are included if present and the legacy configuration cannot be assumed.
+No open exposure is marked to market or counted as a completed trade.
+These are simulated fills and controls, not evidence of executable live
+liquidity, profitability or trading readiness.

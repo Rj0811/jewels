@@ -39,7 +39,7 @@
       <section class="panel"><h2>Displayed liquidity history</h2><canvas id="heat" width="640" height="230" aria-label="Book liquidity history"></canvas><p class="small">Snapshot sequence, not wall-clock spacing. Intensity denotes displayed size.</p></section>
     </div>
     <div class="grid split">
-      <section class="panel"><h2>Recorded paper ledger</h2><dl id="positionFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Exit UTC</th><th>Side</th><th>Reason</th><th>Net pts</th><th>Net units</th></tr></thead><tbody id="paperExits"></tbody></table></div></section>
+      <section class="panel"><div class="panel-head"><h2>Recorded paper ledger</h2><span id="supervisorState" class="pill">Not supervised</span></div><p class="muted" id="supervisorReason"></p><dl id="positionFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Exit UTC</th><th>Side</th><th>Reason</th><th>Net pts</th><th>Net units</th></tr></thead><tbody id="paperExits"></tbody></table></div></section>
       <section class="panel"><h2>Recorded daily performance</h2><dl id="ledgerStats" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>UTC day</th><th>Closed</th><th>Net pts</th></tr></thead><tbody id="ledgerDays"></tbody></table></div><p class="small">Fully closed positions only. Separate from offline simulation.</p></section>
     </div>
   </div>

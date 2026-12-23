@@ -1,10 +1,29 @@
 """Independent append-only SQLite event journal, ordered by receipt sequence."""
+from contextlib import contextmanager
+from pathlib import Path
 import sqlite3
 import json
 import math
 import time
 
-KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","paper_exit_pending","paper_partial_exit","feed_reset","intelligence"}
+KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","paper_exit_pending","paper_partial_exit","feed_reset","intelligence","paper_session_start","paper_session_end","paper_session_status","paper_supervisor_halt"}
+
+@contextmanager
+def writer_lease(path):
+    """Cooperating CLI writers hold an independent SQLite lock until shutdown."""
+    if str(path)==":memory:":
+        yield
+        return
+    lock=sqlite3.connect(str(Path(path).resolve())+".writer-lock.sqlite",timeout=0)
+    try:
+        try:
+            lock.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            raise ValueError("cannot acquire journal writer lease (another writer or inaccessible lock)") from exc
+        yield
+    finally:
+        lock.close()
+
 
 class Journal:
     def __init__(self,path):

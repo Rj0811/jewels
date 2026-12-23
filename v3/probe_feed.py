@@ -5,7 +5,7 @@ import json
 import time
 from collections import Counter
 from contracts import discover
-from journal import Journal
+from journal import Journal, writer_lease
 from runtime import Runtime, URL
 
 async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
@@ -17,7 +17,7 @@ async def probe(symbol, seconds, db=':memory:', trade_window=2.5):
     rejected=[]
     previous={}
     timing={}
-    with Journal(db) as j:
+    with writer_lease(db), Journal(db) as j:
         initial_seq=max((e["seq"] for e in j.replay(symbol)),default=0)
         runtime=Runtime(j,symbol,float(contract["tick_size"]),trade_window=trade_window)
         runtime.reset()
