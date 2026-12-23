@@ -47,3 +47,23 @@ New probe reports include successful socket connections, connected time within
 the requested observation window, and buffered trades discarded on reset.
 Reset journal markers also record discarded buffer counts. Historical reports
 cannot retroactively establish the number of discarded trades or connection time.
+
+## Historical/live candle bridge
+
+The optional `runtime.py --historical-bootstrap` mode now pins the requested
+REST candle boundary separately from the observation/acquisition timestamp.
+On connection and reconnect, it seeds both 1m and 5m closed candles, but always
+requires fresh order flow, depth and normal trade-profile warm-up.
+
+The first partial live candle is never published as complete. The runtime
+detects missing closed ranges between the retained candles and live candles,
+requests those ranges through the existing public REST history loader in the
+background, validates the entire requested range, and appends recovered bars
+with source `historical_rest_repair` at receipt time. Later completed live bars
+wait until the missing prefix is recovered, then are journaled in order.
+Failed or incomplete requests leave gaps unresolved and retry; resets discard
+pending repair state. No synthetic trades or candles are generated. Candle
+continuity and freshness are reported separately from trade-profile readiness.
+
+This is an opt-in research warm-up mechanism, not verification that the
+exchange reports every trade. Existing recordings are unchanged.

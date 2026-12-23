@@ -30,18 +30,24 @@ def validate_candles(rows, *, interval, start, end):
         raise ValueError("missing historical candles")
     return [bars[t] for t in expected]
 
-def load(symbol, *, interval, count=100, now=None, timeout=15):
-    if not re.fullmatch(r"[A-Z0-9_]{1,40}",symbol) or interval not in (60,300) or not isinstance(count,int) or not 1<=count<=500:
+def load_range(symbol, *, interval, start, end, timeout=15):
+    if (not re.fullmatch(r"[A-Z0-9_]{1,40}",symbol) or interval not in (60,300)
+            or not isinstance(start,int) or not isinstance(end,int)
+            or start%interval or end%interval or not 0<end-start<=500*interval):
         raise ValueError("invalid history request")
-    now=time.time() if now is None else now
-    end=int(now//interval)*interval
-    start=end-count*interval
     query=urlencode(dict(symbol=symbol,resolution={60:"1m",300:"5m"}[interval],start=start,end=end))
     with urlopen(URL+"?"+query,timeout=timeout) as response:
         data=json.load(response)
     if data.get("success") is not True or not isinstance(data.get("result"),list):
         raise ValueError("invalid history response")
     return validate_candles(data["result"],interval=interval,start=start,end=end)
+
+def load(symbol, *, interval, count=100, now=None, timeout=15):
+    if interval not in (60,300) or not isinstance(count,int) or not 1<=count<=500:
+        raise ValueError("invalid history request")
+    now=time.time() if now is None else now
+    end=int(now//interval)*interval
+    return load_range(symbol,interval=interval,start=end-count*interval,end=end,timeout=timeout)
 
 def bootstrap(symbol, *, now=None):
     now=time.time() if now is None else now

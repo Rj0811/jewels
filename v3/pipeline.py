@@ -65,9 +65,11 @@ class Pipeline:
                 self.engine.quote(ts,float(p["bid"]),float(p["ask"]))
             elif kind=="bar":
                 interval=p["interval"]
-                if interval not in self.bars or ts+interval>now:
+                if interval not in self.bars or not math.isfinite(ts) or ts%interval or ts+interval>now:
                     raise ValueError("unsupported or unclosed bar")
                 b=Bar(ts,*[float(p[k]) for k in ("open","high","low","close")])
+                if not all(math.isfinite(v) for v in (b.open,b.high,b.low,b.close)) or not 0<b.low<=min(b.open,b.close)<=max(b.open,b.close)<=b.high:
+                    raise ValueError("invalid OHLC")
                 if self.bars[interval] and ts<=self.bars[interval][-1].ts:
                     raise ValueError("unordered bar")
                 self.bars[interval].append(b)
@@ -94,6 +96,10 @@ class Pipeline:
             "trade_count":len(trades),
             "bars_60":len(self.bars[60]),
             "bars_300":len(self.bars[300])}
+        for interval,bars in self.bars.items():
+            result["readiness"][f"bars_{interval}_contiguous"]=bool(bars) and all(
+                b.ts-a.ts==interval for a,b in zip(bars,list(bars)[1:]))
+            result["readiness"][f"bars_{interval}_fresh"]=bool(bars) and 0<=now-(bars[-1].ts+interval)<interval
         if self.started is None or now-self.started<self.profile_seconds or not base["quote_fresh"]:
             result["reason"]="warming up or stale quote"
             return result
@@ -112,7 +118,7 @@ class Pipeline:
                           liquidity=l,previous_regime=self.previous_regime,alignment=alignment(s,higher),**self.strategy_settings)
         if decision["candidate"]:
             decision["candidate"]["observed_ts"]=now
-        result["readiness"].update(regime_ready=bool(r.get("ready")),structure_ready=bool(s.get("ready")),higher_structure_ready=bool(higher.get("ready")),evidence_ready=bool(e.get("ready")),liquidity_fresh=bool(l.get("fresh")))
+        result["readiness"].update(regime_ready=r["regime"]!="unknown",structure_ready=bool(s.get("ready")),higher_structure_ready=bool(higher.get("ready")),evidence_ready=bool(e.get("ready")),liquidity_fresh=bool(l.get("fresh")))
         result.update(decision)
         result.update(regime=r,structure=s,auction=a,evidence=e,liquidity=l)
         return result

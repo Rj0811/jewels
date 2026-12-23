@@ -17,6 +17,9 @@ from pipeline import Pipeline
 from paper import Paper
 from assistant import explain
 
+class CandleRepairError(ValueError):
+    """Invalid repair input; no bars have been written."""
+
 class Runtime:
     def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5):
         self.journal=journal
@@ -29,6 +32,8 @@ class Runtime:
         self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
         self.pending={}
+        self.history_seeded=False
+        self.deferred_bars={60:{},300:{}}
         self.trade_buffer=[]
         self.trade_serial=0
         if not math.isfinite(trade_window) or not 0.25<=trade_window<=10:
@@ -55,6 +60,9 @@ class Runtime:
     def reset(self,reason='session_start'):
         self.clock.reset()
         self.pending.clear()
+        self.history_seeded=False
+        for bars in self.deferred_bars.values():
+            bars.clear()
         discarded_buffered_trades=len(self.trade_buffer)
         self.trade_buffer.clear()
         self.pending_entry=None
@@ -140,54 +148,142 @@ class Runtime:
             if old and start>old[0]:
                 # Discard first partial candle after connecting; never fill gaps synthetically.
                 if old[2]:
-                    self.emit("bar",old[0],dict(old[1],interval=interval),now)
+                    self._complete_bar(interval,old[0],old[1],now)
                 self.pending[interval]=(start,dict(open=price,high=price,low=price,close=price),True)
             elif old:
                 b=old[1]
                 b.update(high=max(b["high"],price),low=min(b["low"],price),close=price)
             else:
                 self.pending[interval]=(start,dict(open=price,high=price,low=price,close=price),False)
-    def seed_history(self, history, now):
+    def _complete_bar(self, interval, start, ohlc, now):
+        payload=dict(ohlc,interval=interval,source="live_trade")
+        bars=self.pipeline.bars[interval]
+        if not self.history_seeded or (bars and start==bars[-1].ts+interval):
+            self.emit("bar",start,payload,now)
+            return
+        queue=self.deferred_bars[interval]
+        if start<=bars[-1].ts or start in queue or len(queue)>=500:
+            raise ValueError("invalid deferred candle sequence")
+        queue[start]=payload
+
+    def history_gaps(self):
+        """Closed missing ranges before the next live candle; end is exclusive."""
+        if not self.history_seeded:
+            return {}
+        gaps={}
+        for interval,pending in self.pending.items():
+            bars=self.pipeline.bars[interval]
+            start=int(bars[-1].ts)+interval
+            queue=self.deferred_bars[interval]
+            end=min(queue) if queue else pending[0]
+            if start<end:
+                gaps[interval]=(start,min(end,start+500*interval))
+        return gaps
+
+    def reconcile_history(self, interval, start, end, rows, now):
+        """Append actual closed REST bars, then drain contiguous deferred live bars."""
+        from history import validate_candles
+        gap=self.history_gaps().get(interval)
+        if not gap or gap[0]!=start or not start<end<=gap[1] or end>now:
+            raise CandleRepairError("obsolete or unclosed candle repair")
+        try:
+            validated=validate_candles([dict(row,time=row["ts"]) for row in rows],
+                                       interval=interval,start=start,end=end)
+        except (ValueError,KeyError,TypeError,OverflowError) as exc:
+            raise CandleRepairError(str(exc)) from exc
+        for row in validated:
+            self.emit("bar",row["ts"],dict(row,interval=interval,source="historical_rest_repair"),now)
+        queue=self.deferred_bars[interval]
+        while queue:
+            next_ts=self.pipeline.bars[interval][-1].ts+interval
+            if next_ts not in queue:
+                break
+            self.emit("bar",next_ts,queue.pop(next_ts),now)
+
+    def seed_history(self, history, now, *, requested_at=None):
         # Only seed a fresh pipeline; journal observation time is acquisition time.
         from history import validate_candles
         if any(self.pipeline.bars.values()) or self.pending or self.trade_buffer:
             raise ValueError("history requires fresh pipeline")
+        requested_at=now if requested_at is None else requested_at
+        if not math.isfinite(requested_at) or requested_at>now:
+            raise ValueError("invalid history acquisition time")
         validated={}
         for interval in (60,300):
             rows=history[interval]
-            end=int(now//interval)*interval
+            end=int(requested_at//interval)*interval
             validated[interval]=validate_candles(
                 [dict(row,time=row["ts"]) for row in rows],
                 interval=interval,start=end-len(rows)*interval,end=end)
         for interval, rows in validated.items():
             for row in rows:
                 self.emit("bar",row["ts"],dict(row,interval=interval,source="historical_rest"),now)
+        self.history_seeded=True
 
     async def run(self, *, historical_bootstrap=False):
         import websockets
         delay=1
+        self.reset()
         while True:
-            self.reset()
+            repair_task=None
+            retry_at=0.0
             try:
                 if historical_bootstrap:
                     from history import bootstrap
                     acquired=time.time()
+                    self.clock.observe(acquired,time.monotonic())
                     history=await asyncio.to_thread(bootstrap,self.symbol,now=acquired)
-                    self.seed_history(history,time.time())
+                    now=time.time()
+                    self.clock.observe(now,time.monotonic())
+                    self.seed_history(history,now,requested_at=acquired)
                 async with websockets.connect(URL,open_timeout=15,ping_interval=20,ping_timeout=20) as ws:
                     await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
                         {"name":"trades","symbols":[self.symbol]},
                         {"name":"ob_l2","symbols":[self.symbol]}]}}))
                     last=0
+                    last_receipt=time.monotonic()
                     while True:
-                        msg=json.loads(await asyncio.wait_for(ws.recv(),30))
+                        try:
+                            raw=await asyncio.wait_for(ws.recv(),.25)
+                        except asyncio.TimeoutError:
+                            if time.monotonic()-last_receipt>=30:
+                                raise TimeoutError("feed idle")
+                            raw=None
+                        if raw is not None:
+                            last_receipt=time.monotonic()
+                        msg=json.loads(raw) if raw is not None else {}
                         if not isinstance(msg,dict):
                             raise ValueError("unexpected message")
                         if msg.get("type")=="error" or msg.get("action")=="error":
                             raise ValueError("subscription rejected")
                         now=time.time()
                         self.clock.observe(now,time.monotonic())
-                        self.handle(msg,now)
+                        if raw is not None:
+                            self.handle(msg,now)
+                        else:
+                            self.flush_trades(now)
+                        if repair_task is not None and repair_task.done():
+                            interval,start,end=repair_range
+                            try:
+                                rows=repair_task.result()
+                            except Exception:
+                                logging.warning("candle repair fetch failed; retaining gap",exc_info=True)
+                                retry_at=time.monotonic()+5
+                            else:
+                                try:
+                                    self.reconcile_history(interval,start,end,rows,now)
+                                except CandleRepairError:
+                                    logging.warning("invalid candle repair; retaining gap",exc_info=True)
+                                    retry_at=time.monotonic()+5
+                            repair_task=None
+                        if historical_bootstrap and repair_task is None and time.monotonic()>=retry_at:
+                            gaps=self.history_gaps()
+                            if gaps:
+                                from history import load_range
+                                interval,(start,end)=next(iter(gaps.items()))
+                                repair_range=(interval,start,end)
+                                repair_task=asyncio.create_task(asyncio.to_thread(
+                                    load_range,self.symbol,interval=interval,start=start,end=end))
                         if now-last>=5:
                             snapshot=self.pipeline.snapshot()
                             e=self.pipeline.engine
@@ -213,6 +309,9 @@ class Runtime:
             except Exception:
                 logging.exception("feed interrupted")
             finally:
+                if repair_task is not None:
+                    repair_task.cancel()
+                    await asyncio.gather(repair_task,return_exceptions=True)
                 self.reset("feed_interrupted")
             await asyncio.sleep(delay)
             delay=min(delay*2,30)
