@@ -6,6 +6,32 @@ from risk import assess, Limits
 from costs import estimate_linear_cost
 from fills import simulate_fill
 
+def recover_paper_state(events):
+    """Pure ledger recovery used by the paper engine and read-only dashboard."""
+    position=None
+    closed=[]
+    used=set()
+    for e in events:
+        p=e["payload"]
+        if e["kind"]=="paper_entry":
+            if position: raise ValueError("overlapping journal positions")
+            position=p
+            used.add(p["candidate_id"])
+        elif e["kind"]=="paper_exit_pending":
+            if not position or p["candidate_id"]!=position["candidate_id"]:
+                raise ValueError("unmatched pending exit")
+            position=dict(position,pending_exit=p["reason"],exit_ready_ts=p.get("exit_ready_ts",e["observed_ts"]))
+        elif e["kind"]=="paper_partial_exit":
+            if not position or p["candidate_id"]!=position["candidate_id"]:
+                raise ValueError("unmatched partial exit")
+            position=dict(position,remaining=p["remaining"],exit_legs=p["exit_legs"],last_fill_ts=p["last_fill_ts"])
+        elif e["kind"]=="paper_exit":
+            if not position or p["candidate_id"]!=position["candidate_id"]:
+                raise ValueError("unmatched journal exit")
+            closed.append(p)
+            position=None
+    return position,closed,used
+
 class Paper:
     def __init__(self,journal,symbol,*,equity,point_value,quantity_step,min_quantity,max_quantity,cost_per_unit,limits=Limits(),linear_fee_rate=None,slippage_points=0,exit_latency_seconds=0.25):
         self.j=journal
@@ -20,28 +46,7 @@ class Paper:
         self.exit_latency_seconds=exit_latency_seconds
         if linear_fee_rate is not None:
             estimate_linear_cost(entry=1,exit=1,point_value=point_value,taker_rate=linear_fee_rate,slippage_points=slippage_points)
-        self.position=None
-        self.closed=[]
-        self.used=set()
-        for e in journal.replay(symbol):
-            p=e["payload"]
-            if e["kind"]=="paper_entry":
-                if self.position: raise ValueError("overlapping journal positions")
-                self.position=p
-                self.used.add(p["candidate_id"])
-            elif e["kind"]=="paper_exit_pending":
-                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
-                    raise ValueError("unmatched pending exit")
-                self.position=dict(self.position,pending_exit=p["reason"],exit_ready_ts=p.get("exit_ready_ts",e["observed_ts"]))
-            elif e["kind"]=="paper_partial_exit":
-                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
-                    raise ValueError("unmatched partial exit")
-                self.position=dict(self.position,remaining=p["remaining"],exit_legs=p["exit_legs"],last_fill_ts=p["last_fill_ts"])
-            elif e["kind"]=="paper_exit":
-                if not self.position or p["candidate_id"]!=self.position["candidate_id"]:
-                    raise ValueError("unmatched journal exit")
-                self.closed.append(p)
-                self.position=None
+        self.position,self.closed,self.used=recover_paper_state(journal.replay(symbol))
     @staticmethod
     def day(ts):
         return datetime.fromtimestamp(ts,timezone.utc).date()

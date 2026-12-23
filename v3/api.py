@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from performance import summarize_paper
+from dashboard_data import market_snapshot,read_reports
 from regime import Bar
 from structure import structure
 from auction import profile
@@ -27,7 +28,8 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol):
+def handler(path,symbol,report_paths=None):
+    report_paths=dict(report_paths or {})
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,data):
             raw=json.dumps(data,allow_nan=False).encode()
@@ -40,11 +42,17 @@ def handler(path,symbol):
             self.wfile.write(raw)
         def do_GET(self):
             url=urlsplit(self.path)
-            if url.path=="/":
-                raw=Path(__file__).with_name("terminal.html").read_bytes()
+            assets={"/":("terminal.html","text/html; charset=utf-8"),
+                    "/dashboard.js":("dashboard.js","text/javascript; charset=utf-8"),
+                    "/dashboard.css":("dashboard.css","text/css; charset=utf-8")}
+            if url.path in assets:
+                name,content_type=assets[url.path]
+                raw=Path(__file__).with_name(name).read_bytes()
                 self.send_response(200)
-                self.send_header("Content-Type","text/html; charset=utf-8")
+                self.send_header("Content-Type",content_type)
                 self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
                 self.send_header("Content-Length",str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
@@ -55,7 +63,12 @@ def handler(path,symbol):
                 routes={"/events":None,"/candles":"bar","/trades":"trade",
                         "/book":"book","/candidates":"candidate","/risk":"risk",
                         "/paper/exits":"paper_exit","/paper/entries":"paper_entry"}
-                if url.path=="/health":
+                if url.path=="/dashboard":
+                    tick=float(q["tick"][0]) if "tick" in q else None
+                    self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/research":
+                    self.reply(200,read_reports(report_paths,symbol))
+                elif url.path=="/health":
                     events=read_events(path,symbol,limit=1)
                     self.reply(200,{"mode":"paper","symbol":symbol,"database_readable":True,
                                     "last_event":events[-1] if events else None,
@@ -95,8 +108,13 @@ def main():
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--symbol",default="XAUTUSD")
     p.add_argument("--port",type=int,default=8765)
+    p.add_argument("--audit-report")
+    p.add_argument("--walk-forward-report")
+    p.add_argument("--ablation-report")
+    p.add_argument("--paper-report")
     a=p.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol)) as server:
+    paths=dict(audit=a.audit_report,walk_forward=a.walk_forward_report,ablation=a.ablation_report,paper=a.paper_report)
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()

@@ -262,3 +262,35 @@ are not proof of full session coverage. The provisional completed-position
 sample minimum defaults to 100. Displayed depth is a snapshot fill model,
 not verified queue priority, executable broker inventory, or live liquidity.
 No live order endpoints are used.
+
+## Read-only research dashboard
+
+From the repository root, start the local API with a journal and optionally
+the JSON reports saved from the existing audit, walk-forward (including
+optional calibration), ablation and paper-replay commands:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --port 8765 --audit-report audit.json --walk-forward-report walk.json --ablation-report ablation.json --paper-report paper.json
+```
+
+Open http://127.0.0.1:8765 in your browser. All four report arguments are
+optional; absent, rejected or malformed reports are shown independently
+instead of substituting fictitious results. Save command stdout as JSON,
+not console screenshots or mixed logs. Use **Reload reports** after replacing
+a report. Each file must match the selected symbol and is limited to 64 MiB.
+The HTTP client cannot supply arbitrary report paths.
+
+The Market & Paper Ledger view polls a pinned, read-only journal snapshot
+every three seconds, isolates market data after the last feed reset, labels
+stale records, and recovers persistent paper positions across resets. Enter
+the verified instrument tick size to show the sampled auction profile.
+Charts display bounded samples, not complete market history; the archived
+overlays use the recorded market time. Paper exits are recorded simulations,
+not exchange fills. Offline Research shows the saved evaluation results
+separately, including calibration, sample gates, descriptive policy
+comparisons, regime attribution and unresolved paper exposure.
+
+The dashboard serves local assets only, binds to loopback, does not modify
+the journal or generate research reports on request, and does not activate
+execution or live probabilities. Report eligibility is not proof of
+recording completeness or strategy profitability.

@@ -1,0 +1,227 @@
+"use strict";
+const el=id=>document.getElementById(id);
+const text=(id,value)=>{el(id).textContent=value??"—"};
+const finite=v=>typeof v==="number"&&Number.isFinite(v);
+const fmt=(v,d=2)=>finite(v)?v.toLocaleString("en-US",{maximumFractionDigits:d}):"—";
+const pct=v=>finite(v)?fmt(v*100,1)+"%":"—";
+const stamp=v=>finite(v)?new Date(v*1000).toISOString().replace("T"," ").slice(0,19)+" UTC":"—";
+const label=v=>typeof v==="string"?v.replaceAll("_"," "):"—";
+const status=(id,value,kind="")=>{text(id,value);el(id).className="pill"+(kind?" "+kind:"")};
+const sample=v=>v===true?"Met":v===false?"Insufficient":"—";
+const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:{};
+const arr=v=>Array.isArray(v)?v:[];
+async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw Error("API unavailable");return r.json()}
+function rows(id,data,empty="No recorded data"){
+    const body=el(id);
+    if(!data.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=body.closest("table").querySelectorAll("thead th").length;
+        td.className="empty";td.textContent=empty;tr.append(td);body.replaceChildren(tr);return;
+    }
+    body.replaceChildren(...data.map(row=>{
+        const tr=document.createElement("tr");
+        row.forEach((v,i)=>{const td=document.createElement("td");
+            td.textContent=v??"—";
+            if(i>0&& typeof v==="string" && /^-\d/.test(v))td.className="negative";
+            tr.append(td);
+        });return tr;
+    }));
+}
+function facts(id,data){
+    el(id).replaceChildren(...data.map(([k,v])=>{
+        const block=document.createElement("div"),dt=document.createElement("dt"),dd=document.createElement("dd");
+        dt.textContent=k;dd.textContent=v??"—";block.append(dt,dd);return block;
+    }));
+}
+function emptyCanvas(id,message){
+    const c=el(id),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+    x.fillStyle="#9aabbe";x.font="14px system-ui";x.fillText(message,18,28);
+}
+const palette={grid:"#2a3849",muted:"#9aabbe",green:"#61d5ae",red:"#f48e91",gold:"#e3b76c"};
+function axes(c,x,lo,hi){
+    const left=12,right=c.width-68,top=14,bottom=c.height-28;
+    const y=p=>bottom-(p-lo)/(hi-lo||1)*(bottom-top);
+    x.font="12px system-ui";x.strokeStyle=palette.grid;x.fillStyle=palette.muted;
+    for(let i=0;i<=4;i++){
+        const p=lo+(hi-lo)*i/4,at=y(p);
+        x.beginPath();x.moveTo(left,at);x.lineTo(right,at);x.stroke();x.fillText(fmt(p,3),right+6,at+4);
+    }
+    return {left,right,top,bottom,y};
+}
+function chart(events,overlay){
+    const c=el("chart"),x=c.getContext("2d");
+    const b=arr(events).filter(e=>e.payload?.interval===60).slice(-90).map(e=>({...e.payload,ts:e.exchange_ts}));
+    if(!b.length){emptyCanvas("chart","Waiting for closed candles");text("price","No closed candles");return}
+    x.clearRect(0,0,c.width,c.height);
+    const min=Math.min(...b.map(v=>v.low)),max=Math.max(...b.map(v=>v.high)),pad=Math.max((max-min)*.06,.0001);
+    const {left,right,bottom,y}=axes(c,x,min-pad,max+pad),w=(right-left)/b.length;
+    b.forEach((v,i)=>{
+        const a=left+i*w;
+        x.strokeStyle=x.fillStyle=v.close>=v.open?palette.green:palette.red;
+        x.beginPath();x.moveTo(a+w/2,y(v.high));x.lineTo(a+w/2,y(v.low));x.stroke();
+        x.fillRect(a+w*.2,Math.min(y(v.open),y(v.close)),w*.6,Math.max(1,Math.abs(y(v.open)-y(v.close))));
+    });
+    for(const k of ["poc","vah","val","vwap"]){
+        const p=overlay?.auction?.[k];if(!finite(p)||p<min||p>max)continue;
+        x.strokeStyle=palette.gold;x.setLineDash([4,4]);x.beginPath();x.moveTo(left,y(p));x.lineTo(right,y(p));x.stroke();x.setLineDash([]);
+        x.fillStyle=palette.gold;x.fillText(k.toUpperCase(),left+3,y(p)-3);
+    }
+    for(const e of arr(overlay?.structure?.events)){
+        const i=b.findIndex(v=>v.ts+60===e.ts);if(i<0||!finite(e.level)||e.level<min||e.level>max)continue;
+        x.fillStyle="#c4b5fd";x.fillText(e.kind==="sweep_candidate"?"Sweep?":e.kind==="MSS_candidate"?"MSS?":label(e.kind),left+i*w,y(e.level)-6);
+    }
+    x.fillStyle=palette.muted;x.fillText(stamp(b[0].ts).slice(11,16),left,bottom+18);
+    x.fillText(stamp(b.at(-1).ts).slice(11,16)+" UTC",Math.max(left,right-68),bottom+18);
+    text("price","Last closed price: "+fmt(b.at(-1).close,4));
+}
+function cvd(events){
+    if(!arr(events).length){emptyCanvas("cvd","No recorded trades in current segment");return}
+    const c=el("cvd"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+    let sum=0;const vals=[0,...events.map(e=>sum+=(e.payload.side==="buy"?1:-1)*Number(e.payload.size))];
+    const lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.05,.001);
+    const {left,right,y}=axes(c,x,lo-pad,hi+pad);
+    x.strokeStyle=palette.green;x.lineWidth=1.6;x.beginPath();
+    vals.forEach((v,i)=>{const a=left+i*(right-left)/Math.max(1,vals.length-1);if(i)x.lineTo(a,y(v));else x.moveTo(a,y(v))});x.stroke();x.lineWidth=1;
+}
+function heat(events){
+    const c=el("heat"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+    const cols=arr(events).map(e=>[...arr(e.payload?.buy).map(v=>({...v,side:"bid"})),...arr(e.payload?.sell).map(v=>({...v,side:"ask"}))].filter(v=>Number.isFinite(+v.price)&&+v.size>0));
+    const all=cols.flat();if(!all.length){emptyCanvas("heat","No displayed depth snapshots");return}
+    const lo=all.reduce((a,v)=>Math.min(a,+v.price),Infinity),hi=all.reduce((a,v)=>Math.max(a,+v.price),-Infinity);
+    const max=all.reduce((a,v)=>Math.max(a,+v.size),0),{left,right,y}=axes(c,x,lo,hi===lo?lo+1:hi),w=(right-left)/cols.length;
+    cols.forEach((col,i)=>col.forEach(v=>{
+        const alpha=Math.sqrt(+v.size/max);x.fillStyle=v.side==="bid"?"rgba(50,210,170,"+alpha+")":"rgba(255,100,120,"+alpha+")";
+        x.fillRect(left+i*w,y(+v.price),Math.max(1,w),3);
+    }));
+}
+function reliability(bins){
+    const points=arr(bins).filter(b=>b.count>0&&finite(b.mean_forecast)&&finite(b.observed_target_rate));
+    if(!points.length){emptyCanvas("reliability","No scored holdout forecasts");return}
+    const c=el("reliability"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+    const {left,right,top,bottom,y}=axes(c,x,0,1);
+    x.setLineDash([5,4]);x.strokeStyle=palette.muted;x.beginPath();x.moveTo(left,bottom);x.lineTo(right,top);x.stroke();x.setLineDash([]);
+    x.fillStyle=palette.gold;
+    points.forEach(p=>{x.beginPath();x.arc(left+p.mean_forecast*(right-left),y(p.observed_target_rate),Math.min(10,4+Math.sqrt(p.count)/2),0,Math.PI*2);x.fill()});
+    x.fillStyle=palette.muted;x.fillText("Forecast probability →",left,bottom+19);
+}
+function renderMarket(d){
+    status("health",d.symbol+" · "+(d.book_fresh?"Recent book · unverified":"Recorded / stale · unverified"),d.book_fresh?"good":"warn");
+    text("asOf","Market data as of "+stamp(d.as_of));
+    const book=arr(d.books).at(-1)?.payload, bids=arr(book?.buy).filter(v=>v.size>0).sort((a,b)=>b.price-a.price),asks=arr(book?.sell).filter(v=>v.size>0).sort((a,b)=>a.price-b.price);
+    text("quote",bids.length&&asks.length?fmt(bids[0].price,4)+" / "+fmt(asks[0].price,4):"—");
+    text("quoteStatus",finite(d.book_age_seconds)?(d.book_fresh?"Recent snapshot":"Recorded snapshot")+" · age "+fmt(d.book_age_seconds,1)+"s":"No book");
+    text("bookStatus",d.book_fresh?"Recent · unverified":"Recorded segment");
+    rows("dom",Array.from({length:Math.min(15,Math.max(bids.length,asks.length))},(_,i)=>[fmt(bids[i]?.price,4),fmt(bids[i]?.size,3),fmt(asks[i]?.price,4),fmt(asks[i]?.size,3)]));
+    const o=obj(d.overlays),ai=d.intelligence?.fresh?obj(d.intelligence.report):{},f=obj(ai.facts);
+    const regime=f.regime??o.regime?.regime,vol=f.volatility??o.regime?.volatility;
+    text("regime",label(regime));text("volatility",label(vol)+" · "+(d.intelligence?.fresh?"fresh intelligence":"recorded candles"));
+    const reasons=arr(ai.reasons);
+    text("decisionReason",reasons[0]||"No fresh validated intelligence");
+    text("ai",reasons.length?reasons.join(" · "):"WAIT — intelligence unavailable or stale.");
+    facts("facts",[["Structure bias",label(f.structure_bias??o.structure?.bias)],["Regime",label(regime)],
+        ["Volatility",label(vol)],["60s signed delta",fmt(f.delta_60s)],["Depth imbalance",fmt(f.depth_imbalance,3)],
+        ["Absorption candidate",label(f.absorption_candidate)],["Auction POC (sample)",fmt(o.auction?.poc,4)],
+        ["Value area (sample)",o.auction?.val!=null?fmt(o.auction.val,4)+" – "+fmt(o.auction.vah,4):"—"]]);
+    el("readiness").replaceChildren(...Object.entries(obj(f.readiness)).filter(([,v])=>typeof v==="boolean").map(([k,v])=>{
+        const s=document.createElement("span");s.className="pill "+(v?"good":"warn");s.textContent=label(k)+": "+(v?"ready":"wait");return s;
+    }));
+    const cand=d.candidate?.payload,risk=d.risk?.payload;
+    facts("candidateFacts",cand?[["Last recorded candidate",label(cand.model)],["Side (research)",cand.side],
+        ["Recorded UTC",stamp(d.candidate.observed_ts)],["Entry reference",fmt(cand.entry_reference,4)],
+        ["Target / stop reference",fmt(cand.target_reference,4)+" / "+fmt(cand.stop_reference,4)]]:[["Last recorded candidate","None in current segment"]]);
+    text("risk",risk?"Last recorded risk: "+(risk.reason??"—")+" · "+stamp(d.risk.observed_ts):"No risk record in current segment");
+    chart(d.candles,o);cvd(d.trades);heat(d.books);
+    text("overlayStatus",o.auction?"Auction sample incomplete · up to 1,000 trades":o.structure?"Structure available · enter tick for auction":"Overlays unavailable");
+    const m=new Map();let delta=0;
+    for(const e of arr(d.trades)){
+        if(!finite(d.as_of)||e.exchange_ts<d.as_of-60||e.exchange_ts>d.as_of)continue;
+        const v=e.payload,a=m.get(v.price)||[0,0],n=Number(v.size);
+        a[v.side==="buy"?1:0]+=n;delta+=(v.side==="buy"?1:-1)*n;m.set(v.price,a);
+    }
+    rows("foot",[...m].sort((a,b)=>b[0]-a[0]).slice(0,30).map(([k,v])=>[fmt(k,4),...v.map(x=>fmt(x,3))]));
+    text("delta",m.size?"Signed delta "+fmt(delta):"No trades in recorded minute");
+    const p=obj(d.paper),pos=p.position,perf=obj(p.performance);
+    text("positionHeadline",p.available?(pos?pos.side+" · open":"Flat"):"Unavailable");
+    text("positionSub",pos?"Remaining "+(pos.remaining??pos.quantity??"—")+(pos.pending_exit?" · exit pending":""):"Persistent paper journal");
+    facts("positionFacts",!p.available?[["Ledger","Unavailable"]]:pos?[["Status","Recorded open position"],["Side",pos.side],["Entry",fmt(pos.entry,4)],
+        ["Remaining",pos.remaining??pos.quantity],["Stop / target",fmt(pos.stop,4)+" / "+fmt(pos.target,4)],["Pending exit",pos.pending_exit??"None"],
+        ["Entry UTC",stamp(pos.ts)]]:[["Position","Flat (no open journal position)"]]);
+    facts("ledgerStats",[["Closed trades",fmt(perf.closed_trades,0)],["Net points",fmt(perf.net_points)],["Net account units",fmt(perf.net_account_units)],["UTC days with exits",fmt(perf.days_with_exits,0)]]);
+    rows("paperExits",arr(p.recent_exits).slice().reverse().map(v=>[stamp(v.exit_ts),v.side,label(v.reason),fmt(v.net_points),fmt(v.net)]));
+    rows("ledgerDays",arr(perf.days).slice().reverse().map(v=>[v.day,fmt(v.trades,0),fmt(v.net_points)]));
+}
+let marketBusy=false;
+async function refreshMarket(){
+    if(marketBusy)return;marketBusy=true;
+    try{
+        const tick=Number(el("tick").value);
+        renderMarket(await get("/dashboard"+(tick>0?"?tick="+encodeURIComponent(tick):"")));
+    }catch{
+        status("health","Journal unavailable","bad");text("asOf","No current data");
+        renderMarket({symbol:"Journal",paper:{available:false}});
+        status("health","Journal unavailable","bad");text("decisionReason","WAIT — journal unavailable");
+    }finally{marketBusy=false}
+}
+let research={};
+const stateText=v=>v?.status==="ready"?"Loaded":v?.status==="blocked"?"Blocked":v?.status==="unavailable"?"Unavailable":"Not configured";
+function reportPill(id,v){status(id,stateText(v),v?.status==="ready"?"good":v?.status==="blocked"?"warn":"")}
+function metricLine(k,m){return [label(k),fmt(m.complete,0),pct(m.observed_target_rate),fmt(m.mean_net_points),sample(m.sample_minimum_met)]}
+function renderRegimes(){
+    const choice=el("regimePolicy").value,dimension=el("regimeDimension").value;
+    const group=choice==="walk"?research.walk_forward?.regimes:research.ablation?.policies?.[choice]?.regimes;
+    rows("regimeRows",Object.entries(obj(group?.[dimension])).map(([k,m])=>[label(k),fmt(m.observed_snapshot_count,0),fmt(m.complete,0),fmt(m.censored,0),pct(m.observed_target_rate),fmt(m.mean_net_points),sample(m.sample_minimum_met)]),"No regime results for this policy");
+}
+function renderResearch(r){
+    research=obj(r.reports);const a=research.audit,w=research.walk_forward,b=research.ablation,p=research.paper;
+    const sources=[["Standalone",a],["Walk-forward",w],["Ablation",b],["Paper",p]];
+    const auditSource=sources.find(([,v])=>v?.audit), audit=obj(auditSource?.[1].audit);
+    status("auditState",audit.basic_quality_check===true?"Basic check passed":audit.basic_quality_check===false?"Basic check failed":stateText(a),audit.basic_quality_check===true?"good":audit.basic_quality_check===false?"warn":"");
+    facts("auditFacts",[["Source",auditSource?.[0]],["SQLite",audit.sqlite_ok===true?"OK":audit.sqlite_ok===false?"Failed":"—"],["Observed seconds",fmt(audit.elapsed_seconds)],["Reset markers",fmt(audit.reset_markers,0)],["Max book gap (s)",fmt(audit.max_book_gap_seconds,3)],["Completeness",audit.completeness_verified===true?"Reported verified":"Not verified"]]);
+    rows("auditCounts",[...Object.entries(obj(audit.counts)).map(([k,v])=>[label(k),fmt(v,0)]),...Object.entries(obj(audit.issues)).map(([k,v])=>["Issue: "+label(k),fmt(v,0)])]);
+    reportPill("walkState",w);const wm=obj(w?.overall),ws=obj(w?.settings);
+    facts("walkFacts",[["Window",finite(ws.start)?stamp(ws.start)+" – "+stamp(ws.end):"—"],["Evaluated folds",finite(ws.evaluated_folds)?fmt(ws.evaluated_folds,0)+" / "+fmt(ws.planned_folds,0):"—"],["Completed / censored",fmt(wm.complete,0)+" / "+fmt(wm.censored,0)],["Target rate",pct(wm.observed_target_rate)],["Mean net points",fmt(wm.mean_net_points)],["Drawdown (completed pts)",fmt(wm.completed_max_drawdown_points)],["Sample minimum",sample(wm.sample_minimum_met)],["Additional cost pts",fmt(ws.cost_points)]]);
+    rows("walkModels",Object.entries(obj(w?.models)).map(([k,m])=>metricLine(k,m)),"No model outcomes");
+    const cm=obj(w?.calibration?.overall);
+    facts("calFacts",[["Method",label(w?.calibration?.method)],["Scored / forecasted",fmt(cm.scored,0)+" / "+fmt(cm.forecasted,0)],
+        ["Abstained",fmt(cm.abstained,0)],["Brier score",fmt(cm.brier_score,4)],["Logarithmic loss",fmt(cm.log_loss,4)],
+        ["Expected calibration error",fmt(cm.expected_calibration_error,4)],["Minimum evidence",sample(cm.minimum_evidence_met)]]);
+    reliability(w?.calibration?.bins);
+    reportPill("ablationState",b);
+    const policies=obj(b?.policies);
+    rows("ablationRows",Object.entries(policies).map(([k,v])=>[label(k),fmt(v.overall?.complete,0),fmt(v.overall?.censored,0),pct(v.overall?.observed_target_rate),fmt(v.overall?.mean_net_points),fmt(v.versus_full?.mean_net_points_difference),sample(v.overall?.sample_minimum_met)]),"No comparison report loaded");
+    const old=el("regimePolicy").value;
+    el("regimePolicy").replaceChildren(...[["walk","Full walk-forward"],...Object.keys(policies).map(k=>[k,label(k)])].map(([v,n])=>{const option=document.createElement("option");option.value=v;option.textContent=n;return option}));
+    if([...el("regimePolicy").options].some(o=>o.value===old))el("regimePolicy").value=old;
+    renderRegimes();
+    reportPill("paperState",p);
+    if(p?.status==="ready"&&p.validation_complete!==true)status("paperState","Incomplete","warn");
+    const pp=obj(p?.performance),pc=obj(p?.counts),ps=obj(p?.settings);
+    facts("offlinePaperFacts",[["Window",finite(ps.start)?stamp(ps.start)+" – "+stamp(ps.end):"—"],["Closed trades",fmt(pp.closed_trades,0)],["Entry attempts",fmt(pc.risk_checks,0)],
+        ["Partial exit events",fmt(pc.partial_exit_events,0)],["Net points",fmt(pp.net_points)],["Net account units",fmt(pp.net_account_units)],["Closed equity",fmt(pp.closed_equity)],["Closed-equity drawdown",fmt(pp.closed_equity_drawdown_account_units)],["Sample minimum",sample(p?.sample_minimum_met)]]);
+    rows("offlineDays",arr(pp.daily_observations).slice().reverse().map(d=>[d.day,fmt(d.book_observations,0),fmt(d.closed_trades,0),fmt(d.net_points),fmt(d.closed_equity)]),"No observed-day results");
+    text("paperWarning",p?.halt?.reason??(p?.status==="ready"?(p.validation_complete?"Simulation completed without unresolved position; market completeness unverified.":"Validation incomplete; unresolved exposure may remain."):p?.reason??"Offline paper report not configured."));
+    facts("offlineRisk",Object.entries(obj(p?.risk_denials)).map(([k,v])=>[k,fmt(v,0)]));
+    const pos=p?.open_position;
+    facts("offlinePosition",pos?[["Unresolved position",pos.side],["Remaining quantity",pos.remaining??pos.quantity],["Entry",fmt(pos.entry)],["Pending exit",pos.pending_exit??"None"]]:[["Unresolved position",p?.status==="ready"?"None reported":"—"]]);
+    text("reportStatus",sources.map(([name,v])=>name+": "+stateText(v)).join(" · "));
+}
+let reportBusy=false;
+async function refreshResearch(){
+    if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
+    try{renderResearch(await get("/research"))}catch{renderResearch({reports:{}});text("reportStatus","Research API unavailable. No offline results displayed.")}
+    finally{reportBusy=false;el("reloadReports").disabled=false}
+}
+function selectView(researchView){
+    el("marketView").hidden=researchView;el("researchView").hidden=!researchView;
+    for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
+        el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
+    }
+    if(researchView)refreshResearch();
+}
+el("marketTab").addEventListener("click",()=>selectView(false));
+el("researchTab").addEventListener("click",()=>selectView(true));
+el("reloadReports").addEventListener("click",refreshResearch);
+el("regimePolicy").addEventListener("change",renderRegimes);
+el("regimeDimension").addEventListener("change",renderRegimes);
+el("tick").addEventListener("change",refreshMarket);
+refreshMarket();setInterval(refreshMarket,3000);

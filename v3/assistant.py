@@ -15,6 +15,8 @@ def explain(snapshot):
             "probability":None,"reasons":reasons,
             "facts":{"quote_fresh":market.get("quote_fresh",False),
                      "regime":regime.get("regime","unknown"),
+                     "volatility":regime.get("volatility","unknown"),
+                     "readiness":snapshot.get("readiness",{}),
                      "structure_bias":structure.get("bias","unknown"),
                      "delta_60s":market.get("delta_60s"),
                      "absorption_candidate":evidence.get("absorption_candidate"),
