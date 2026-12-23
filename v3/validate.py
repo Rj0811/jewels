@@ -1,12 +1,15 @@
 """Offline chronological candidate evaluation; never submits orders."""
 import argparse
 import json
+import math
 import sqlite3
 from pathlib import Path
 from statistics import mean
 from statistics_engine import replay,summarize
 
 def validate(events,*,cutoff,cost_points,horizon=3600,max_gap=5,min_samples=100):
+    if not all(math.isfinite(v) for v in (cutoff,cost_points,horizon,max_gap)) or cost_points<0 or horizon<=0 or max_gap<=0 or min_samples<1:
+        raise ValueError('invalid validation settings')
     candidates=[]
     quotes=[]
     seen=set()
@@ -30,13 +33,17 @@ def validate(events,*,cutoff,cost_points,horizon=3600,max_gap=5,min_samples=100)
                 quotes.append({"ts":e["observed_ts"],"bid":0,"ask":0})
     groups={"development":[],"holdout":[]}
     next_start=0
+    skipped_overlap=0
+    skipped_boundary=0
     for c in candidates:
         start=c["observed_ts"]
         if start<next_start:
+            skipped_overlap+=1
             continue
         # Fixed embargo prevents overlapping evaluation windows.
-        next_start=start+horizon+max_gap
+        next_start=start+horizon+2*max_gap
         if start<cutoff<=next_start:
+            skipped_boundary+=1
             continue
         q=(v for v in quotes if start<v["ts"]<=next_start)
         result=replay(c,q,horizon=horizon,cost_points=cost_points,max_gap=max_gap)
@@ -50,7 +57,7 @@ def validate(events,*,cutoff,cost_points,horizon=3600,max_gap=5,min_samples=100)
         out["mean_target_elapsed_seconds"]=mean(r["exit_ts"]-r["observed_ts"] for r in complete if r["status"]=="target") if any(r["status"]=="target" for r in complete) else None
         return out
     return {"cutoff":cutoff,"cost_points":cost_points,"horizon":horizon,
-            "recorded_unique_candidates":len(candidates),"live_probability":None,
+            "recorded_unique_candidates":len(candidates),"skipped_overlap":skipped_overlap,"skipped_boundary":skipped_boundary,"live_probability":None,
             "partitions":{name:{"overall":report(rows),"models":{m:report([r for r in rows if r["model"]==m]) for m in sorted({r["model"] for r in rows})}} for name,rows in groups.items()}}
 
 def main():
