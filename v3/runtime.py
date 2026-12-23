@@ -18,7 +18,7 @@ from paper import Paper
 from assistant import explain
 
 class Runtime:
-    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25):
+    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5):
         self.journal=journal
         if paper:
             cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
@@ -31,7 +31,9 @@ class Runtime:
         self.pending={}
         self.trade_buffer=[]
         self.trade_serial=0
-        self.trade_window=1.0
+        if not math.isfinite(trade_window) or not 0.25<=trade_window<=10:
+            raise ValueError('invalid trade reorder window')
+        self.trade_window=trade_window
         self.clock=ClockMonitor()
         self.tick=Decimal(str(tick))
         self.last_market_ts={}
@@ -74,7 +76,7 @@ class Runtime:
             if len(self.trade_buffer)>=10000:
                 raise ValueError('trade reorder buffer overflow')
             self.trade_serial+=1
-            heapq.heappush(self.trade_buffer,(ts,self.trade_serial,dict(msg)))
+            heapq.heappush(self.trade_buffer,(ts,self.trade_serial,dict(msg,source_received_ts=now)))
             self.flush_trades(now)
             return
         self.flush_trades(now)
@@ -82,7 +84,7 @@ class Runtime:
     def _handle(self,msg,now):
         if msg.get("type")=="trades":
             role={"m":"maker","t":"taker"}[msg["r"]]
-            msg=dict(symbol=msg["sy"],type="all_trades",timestamp=msg["t"],buyer_role=role,price=msg["p"],size=msg["s"],trade_id=None,public_trade=True)
+            msg=dict(symbol=msg["sy"],type="all_trades",timestamp=msg["t"],buyer_role=role,price=msg["p"],size=msg["s"],trade_id=None,public_trade=True,source_received_ts=msg.get('source_received_ts',now))
         elif msg.get("type")=="ob_l2":
             msg=dict(symbol=msg["sy"],type="l2_orderbook",timestamp=msg["ts"],buy=[dict(price=float(p),size=float(q)) for p,q in msg["b"]],sell=[dict(price=float(p),size=float(q)) for p,q in msg["a"]])
         if msg.get("symbol")!=self.symbol:
@@ -126,7 +128,7 @@ class Runtime:
             raise ValueError("invalid or off-tick trade")
         price=float(raw_price)
         if not self.emit("trade",ts,{"price":price,"size":float(msg["size"]),
-                         "side":"buy" if role=="taker" else "sell","source_exchange_ts":raw_ts},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
+                         "side":"buy" if role=="taker" else "sell","source_exchange_ts":raw_ts,**({"source_received_ts":msg["source_received_ts"]} if msg.get("public_trade") else {})},now,str(msg["trade_id"]) if msg["trade_id"] is not None else None):
             return
         self.last_market_ts[kind]=raw_ts
         for interval in (60,300):
@@ -203,6 +205,7 @@ def main():
     p.add_argument("--stop",type=float,default=5.0)
     p.add_argument("--cost-points",type=float,default=0.0,help="Research-only round-trip cost; paper mode derives cost from contract configuration")
     p.add_argument("--entry-latency",type=float,default=.25)
+    p.add_argument("--trade-window",type=float,default=2.5)
     a=p.parse_args()
     contract=discover(a.symbol)
     tick=Decimal(contract['tick_size'])
@@ -232,6 +235,6 @@ def main():
                 config["slippage_points"]=float(estimate.get("slippage_points",0))
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
             paper=Paper(j,a.symbol,**config)
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency).run())
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window).run())
 if __name__=="__main__":
     main()
