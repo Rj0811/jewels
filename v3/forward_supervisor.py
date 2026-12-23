@@ -11,7 +11,8 @@ import sqlite3
 import time
 import uuid
 from paper import recover_paper_state
-from performance import summarize_paper
+from performance import summarize_paper,closed_metrics,observed_day_metrics
+from audit import audit_connection
 
 SESSION_KINDS=("paper_session_start","paper_session_end","paper_session_status","paper_supervisor_halt")
 
@@ -21,6 +22,23 @@ def configuration_id(paper,settings):
               linear_fee_rate=paper.linear_fee_rate,slippage_points=paper.slippage_points,
               exit_latency_seconds=paper.exit_latency_seconds,settings=settings)
     return hashlib.sha256(json.dumps(data,sort_keys=True,allow_nan=False).encode()).hexdigest()
+
+
+def experiment_id(*,initial,spec,limits,linear_fee_rate,slippage_points,exit_latency_seconds,
+                  tick,target,stop,entry_latency_seconds,max_book_gap):
+    """Common account/strategy assumptions; not proof of identical data acquisition."""
+    # Normalize int/float representations (e.g., tick 1 vs 1.0).
+    data=dict(initial=initial,spec=spec,limits=limits,linear_fee_rate=linear_fee_rate,
+              slippage_points=slippage_points,exit_latency_seconds=exit_latency_seconds,
+              tick=tick,target=target,stop=stop,entry_latency_seconds=entry_latency_seconds,
+              max_book_gap=max_book_gap)
+    def normalize(value):
+        if isinstance(value,dict):
+            return {k:normalize(v) for k,v in value.items()}
+        if isinstance(value,(int,float)) and not isinstance(value,bool):
+            return float(value)
+        return value
+    return hashlib.sha256(json.dumps(normalize(data),sort_keys=True,allow_nan=False).encode()).hexdigest()
 
 
 class ForwardSupervisor:
@@ -65,7 +83,11 @@ class ForwardSupervisor:
             raise ValueError("session already started")
         self.config_id=configuration_id(self.paper,dict(self.settings,historical_bootstrap=historical_bootstrap))
         self.session=uuid.uuid4().hex
-        self._write("paper_session_start",now,configuration_id=self.config_id,
+        comparable=experiment_id(initial=self.paper.initial,spec=self.paper.spec,
+            limits=asdict(self.paper.limits),linear_fee_rate=self.paper.linear_fee_rate,
+            slippage_points=self.paper.slippage_points,exit_latency_seconds=self.paper.exit_latency_seconds,
+            **{k:self.settings[k] for k in ("tick","target","stop","entry_latency_seconds","max_book_gap")})
+        self._write("paper_session_start",now,configuration_id=self.config_id,experiment_id=comparable,
                     max_book_gap=self.max_gap,daily_objective_points=self.paper.limits.daily_profit_points,prior_session=self.prior["session_id"] if self.prior else None,
                     prior_session_unclosed=bool(self.prior and not self.prior_ended),
                     recovered_open_position=bool(self.paper.position))
@@ -189,6 +211,7 @@ def forward_report(path,symbol,now=None):
             for seq,kind,obs,raw in db.execute("SELECT seq,kind,observed_ts,payload FROM events WHERE symbol=? AND kind IN ("+
                     ",".join("?" for _ in kinds)+") ORDER BY seq",(symbol,*kinds)):
                 yield dict(seq=seq,kind=kind,observed_ts=obs,payload=json.loads(raw))
+        quality=audit_connection(db,symbol)
         sessions=[]
         latest={}
         for e in events(SESSION_KINDS):
@@ -197,11 +220,16 @@ def forward_report(path,symbol,now=None):
             if kind=="paper_session_start":
                 sessions.append(dict(session_id=e["payload"]["session_id"],start_seq=e["seq"],
                                      end_seq=None,last_confirmed_seq=e["seq"],started_at=e["observed_ts"],
-                                     daily_objective_points=e["payload"].get("daily_objective_points",10)))
+                                     daily_objective_points=e["payload"].get("daily_objective_points",10),
+                                     experiment_id=e["payload"].get("experiment_id"),
+                                     recovered_open_position=e["payload"].get("recovered_open_position"),
+                                     prior_session_unclosed=e["payload"].get("prior_session_unclosed")))
             elif sessions and e["payload"]["session_id"]==sessions[-1]["session_id"]:
                 sessions[-1]["last_confirmed_seq"]=e["seq"]
                 if kind=="paper_session_end":
                     sessions[-1]["end_seq"]=e["seq"]
+                    sessions[-1]["ended_at"]=e["observed_ts"]
+                    sessions[-1]["clean_end"]=e["payload"].get("halted") is False and e["payload"].get("open_position") is False
         position,closed,_=recover_paper_state(events(("paper_entry","paper_exit_pending","paper_partial_exit","paper_exit")))
         days={}
         def day(t):
@@ -213,7 +241,13 @@ def forward_report(path,symbol,now=None):
             for (obs,) in db.execute("SELECT observed_ts FROM events WHERE symbol=? AND kind='book' AND seq>? AND seq<=?",
                                      (symbol,s["start_seq"],s["end_seq"] or s["last_confirmed_seq"])):
                 day(obs)["book_observations"]+=1
-        for e in events(("paper_entry","risk")):
+        outside_session=0
+        ranges=[(s["start_seq"],s["end_seq"] or s["last_confirmed_seq"]) for s in sessions]
+        for e in events(("paper_entry","risk","paper_exit","paper_partial_exit","paper_exit_pending")):
+            if not any(lo<e["seq"]<=hi for lo,hi in ranges):
+                outside_session+=1
+            if e["kind"] not in ("paper_entry","risk"):
+                continue
             d=day(e["observed_ts"])
             if e["kind"]=="paper_entry":
                 d["entries"]+=1
@@ -225,7 +259,10 @@ def forward_report(path,symbol,now=None):
             d["net_points"]+=p["net_points"]
             d["net_account_units"]+=p["net"]
         state=session_summary(*(latest.get(k) for k in SESSION_KINDS),now)
+        metrics=dict(closed_metrics(closed),**observed_day_metrics(list(days.values()),
+                           sessions[0]["daily_objective_points"] if sessions else 10))
         return dict(symbol=symbol,supervisor=state,sessions=sessions,open_position=position,
+                    audit=quality,qualification_metrics=metrics,paper_events_outside_confirmed_sessions=outside_session,
                     daily_observations=sorted(days.values(),key=lambda d:d["day"]),
                     performance=summarize_paper(closed,sessions[0]["daily_objective_points"] if sessions else 10),execution_enabled=False,
                     live_probability=None,completeness_verified=False)

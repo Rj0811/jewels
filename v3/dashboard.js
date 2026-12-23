@@ -236,6 +236,21 @@ async function refreshMonitor(){
     try{renderMonitor(await get("/readiness"))}catch{renderMonitor({status:"unavailable"})}
     finally{monitorBusy=false}
 }
+let qualificationBusy=false;
+const gateValue=v=>typeof v==="boolean"?(v?"Yes":"No"):finite(v)?fmt(v,4):"—";
+function renderQualification(r){
+    const loaded=r.status==="loaded",stages=obj(r.stages);
+    status("qualState",!loaded?(r.status==="unavailable"?"Unavailable":"Not configured"):r.qualification_passed===true?"Criteria passed":"Criteria not met",loaded?(r.qualification_passed===true?"good":"warn"):"");
+    text("qualContext",loaded?"Saved assessment · "+stamp(r.checked_at)+" · no live authorization":"Configure a saved qualification report for this symbol.");
+    facts("qualFacts",loaded?[["Offline criteria",r.offline_criteria_passed===true?"Passed":"Not met"],["Forward criteria",r.forward_criteria_passed===true?"Passed":"Not met"],["Source manifest",typeof r.source_manifest_sha256==="string"?r.source_manifest_sha256.slice(0,12):"—"],["Live trading","Disabled"]]:[]);
+    el("qualDetails").hidden=!loaded;
+    rows("qualGates",Object.entries(stages).flatMap(([name,s])=>arr(s.gates).map(g=>[label(name),label(g.criterion),gateValue(g.actual),g.operator+" "+gateValue(g.threshold),label(g.status)])));
+}
+async function refreshQualification(){
+    if(qualificationBusy)return;qualificationBusy=true;
+    try{renderQualification(await get("/qualification"))}catch{renderQualification({status:"unavailable"})}
+    finally{qualificationBusy=false}
+}
 let reportBusy=false;
 async function refreshResearch(){
     if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
@@ -247,11 +262,11 @@ function selectView(researchView){
     for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification()}
 }
 el("marketTab").addEventListener("click",()=>selectView(false));
 el("researchTab").addEventListener("click",()=>selectView(true));
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);

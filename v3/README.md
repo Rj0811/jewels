@@ -467,3 +467,98 @@ are included if present and the legacy configuration cannot be assumed.
 No open exposure is marked to market or counted as a completed trade.
 These are simulated fills and controls, not evidence of executable live
 liquidity, profitability or trading readiness.
+
+## Performance qualification (research evidence only)
+
+Qualify an immutable finalized research bundle against explicitly chosen
+criteria. The engine does not select a strategy, optimize thresholds, fit on
+holdouts or authorize live trading. It requires a criteria JSON file:
+there are intentionally no default passing thresholds. Set and freeze your
+criteria before viewing the evaluation; the program records the settings but
+cannot prove they were chosen in advance. If criteria are changed after
+inspecting results, use a new untouched evaluation.
+
+The following is a **format example using illustrative test values**, not
+recommended risk levels or expected returns. Replace all values with the
+predeclared criteria for your independent research experiment.
+
+```json
+{
+  "walk": {
+    "min_completed": 100, "min_folds": 3, "min_target_rate_lower": 0.4,
+    "max_censor_rate": 0.1, "min_expectancy_points": 0.1,
+    "min_profit_factor": 1.2, "max_drawdown_points": 20,
+    "min_positive_fold_fraction": 0.6
+  },
+  "calibration": {
+    "min_scored": 100, "min_forecast_coverage": 0.8,
+    "max_brier": 0.25, "max_ece": 0.1
+  },
+  "regime": {
+    "required_regimes": ["bullish_trend", "bearish_trend", "balanced"],
+    "min_completed": 20, "min_expectancy_points": 0,
+    "max_unknown_fraction": 0.1
+  },
+  "paper": {
+    "min_closed": 100, "min_observed_days": 20, "min_target_rate": 0.4,
+    "min_expectancy_points": 0.1, "min_profit_factor": 1.2,
+    "max_drawdown_account_units": 100, "min_positive_day_fraction": 0.5,
+    "min_objective_day_fraction": 0.2
+  }
+}
+```
+
+Run the assessor:
+
+```sh
+python v3/qualification.py --bundle reports-run-001 --symbol XAUTUSD --criteria QUALIFICATION_CRITERIA.json --out qualification-001.json
+```
+
+Add `--forward-db FORWARD_PAPER.sqlite` to assess a separate later paper
+journal in a pinned read transaction. The output must be a new file outside
+the bundle. Exit code 0 means all configured offline *and forward* criteria
+passed, 1 means some failed or remain insufficient (including missing forward
+data), and 2 means invalid input or an error. No exit code enables execution.
+
+The assessor verifies the exact report bytes against their bundle manifest
+hashes, checks the shared audit/settings and pooled holdout counts, and
+retains the runner's native evidence gates. These hashes detect inconsistent
+files, not authenticity or feed completeness. Holdout target-rate lower
+bound is targets divided by all evaluated attempts, including censored paths
+in the denominator; it is a descriptive worst-case bound, not a confidence
+interval. The existing IID-only Wilson interval is descriptive and not a
+qualification gate. Empty samples, missing required regimes and undefined
+profit factors are insufficient, not zero or infinity. Positive-fold
+fraction uses all planned folds, including empty folds. Ablation comparisons
+remain descriptive and cannot select a replacement policy.
+
+Offline depth-paper results cover the specified full interval (including
+development time), not an independent holdout from the walk-forward results.
+Paper profit factor uses account-currency outcomes; walk-forward profit factor
+uses points. Drawdown uses fully closed positions only, and the daily
+denominator includes all observed-book UTC days, including those without exits.
+Days are not necessarily complete sessions. The same explicit paper criteria
+are applied separately to offline and forward evidence.
+
+Forward qualification requires cleanly ended supervised sessions, no durable
+halt or unresolved exposure, no paper events outside confirmed sessions,
+no non-reset audit issue, and session start strictly later than the latest
+observed event in the frozen offline recording. A new experiment fingerprint
+compares contract, simulated account, risk limits, cost, target/stop and
+latency/book-gap assumptions. Nominal paper replay cadence must equal the
+runtime's five-second cadence. This is not a claim of identical data
+acquisition, independent statistical samples, or verified execution quality;
+historical sessions started before this feature lack the fingerprint
+and cannot pass this gate. Preserve and inspect earlier journals instead of
+rewriting them.
+
+Open the saved assessment with the dashboard:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --report-dir reports-run-001 --qualification-report qualification-001.json
+```
+
+The panel shows each measured result and threshold, separately identifies
+offline and forward criteria, and rejects a qualification report from a
+different bundle when bundle mode is configured. No evaluation is performed
+by HTTP requests. The original journal and bundle are not modified.

@@ -55,6 +55,13 @@
       </div>
       <p class="small">Observed continuity preflight only; not proof of complete market data or trading readiness.</p>
     </section>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Performance qualification</h2><span id="qualState" class="pill">Not configured</span></div>
+      <p id="qualContext" class="muted">Configure a saved qualification report.</p>
+      <dl id="qualFacts" class="facts"></dl>
+      <div class="table-scroll" id="qualDetails" hidden><table><thead><tr><th>Stage</th><th>Criterion</th><th>Actual</th><th>Required</th><th>Result</th></tr></thead><tbody id="qualGates"></tbody></table></div>
+      <p class="small">Criteria are descriptive research gates; no live trading authorization.</p>
+    </section>
     <div id="reportStatus" class="notice">Loading configured reports…</div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Recording audit</h2><span id="auditState" class="pill">—</span></div><dl id="auditFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Event / issue</th><th>Count</th></tr></thead><tbody id="auditCounts"></tbody></table></div></section>
