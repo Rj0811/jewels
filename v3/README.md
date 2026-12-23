@@ -102,3 +102,39 @@ This version does **not** fit or tune a model on development data. The default
 deterministic strategy is held fixed, and costs are applied to simulated
 outcomes, not to candidate generation. Model calibration, selection, baseline
 comparisons and execution-depth validation remain separate research phases.
+
+## Offline target-probability calibration
+
+Add `--calibrate` to the fixed walk-forward command to fit an independent
+per-model target frequency on each development fold, using a fixed uniform
+Beta(1,1) prior: (completed targets + 1) / (completed paths + 2).
+Forecasts are frozen before the holdout; even a completed development outcome
+is not eligible if its full fixed evaluation window reaches the cutoff.
+No model is selected or tuned by the holdout.
+
+The estimand is target before stop or timeout, conditional on observable,
+completed quote paths. Stop and timeout are non-target outcomes; censored
+paths are unknown, never failures. Reports include explicit abstentions,
+censor rates and worst-case all-attempt target-rate bounds. Defaults require
+100 completed development outcomes **per model**, at most 10% censored
+development paths, and at least 100 scored holdout forecasts across at least
+3 distinct test folds for the pooled evidence gate. These are provisional
+research thresholds, not proof of calibration or profitability. Set them
+before evaluation using `--min-samples`, `--calibration-max-censor-rate` and
+`--calibration-min-folds`.
+
+Each holdout reports Brier score, logarithmic loss, ten fixed-width reliability
+bins, expected calibration error, score coverage and a descriptive Wilson
+interval (IID assumption only). The pooled development
+target frequency is a simple comparison baseline; Brier skill is computed on
+the same scored examples where both forecasts exist. Sparse models abstain
+rather than silently borrowing the overall rate. Disjoint holdouts are
+pooled without duplicate forecasts.
+
+This is a simple frequency estimator, not a feature-conditioned or trained
+trading model. Serial dependence, market regime changes, incomplete feeds,
+execution depth, costs and censoring may materially affect the estimates.
+Even if the sample gates pass, these are descriptive offline forecasts;
+`live_probability` remains null and execution remains disabled. A separate
+untouched validation dataset and forward paper tests are still required
+before considering any live use.

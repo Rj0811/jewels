@@ -10,6 +10,7 @@ import sqlite3
 from statistics import mean
 from research_replay import replay_connection,_events
 from statistics_engine import replay as outcome,summarize
+import calibration
 
 
 def _settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples):
@@ -116,7 +117,7 @@ def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,mi
         quotes=(q if q.get("market_ts",q["ts"])>t else dict(q,bid=0,ask=0) for q in quotes)
         # No quotes are taken from another reset-delimited segment.
         r=outcome(c,quotes,horizon=horizon,cost_points=cost_points,max_gap=max_gap)
-        r.update(observed_ts=t,segment=index)
+        r.update(observed_ts=t,segment=index,label_available_ts=deadline)
         rows.append(r)
     span=_span_seconds(segments,start,end)
     summary=dict(start=start,end=end,observation_span_seconds=span,
@@ -127,11 +128,14 @@ def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,mi
 
 
 def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_points,
-                      horizon=3600,max_gap=5,min_samples=100):
+                      horizon=3600,max_gap=5,min_samples=100,calibrate=False,
+                      calibration_max_censor_rate=.10,calibration_min_folds=3):
     """Evaluate a fixed policy. Inputs contain deduplicated candidates and quotes
     from causal replay; separate segments must never be joined for outcomes.
     """
     count,embargo=_settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
+    if calibrate:
+        calibration.check_settings(min_samples,calibration_max_censor_rate,calibration_min_folds)
     prepared=[]
     for s in segments:
         candidates=list(s["candidates"])
@@ -157,6 +161,7 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
         raise ValueError("overlapping segments")
     folds=[]
     pooled=[]
+    forecasts=[]
     first=min((s["first_observed"] for s in prepared),default=math.inf)
     last=max((s["last_observed"] for s in prepared),default=-math.inf)
     settings=dict(horizon=horizon,max_gap=max_gap,cost_points=cost_points,embargo=embargo,min_samples=min_samples)
@@ -172,13 +177,22 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
         if not _span_seconds(prepared,train_start,test_start) or not _span_seconds(prepared,test_start,test_end):
             folds.append(dict(fold,status="missing_segment_coverage"))
             continue
-        development,_=_evaluate_window(prepared,train_start,test_start,**settings)
+        development,dev_rows=_evaluate_window(prepared,train_start,test_start,**settings)
+        if calibrate:
+            fitted=calibration.fit(dev_rows,cutoff=test_start,min_samples=min_samples,
+                                   max_censor_rate=calibration_max_censor_rate)
         holdout,rows=_evaluate_window(prepared,test_start,test_end,**settings)
         pooled.extend(rows)
-        folds.append(dict(fold,status="evaluated",development=development,holdout=holdout))
+        fold.update(status="evaluated",development=development,holdout=holdout)
+        if calibrate:
+            records=calibration.score(fitted,rows,fold=i+1,holdout_end=test_end)
+            forecasts.extend(records)
+            fold["calibration"]=dict(development_fit=fitted,holdout=calibration.summarize(
+                records,min_samples=min_samples,max_censor_rate=calibration_max_censor_rate,min_folds=1))
+        folds.append(fold)
     completed=sum(f["status"]=="evaluated" for f in folds)
     out=_group(pooled,min_samples)
-    return dict(mode="fixed_policy_walk_forward",policy_fitted=False,
+    result=dict(mode="fixed_policy_walk_forward",policy_fitted=False,
                 candidate_policy="default pipeline; costs applied to outcome simulation",
                 pooled_development=False,
                 start=start,end=end,train_seconds=train_seconds,test_seconds=test_seconds,
@@ -188,11 +202,21 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
                 folds=folds,out_of_sample=out,
                 sample_minimum_met=bool(completed and out["overall"]["sample_minimum_met"]),
                 completeness_verified=False,live_probability=None,execution_enabled=False)
+    if calibrate:
+        result["calibration"]=calibration.summarize(forecasts,min_samples=min_samples,
+                     max_censor_rate=calibration_max_censor_rate,min_folds=calibration_min_folds)
+        result["calibration"]["method"]="per_model_beta_1_1"
+        result["calibration"]["estimand"]="target before stop or timeout, conditional on completed quote paths"
+        result["calibration"]["research_only"]=True
+    return result
 
 
 def walk_forward(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_points,
-                 horizon=3600,max_gap=5,min_samples=100,cadence=5):
+                 horizon=3600,max_gap=5,min_samples=100,cadence=5,calibrate=False,
+                 calibration_max_censor_rate=.10,calibration_min_folds=3):
     _settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
+    if calibrate:
+        calibration.check_settings(min_samples,calibration_max_censor_rate,calibration_min_folds)
     if not all(math.isfinite(v) and v>0 for v in (tick,cadence)):
         raise ValueError("invalid tick or cadence")
     uri=Path(path).resolve().as_uri()+"?mode=ro"
@@ -216,7 +240,9 @@ def walk_forward(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_po
             return report
         evaluation=evaluate_segments(segments,start=start,end=end,train_seconds=train_seconds,
                                      test_seconds=test_seconds,cost_points=cost_points,
-                                     horizon=horizon,max_gap=max_gap,min_samples=min_samples)
+                                     horizon=horizon,max_gap=max_gap,min_samples=min_samples,
+                                     calibrate=calibrate,calibration_max_censor_rate=calibration_max_censor_rate,
+                                     calibration_min_folds=calibration_min_folds)
         report.update(eligible=evaluation["evaluated_folds"]>0,evaluation=evaluation)
         return report
 
@@ -235,6 +261,9 @@ def main():
     p.add_argument("--max-gap",type=float,default=5)
     p.add_argument("--min-samples",type=int,default=100)
     p.add_argument("--cadence",type=float,default=5)
+    p.add_argument("--calibrate",action="store_true",help="Fit development-only frequencies and score frozen holdout forecasts")
+    p.add_argument("--calibration-max-censor-rate",type=float,default=.10)
+    p.add_argument("--calibration-min-folds",type=int,default=3)
     a=p.parse_args()
     args=vars(a)
     path=args.pop("db")

@@ -159,6 +159,28 @@ class JournalWalkForwardTests(unittest.TestCase):
         self.assertEqual(before,self.path.read_bytes())
         self.assertFalse(r["execution_enabled"])
 
+    def test_optional_calibration_integrates_with_read_only_replay(self):
+        self.write()
+        before=self.path.read_bytes()
+        class FakePipeline:
+            def __init__(self,*args):
+                self.t=0
+            def ingest(self,event):
+                self.t=event["observed_ts"]
+            def snapshot(self):
+                return {"candidate":candidate(self.t) if self.t in (110,140,180) else None}
+        with patch("research_replay.Pipeline",FakePipeline):
+            r=walk_forward(self.path,"X",1,start=100,end=220,train_seconds=40,test_seconds=40,
+                           horizon=6,max_gap=2,cost_points=.5,min_samples=1,cadence=1,
+                           calibrate=True,calibration_min_folds=2)
+        self.assertTrue(r["eligible"])
+        c=r["evaluation"]["calibration"]
+        self.assertEqual(c["overall"]["forecasted"],2)
+        self.assertEqual(c["overall"]["scored"],2)
+        self.assertEqual(c["overall"]["scored_folds"],2)
+        self.assertIsNone(c["live_probability"])
+        self.assertEqual(before,self.path.read_bytes())
+
     def test_unmodified_pipeline_does_not_invent_warmup_signals(self):
         self.write()
         r=self.run_walk()
