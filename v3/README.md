@@ -67,3 +67,38 @@ continuity and freshness are reported separately from trade-profile readiness.
 
 This is an opt-in research warm-up mechanism, not verification that the
 exchange reports every trade. Existing recordings are unchanged.
+
+## Fixed-policy walk-forward evaluation
+
+Once enough market observations have been collected, run the offline engine with
+a **predeclared** UTC epoch range, durations, tick size and round-trip cost:
+
+```sh
+python v3/walk_forward.py --db RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --start START_EPOCH --end END_EPOCH --train-seconds 14400 --test-seconds 7200 --cost-points COST_POINTS
+```
+
+Replace placeholders with the recorded instrument and the fixed research plan.
+The example 4-hour development and 2-hour holdout windows are research settings
+only, not a claim of adequate sample size. Both windows must be longer than the
+evaluation horizon plus twice the maximum quote gap (default: 3600 + 2*5 seconds).
+
+- Candidates are regenerated causally from a single read-only SQLite snapshot.
+  Existing journaled candidates and simulated fills are not used as labels.
+- Explicit feed resets divide the replay into independent segments. The strict
+  audit is returned and any other global audit failure blocks evaluation.
+- The development window rolls forward by the holdout duration. Test windows are
+  disjoint. Candidates within the horizon/embargo of a boundary are purged;
+  overlapping candidate windows are skipped across models.
+- Quote outcomes use the first subsequent bid/ask and censor on stale quotes,
+  gaps or unfinished paths. They never cross resets or fold boundaries.
+- Reports include per-fold development and holdout metrics, per-model metrics,
+  and pooled holdout-only results. Net points include bid/ask spread and the
+  supplied additional round-trip cost. Drawdown and profit factor describe
+  completed outcomes only; censored outcomes remain explicitly counted.
+- Observation spans and incomplete folds are reported separately; spans do not
+  establish feed completeness. No live probability is estimated.
+
+This version does **not** fit or tune a model on development data. The default
+deterministic strategy is held fixed, and costs are applied to simulated
+outcomes, not to candidate generation. Model calibration, selection, baseline
+comparisons and execution-depth validation remain separate research phases.

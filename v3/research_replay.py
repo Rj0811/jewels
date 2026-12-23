@@ -11,43 +11,50 @@ from validate import validate
 import math
 
 def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False):
+    uri=Path(path).resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True)) as db:
+        db.execute("BEGIN")
+        return replay_connection(db,symbol,tick,cadence=cadence,cutoff=cutoff,
+                                 cost_points=cost_points,segments=segments)
+
+def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False):
+    """Generate causal candidates using the caller's pinned read transaction."""
+    if not math.isfinite(tick) or tick<=0:
+        raise ValueError("invalid tick")
     if not math.isfinite(cadence) or cadence<=0:
         raise ValueError("invalid cadence")
     if (cutoff is None)!=(cost_points is None):
         raise ValueError("cutoff and cost_points must be supplied together")
     if cutoff is not None and (not math.isfinite(cutoff) or not math.isfinite(cost_points) or cost_points<0):
         raise ValueError("invalid evaluation settings")
-    uri=Path(path).resolve().as_uri()+"?mode=ro"
-    with closing(sqlite3.connect(uri,uri=True)) as db:
-        db.execute("BEGIN")
-        quality=audit_connection(db,symbol)
-        if not segments:
-            if not quality["basic_quality_check"]:
-                return dict(eligible=False,audit=quality,execution_enabled=False)
-            return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points)
+    quality=audit_connection(db,symbol)
+    if not segments:
+        if not quality["basic_quality_check"]:
+            return dict(eligible=False,audit=quality,execution_enabled=False)
+        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points)
 
-        # Reset boundaries are explicit journal events, never inferred from gaps.
-        # Do not waive any other integrity failure, even between segments.
-        result=dict(eligible=False,audit=quality,segments=[],live_probability=None,
-                    completeness_verified=False,execution_enabled=False)
-        if not quality["sqlite_ok"] or set(quality["issues"])-{"unexpected_reset"}:
-            return result
-        bounds=db.execute("SELECT MIN(seq),MAX(seq) FROM events WHERE symbol=?",(symbol,)).fetchone()
-        if bounds[0] is None:
-            return result
-        first,last=bounds
-        starts=[first]+[seq for (seq,) in db.execute(
-            "SELECT seq FROM events WHERE symbol=? AND kind='feed_reset' AND seq>? ORDER BY seq",
-            (symbol,first))]
-        for start,end in zip(starts,starts[1:]+[last+1]):
-            q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
-            segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
-            if q["basic_quality_check"]:
-                segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points))
-            result["segments"].append(segment)
-        result["eligible"]=any(s["eligible"] for s in result["segments"])
-        result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
+    # Reset boundaries are explicit journal events, never inferred from gaps.
+    # Do not waive any other integrity failure, even between segments.
+    result=dict(eligible=False,audit=quality,segments=[],live_probability=None,
+                completeness_verified=False,execution_enabled=False)
+    if not quality["sqlite_ok"] or set(quality["issues"])-{"unexpected_reset"}:
         return result
+    bounds=db.execute("SELECT MIN(seq),MAX(seq) FROM events WHERE symbol=?",(symbol,)).fetchone()
+    if bounds[0] is None:
+        return result
+    first,last=bounds
+    starts=[first]+[seq for (seq,) in db.execute(
+        "SELECT seq FROM events WHERE symbol=? AND kind='feed_reset' AND seq>? ORDER BY seq",
+        (symbol,first))]
+    for start,end in zip(starts,starts[1:]+[last+1]):
+        q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
+        segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
+        if q["basic_quality_check"]:
+            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points))
+        result["segments"].append(segment)
+    result["eligible"]=any(s["eligible"] for s in result["segments"])
+    result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
+    return result
 
 def _events(db,symbol,start,end):
     if end is None:
