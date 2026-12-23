@@ -29,9 +29,9 @@ class Socket:
         await asyncio.sleep(10)
 
 class RecorderTests(unittest.IsolatedAsyncioTestCase):
-    async def record(self,path,invalid=False,seconds=.1):
+    async def record(self,path,invalid=False,seconds=.1,trade_window=2.5):
         with patch("probe_feed.discover",return_value={"tick_size":"1"}), patch("websockets.connect",return_value=Socket(invalid)):
-            return await probe("X",seconds,str(path))
+            return await probe("X",seconds,str(path),trade_window=trade_window)
 
     async def test_persistent_reopen_and_drain(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -55,7 +55,7 @@ class RecorderTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sum(e["kind"]=="trade" for e in j.replay("X")),2)
 
     async def test_idle_flush(self):
-        report=await self.record(":memory:",seconds=1.5)
+        report=await self.record(":memory:",seconds=1.5,trade_window=1.0)
         self.assertTrue(report["basic_feed_check"])
         self.assertEqual(report["pending_at_end"],0)
         self.assertEqual(report["accepted"]["trade"],1)
