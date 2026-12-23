@@ -83,6 +83,17 @@ class Pipeline:
         base=self.engine.snapshot(now)
         result={"symbol":self.symbol,"observed_ts":now,"market":base,
                 "decision":"WAIT","candidate":None,"probability":None}
+        elapsed=0 if self.started is None else max(0,now-self.started)
+        trades=list(self.engine.trades)
+        result["readiness"]={
+            "profile_warmup":self.started is not None and elapsed>=self.profile_seconds,
+            "quote_fresh":bool(base["quote_fresh"]),
+            "trade_coverage":bool(trades and len(trades)<self.engine.trades.maxlen and trades[0].ts<=now-self.profile_seconds+30),
+            "elapsed_seconds":elapsed,
+            "required_seconds":self.profile_seconds,
+            "trade_count":len(trades),
+            "bars_60":len(self.bars[60]),
+            "bars_300":len(self.bars[300])}
         if self.started is None or now-self.started<self.profile_seconds or not base["quote_fresh"]:
             result["reason"]="warming up or stale quote"
             return result
@@ -101,6 +112,7 @@ class Pipeline:
                           liquidity=l,previous_regime=self.previous_regime,alignment=alignment(s,higher),**self.strategy_settings)
         if decision["candidate"]:
             decision["candidate"]["observed_ts"]=now
+        result["readiness"].update(regime_ready=bool(r.get("ready")),structure_ready=bool(s.get("ready")),higher_structure_ready=bool(higher.get("ready")),evidence_ready=bool(e.get("ready")),liquidity_fresh=bool(l.get("fresh")))
         result.update(decision)
         result.update(regime=r,structure=s,auction=a,evidence=e,liquidity=l)
         return result
