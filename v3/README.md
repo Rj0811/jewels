@@ -702,3 +702,81 @@ attempts in their denominators for target-rate lower bound and censor
 rate; expectancy is weighted by completed outcomes. The report is a
 descriptive alert, not a statistical significance test, a live drift
 feed, or authorization to retrain/trade. No live execution is enabled.
+
+### Advanced position-management comparison (offline only)
+
+The default runtime and paper replay still use the original fixed stop
+and target. To test managed exits, create a separate, prespecified plan:
+
+```json
+{
+  "policies": [
+    {
+      "name": "half_at_1R_then_trail",
+      "policy": {
+        "partial_at_r": 1,
+        "partial_fraction": 0.5,
+        "break_even_at_r": 1,
+        "trail_at_r": 1,
+        "trail_distance_r": 1
+      }
+    },
+    {
+      "name": "volatility_and_recent_extrema",
+      "policy": {
+        "trail_at_r": 1,
+        "trail_distance_r": 0.75,
+        "volatility_window": 20,
+        "volatility_multiple": 3,
+        "swing_window": 10
+      }
+    }
+  ]
+}
+```
+
+```sh
+python v3/position_comparison.py --db RECORDING.sqlite --symbol XAUTUSD \
+  --tick VERIFIED_TICK --config PAPER_CONFIG.json --plan EXIT_PLAN.json \
+  --start START_EPOCH --end END_EPOCH --target 12 --stop 5 \
+  --min-closed 100 --out exit-comparison-001.json
+```
+
+The example levels and thresholds are illustrative, not optimized or
+recommended trading parameters. Use the verified contract and your
+prespecified research interval and assumptions. One recording snapshot
+is pinned for a fixed-exit baseline and each alternate policy, with
+identical entry/risk/cost assumptions. The baseline is instrumented for
+excursions without enabling any exit adjustments. The source SQLite
+recording remains read-only. Each policy runs independently so capital,
+cooldowns, and subsequent candidate availability can diverge. Differences
+are descriptive unpaired policy outcomes, not predictions. Incomplete,
+unresolved or below-minimum-sample policies receive no comparison delta.
+
+R is initial entry-to-stop distance, not account risk or realized return.
+The original stop never widens; the original final target remains fixed.
+Scale-out quantity is rounded down to the contract quantity step; if
+either leg would be below minimum quantity, scale-out is disabled for
+that position. A scale-out must wait for a subsequent eligible depth
+snapshot and is filled only from displayed liquidity. Partial fills are
+durable and never double-consume a quote. A stop, final target, or
+timeout takes precedence over an outstanding scale-out. Terminal intent
+and management progress are journaled, including after partial fills.
+Stops may slip or gap; break-even is the original entry price, not a
+guarantee of net zero including fees. Entry risk/reward refers to the
+original target; scaled exit payoff can be lower. All entry risk checks
+are unchanged; this is not a revised qualified risk/reward policy.
+
+Trailing stops are rounded conservatively to tick, only ratchet toward
+profit, and cannot be newly set through the current executable quote.
+Optional volatility distance uses the mean absolute changes of recent
+observed executable quotes (not candle ATR), and optional extrema use
+a contiguous recent quote window (not confirmed candle swing pivots).
+Stops apply prospectively. MFE and MAE are observed executable-side
+top-of-book excursions from entry through final exit, not complete
+market extrema; weighted net points include all exit legs and modeled
+costs. Daily realized metrics retain the existing final-close UTC-day
+attribution. The engine fails closed on replay feed discontinuities with
+unresolved positions. Ordinary runtime cannot recover managed experiment
+ledgers; baseline qualification rejects managed exit experiment reports.
+Live execution and live probability remain disabled.

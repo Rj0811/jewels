@@ -25,6 +25,32 @@ def recover_paper_state(events):
             if not position or p["candidate_id"]!=position["candidate_id"]:
                 raise ValueError("unmatched partial exit")
             position=dict(position,remaining=p["remaining"],exit_legs=p["exit_legs"],last_fill_ts=p["last_fill_ts"])
+        elif e["kind"]=="paper_management":
+            if not position or p["candidate_id"]!=position["candidate_id"] or "management" not in position:
+                raise ValueError("unmatched management state")
+            sign=1 if position["side"]=="BUY" else -1
+            state=p["management"]
+            if (state["policy_id"]!=position["management"]["policy_id"]
+                    or not math.isfinite(p["stop"]) or sign*(p["stop"]-position["stop"])<0
+                    or not math.isfinite(state["last_quote_ts"])
+                    or state["last_quote_ts"]<=position["management"]["last_quote_ts"]
+                    or any(not math.isfinite(state[k]) or state[k]<position["management"][k] for k in ("mfe_points","mae_points"))
+                    or (position.get("pending_exit") and state.get("terminal_reason")!=position["pending_exit"])):
+                raise ValueError("invalid management progression")
+            remaining=Decimal(p["remaining"])
+            legs=p["exit_legs"]
+            previous=position.get("exit_legs",[])
+            if (not 0<remaining<=Decimal(str(position.get("remaining",position["quantity"])))
+                    or legs[:len(previous)]!=previous
+                    or any(Decimal(l["quantity"])<=0 for l in legs)
+                    or sum((Decimal(l["quantity"]) for l in legs),Decimal(0))+remaining!=Decimal(str(position["quantity"]))):
+                raise ValueError("invalid managed quantity progression")
+            position=dict(position,management=state,stop=p["stop"],remaining=p["remaining"],
+                          exit_legs=legs,last_fill_ts=p["last_fill_ts"])
+            if state.get("terminal_reason"):
+                if state["terminal_reason"] not in ("stop","target","timeout") or (position.get("pending_exit") and position["pending_exit"]!=state["terminal_reason"]):
+                    raise ValueError("invalid managed terminal intent")
+                position.update(pending_exit=state["terminal_reason"],exit_ready_ts=state["terminal_ready_ts"])
         elif e["kind"]=="paper_exit":
             if not position or p["candidate_id"]!=position["candidate_id"]:
                 raise ValueError("unmatched journal exit")
@@ -47,6 +73,10 @@ class Paper:
         if linear_fee_rate is not None:
             estimate_linear_cost(entry=1,exit=1,point_value=point_value,taker_rate=linear_fee_rate,slippage_points=slippage_points)
         self.position,self.closed,self.used=recover_paper_state(journal.replay(symbol))
+        if type(self) is Paper and any("management" in p for p in self.closed+([self.position] if self.position else [])):
+            raise ValueError("managed experiment ledger cannot be opened in ordinary paper mode")
+    def _entry_extras(self,p):
+        return {}
     @staticmethod
     def day(ts):
         return datetime.fromtimestamp(ts,timezone.utc).date()
@@ -149,6 +179,7 @@ class Paper:
                stop=candidate["stop_reference"],target=candidate["target_reference"],
                quantity=decision["quantity"],ts=now,point_value=self.spec["point_value"],
                cost_per_unit=spec["cost_per_unit"],linear_fee_rate=self.linear_fee_rate,slippage_points=self.slippage_points)
+        p.update(self._entry_extras(p))
         self.j.append(self.symbol,"paper_entry",quote["ts"],p,observed_ts=now,source_id=ident)
         self.position=p
         self.used.add(ident)

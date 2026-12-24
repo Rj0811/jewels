@@ -233,7 +233,9 @@ def forward_report(path,symbol,now=None):
                     sessions[-1]["end_seq"]=e["seq"]
                     sessions[-1]["ended_at"]=e["observed_ts"]
                     sessions[-1]["clean_end"]=e["payload"].get("halted") is False and e["payload"].get("open_position") is False
-        position,closed,_=recover_paper_state(events(("paper_entry","paper_exit_pending","paper_partial_exit","paper_exit")))
+        position,closed,_=recover_paper_state(events(("paper_entry","paper_exit_pending","paper_partial_exit","paper_management","paper_exit")))
+        if any("management" in p for p in closed+([position] if position else [])):
+            raise ValueError("offline managed experiment is not a supervised forward ledger")
         days={}
         def day(t):
             d=datetime.fromtimestamp(t,timezone.utc).date().isoformat()
@@ -246,7 +248,7 @@ def forward_report(path,symbol,now=None):
                 day(obs)["book_observations"]+=1
         outside_session=0
         ranges=[(s["start_seq"],s["end_seq"] or s["last_confirmed_seq"]) for s in sessions]
-        for e in events(("paper_entry","risk","paper_exit","paper_partial_exit","paper_exit_pending")):
+        for e in events(("paper_entry","risk","paper_exit","paper_partial_exit","paper_management","paper_exit_pending")):
             if not any(lo<e["seq"]<=hi for lo,hi in ranges):
                 outside_session+=1
             if e["kind"] not in ("paper_entry","risk"):

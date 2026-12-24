@@ -93,7 +93,7 @@ def _daily(entries,exits,books,initial,objective):
                 **summarize_paper(exits,objective))
 
 
-def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed,execution_book=None,event_calendar=None):
+def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed,execution_book=None,event_calendar=None,exit_policy=None):
     """No stored candidate, fill, risk decision, or balance is used as input."""
     counts=Counter({k:0 for k in ("feed_resets","pending_cancelled_discontinuity","stale_books",
                     "book_gaps","pending_expired","risk_checks","snapshots","unique_candidates",
@@ -110,7 +110,11 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
     halt=None
     last_processed=None
     with Journal(":memory:") as ledger:
-        paper=Paper(ledger,symbol,**config)
+        if exit_policy is None:
+            paper=Paper(ledger,symbol,**config)
+        else:
+            from position_management import ManagedPaper
+            paper=ManagedPaper(ledger,symbol,policy=exit_policy,tick=tick,**config)
         cost=config["cost_per_unit"]/config["point_value"]
         pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost,max_spread=config["limits"].max_spread)
         for event in events:
@@ -214,6 +218,8 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
         counts["entries"]=len(entries)
         counts["closed_positions"]=len(exits)
         counts["partial_exit_events"]=sum(e["kind"]=="paper_partial_exit" for e in events_out)
+        if exit_policy is not None:
+            counts["scale_out_fill_events"]=sum(l.get("reason")=="scale_out" for p in exits+([paper.position] if paper.position else []) for l in p.get("exit_legs",[]))
         counts["risk_denials"]=sum(deny.values())
         if pending is not None:
             counts["pending_unfilled_at_end"]+=1
@@ -227,7 +233,7 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
 
 
 def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_latency=.25,
-        max_book_gap=5,min_closed=100,execution_book=None,event_calendar=None):
+        max_book_gap=5,min_closed=100,execution_book=None,event_calendar=None,exit_policy=None):
     config=parse_config(config)
     if (not all(math.isfinite(v) for v in (start,end,tick,target,stop,cadence,entry_latency,max_book_gap))
             or not 0<start<end or min(tick,target,stop,cadence,max_book_gap)<=0
@@ -245,6 +251,8 @@ def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_lat
                     entry_latency_seconds=entry_latency,max_book_gap=max_book_gap,tick_size=tick,
                     assumptions=dict(config,limits=asdict(config["limits"])),
                     execution_enabled=False,live_probability=None,completeness_verified=False)
+        if exit_policy is not None:
+            result["exit_policy_id"]=exit_policy.fingerprint(tick)
         if event_calendar is not None:
             if event_calendar.symbol!=symbol:
                 raise ValueError("calendar symbol mismatch")
@@ -256,7 +264,7 @@ def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_lat
             result["reason"]="requested interval not bounded by recording"
             return result
         report=simulate(_events(db,symbol,0,None),symbol,tick,config,start=start,end=end,target=target,
-                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed,execution_book=execution_book,event_calendar=event_calendar)
+                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed,execution_book=execution_book,event_calendar=event_calendar,exit_policy=exit_policy)
         result.update(eligible=True,validation=report)
         return result
 
