@@ -175,6 +175,8 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
                 b=books.setdefault(_day(now),dict(count=0,first=now,last=now))
                 b["count"]+=1
                 b["last"]=now
+                if exit_policy is not None and paper.policy.confirmed_swing_at_r:
+                    paper.closed_bars=getattr(pipeline,"bars",{}).get(60,())
                 paper.quote(q,now,book=p)
                 if pending is not None and not event_risk(event_calendar,now)["entry_allowed"]:
                     pending=None
@@ -210,7 +212,10 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
             elif not event_risk(event_calendar,now)["entry_allowed"]:
                 counts["calendar_candidates_blocked"]+=1
             else:
-                pending=(dict(c),now+entry_latency)
+                candidate=dict(c)
+                if exit_policy is not None:
+                    candidate["entry_regime"]=snapshot.get("regime",{}).get("regime","unknown")
+                pending=(candidate,now+entry_latency)
                 counts["queued_entries"]+=1
         events_out=list(ledger.replay(symbol))
         entries=[e["payload"] for e in events_out if e["kind"]=="paper_entry"]

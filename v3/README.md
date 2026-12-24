@@ -780,3 +780,89 @@ attribution. The engine fails closed on replay feed discontinuities with
 unresolved positions. Ordinary runtime cannot recover managed experiment
 ledgers; baseline qualification rejects managed exit experiment reports.
 Live execution and live probability remain disabled.
+
+### Walk-forward exit optimization (research only)
+
+Prespecify the candidate exit policies, rolling development and holdout
+lengths, embargo, minimum closed samples per window, improvement floor,
+sensitivity band, and development drawdown ceiling. For example (synthetic
+research settings, not validated or recommended thresholds):
+
+```json
+{
+  "train_seconds": 86400,
+  "test_seconds": 43200,
+  "embargo_seconds": 3600,
+  "min_train_closed": 20,
+  "min_test_closed": 10,
+  "min_improvement_points": 0.1,
+  "near_best_points": 0.25,
+  "max_train_drawdown_account_units": 100,
+  "policies": [
+    {"name": "confirmed_swing", "policy": {
+      "confirmed_swing_at_r": 1, "swing_buffer_ticks": 1
+    }},
+    {"name": "regime_map", "policy": {
+      "default": {"break_even_at_r": 1},
+      "overrides": {
+        "bullish_trend": {"trail_at_r": 1, "trail_distance_r": 1},
+        "bearish_trend": {"trail_at_r": 1, "trail_distance_r": 1},
+        "balanced": {"partial_at_r": 1, "partial_fraction": 0.5}
+      }
+    }}
+  ]
+}
+```
+
+```sh
+python v3/exit_optimization.py --db RECORDING.sqlite --symbol XAUTUSD \
+  --tick VERIFIED_TICK --config PAPER_CONFIG.json --plan OPTIMIZATION_PLAN.json \
+  --start START_EPOCH --end END_EPOCH --target 12 --stop 5 \
+  --out exit-optimization-001.json
+
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD \
+  --optimization-report exit-optimization-001.json
+```
+
+This pins one read-only snapshot. Each fold resets paper account and
+position state, warms the causal pipeline from preceding recorded events,
+then runs every fixed candidate on the development interval. The
+optimizer chooses a feasible policy by development mean net points,
+subject to a minimum improvement over the fixed baseline and a closed
+equity drawdown ceiling. Exact ties retain baseline or use lexical
+ordering. Missing or incomplete development evidence defaults to the
+fixed baseline if that baseline is itself eligible; otherwise no
+policy is selected. The development score range and near-best set
+describe sensitivity **only across the prespecified candidates**, not a
+continuous parameter surface. One chosen policy and fixed baseline are
+then evaluated on the chronological, nonoverlapping holdout, with no
+holdout-based retuning or ranking of alternate policies. Later folds can
+train on earlier, now historical intervals. The common recording audit
+uses the pinned recording as a global integrity prerequisite; no
+holdout outcome is used in development scoring.
+
+Each window requires sampled book coverage at both edges, bounded gaps,
+no interior resets or stale/unordered books, a flat resolved ledger,
+no pending unfilled entry, and sufficient closed trades before a
+comparison is reported. Completeness of exchange market data remains
+unverified. A decline from positive development improvement to
+nonpositive holdout improvement raises a descriptive deterioration
+warning, not a statistical overfitting test. Fold differences are
+unpaired and account resets mean they are not a continuous portfolio
+equity curve. Mean holdout delta is null unless every planned holdout
+pair is evaluated. A final untouched validation period and independent
+forward evidence remain necessary. Up to 24 planned folds and eight
+alternate policies are supported; historical replay may take time.
+
+Confirmed swing exits use active, causally confirmed 1m candle pivots
+from up to 60 contiguous closed candles (two wings per side). No
+future/unclosed or stale bars may contribute. The buffered swing stop
+is only eligible after its configured original-R activation, only
+tightens the current stop, and does not change the initial stop or
+entry sizing. Regime maps choose a policy from the signal-time closed
+candle regime and freeze it throughout that position, including recovery;
+an unmapped or unknown regime uses the default unless explicitly
+mapped. Neither feature is selected by ordinary runtime. The saved
+report is displayed in Offline Research; the dashboard checks the
+fold plan and stored selection consistency. No live execution,
+probability, automatic deployment or performance qualification is enabled.

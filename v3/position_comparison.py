@@ -7,7 +7,7 @@ from statistics import mean
 from tempfile import TemporaryDirectory
 import paper_replay
 from performance import closed_metrics, observed_day_metrics
-from position_management import ExitPolicy, parse_policy, numeric
+from position_management import ExitPolicy, parse_experiment, experiment_dict, numeric
 from research_runner import snapshot
 
 def parse_plan(plan):
@@ -21,7 +21,7 @@ def parse_plan(plan):
         name=row["name"]
         if not isinstance(name,str) or not name.strip() or len(name)>80 or name in names:
             raise ValueError("duplicate or invalid exit policy name")
-        policy=parse_policy(row["policy"])
+        policy=parse_experiment(row["policy"])
         if policy==ExitPolicy():
             raise ValueError("comparison policy has no active management")
         result.append((name,policy))
@@ -47,7 +47,8 @@ def summarize(report):
     out["outcomes"]=[dict(candidate_id=p["candidate_id"],entry=p["entry"],initial_stop=p["initial_stop"],
                          final_stop=p["stop"],net_points=p["net_points"],net=p["net"],reason=p["reason"],
                          exit_ts=p["exit_ts"],mfe_points=p["management"]["mfe_points"],mae_points=p["management"]["mae_points"],
-                         scale_out_legs=sum(l.get("reason")=="scale_out" for l in p["exit_legs"])) for p in exits]
+                         scale_out_legs=sum(l.get("reason")=="scale_out" for l in p["exit_legs"]),
+                         entry_regime=p["management"].get("entry_regime"),confirmed_swing=p["management"].get("confirmed_swing")) for p in exits]
     return out
 
 def run(path,symbol,tick,config,plan,*,start,end,target,stop,cadence=5,entry_latency=.25,max_book_gap=5,min_closed=100,work_dir=None):
@@ -75,7 +76,7 @@ def run(path,symbol,tick,config,plan,*,start,end,target,stop,cadence=5,entry_lat
                 out["audit"]=report["audit"]
             elif out["audit"]!=report["audit"]:
                 raise ValueError("policy audit differs from baseline")
-            row=dict(name=name,policy=asdict(policy),**summarize(report))
+            row=dict(name=name,policy=experiment_dict(policy),**summarize(report))
             base=out["policies"][0] if out["policies"] else None
             if base:
                 row["delta_vs_baseline"]=None

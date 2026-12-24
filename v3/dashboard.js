@@ -270,6 +270,20 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let optimizationBusy=false;
+function renderOptimization(r){
+    const loaded=r.status==="ready",s=obj(r.summary);
+    status("optimizationState",loaded?(s.all_paired_evaluated?"Holdouts available":"Partial evidence"):r.status==="unavailable"?"Unavailable":"Not configured",loaded?(s.all_paired_evaluated?"good":"warn"):"");
+    text("optimizationContext",loaded?"Saved chronological simulation · no live authorization":"Configure a saved exit walk-forward report.");
+    facts("optimizationFacts",loaded?[["Paired holdouts",fmt(s.paired_evaluated_folds,0)+" / "+fmt(s.planned_folds,0)],["Managed selections",fmt(s.managed_selections,0)],["Incomplete-training fallbacks",fmt(s.fallback_folds,0)],["Mean fold Δ points",fmt(s.mean_fold_holdout_delta_points)],["Deterioration warnings",fmt(s.overfit_warning_folds,0)]]:[]);
+    el("optimizationDetails").hidden=!loaded;
+    rows("optimizationRows",arr(r.folds).map(f=>[fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),f.selection?.selected??"No selection",arr(f.selection?.sensitivity?.near_best_policies).join(", ")||"—",fmt(f.holdout_delta?.mean_net_points),f.overfit_warning?"Yes":f.holdout_delta?"No":"Insufficient"]));
+}
+async function refreshOptimization(){
+    if(optimizationBusy)return;optimizationBusy=true;
+    try{renderOptimization(await get("/optimization"))}catch{renderOptimization({status:"unavailable"})}
+    finally{optimizationBusy=false}
+}
 let reportBusy=false;
 async function refreshResearch(){
     if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
@@ -281,11 +295,11 @@ function selectView(researchView){
     for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization()}
 }
 el("marketTab").addEventListener("click",()=>selectView(false));
 el("researchTab").addEventListener("click",()=>selectView(true));
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);

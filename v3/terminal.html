@@ -71,6 +71,13 @@
       </div>
       <p class="small">Synthetic execution conditions on observed data; empirical resampling is not a forecast or qualification.</p>
     </section>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Exit-policy walk-forward</h2><span id="optimizationState" class="pill">Not configured</span></div>
+      <p id="optimizationContext" class="muted">Configure a saved exit optimization report.</p>
+      <dl id="optimizationFacts" class="facts"></dl>
+      <div class="table-scroll" id="optimizationDetails" hidden><table><thead><tr><th>Fold</th><th>Holdout (UTC)</th><th>Frozen policy</th><th>Near-best (development)</th><th>Holdout Δ mean pts</th><th>Deterioration warning</th></tr></thead><tbody id="optimizationRows"></tbody></table></div>
+      <p class="small">Selection uses development only. Holdout comparisons are unpaired, account resets per fold, and cannot authorize live execution.</p>
+    </section>
     <div id="reportStatus" class="notice">Loading configured reports…</div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Recording audit</h2><span id="auditState" class="pill">—</span></div><dl id="auditFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Event / issue</th><th>Count</th></tr></thead><tbody id="auditCounts"></tbody></table></div></section>
