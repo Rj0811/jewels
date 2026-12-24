@@ -1225,3 +1225,37 @@ paper entry and exits abruptly without cleanup. Reopening the ledger must
 latch a durable halt on recovered exposure, preserve the position and refuse
 to fabricate a terminal fill. This is a local synthetic crash test, not
 live-exchange evidence or a Windows process-shutdown certification.
+
+## Production dashboard and startup preflight
+
+The automation launcher now opens the **System & daily reports** tab with
+its configured work directory and expected configuration identity. For
+standalone read-only viewing, pass the directory explicitly:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --production-dir AUTOMATION_WORK
+```
+
+The loopback-only `/production` route reads only its configured directory;
+query parameters cannot choose a file. It projects launcher state, service
+launch/restart counts, and the previous 14 completed UTC days, with missing,
+invalid and outdated evidence distinguished. Historical coverage is
+observed continuity, not process uptime. Paper totals cover only available
+saved daily rows and are provisional; days without reports are not filled
+with zeros. The checklist never substitutes process state for independent
+feed, strategy or execution qualification.
+
+Before starting automation, use:
+
+```sh
+python v3/automation.py --config YOUR_AUTOMATION_CONFIG.json --check
+```
+
+The check validates the configured input files, existing journal schema,
+dependency presence, work-directory ownership markers, free volume space
+and Telegram credential format when enabled. It does not start children,
+create databases, acquire a writer lease, bind a port, connect to a feed,
+or send notifications. A missing not-yet-created journal is a waiting
+condition; malformed inputs or blocked checks return nonzero. It does not
+certify platform, venue or runtime capacity. Use the ordinary explicit
+foreground launcher after reviewing the result.

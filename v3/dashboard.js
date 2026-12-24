@@ -306,18 +306,42 @@ async function refreshResearch(){
     try{renderResearch(await get("/research"))}catch{renderResearch({reports:{}});text("reportStatus","Research API unavailable. No offline results displayed.")}
     finally{reportBusy=false;el("reloadReports").disabled=false}
 }
-function selectView(researchView){
-    el("marketView").hidden=researchView;el("researchView").hidden=!researchView;
-    for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
+let productionBusy=false;
+function renderProduction(r){
+    const l=obj(r.launcher),loaded=r.status==="loaded",days=arr(r.days),t=obj(r.totals);
+    status("productionState",loaded?"Saved reports":label(r.status??"unavailable"));
+    status("launcherState",label(l.status??"unavailable"),l.status==="running"?"good":l.status==="stale"||l.status==="configuration_mismatch"?"warn":"");
+    text("launcherContext",finite(l.checked_at)?"Saved "+stamp(l.checked_at)+" · age "+fmt(l.age_seconds,0)+"s":"No verified launcher status");
+    rows("productionServices",arr(l.services).map(s=>[label(s.name),label(s.state),fmt(s.launches,0),fmt(s.returncode,0)]));
+    rows("productionChecklist",arr(r.checklist).map(c=>[c.item,label(c.status)]));
+    const cov=(d,role)=>d.status!=="loaded"?label(d.status):!d[role]?"—":d[role].status==="invalid_observations"?"Invalid observations":pct(d[role].coverage_fraction);
+    rows("productionDays",days.map(d=>[d.day,cov(d,"recording"),cov(d,"paper"),fmt(d.recording?.resets,0),fmt(d.paper?.resets,0),d.paper?fmt(d.paper.unclean_starts,0)+" / "+fmt(d.paper.unclean_ends,0):"—",d.paper?(d.paper.durable_halt?"Yes":"No"):"—"]));
+    facts("productionTotals",r.totals?[["Reported / observed days",fmt(t.reported_days,0)+" / "+fmt(t.observed_days,0)],["Closed positions",fmt(t.closed_trades,0)],["Net points",fmt(t.net_points)],["Net account units",fmt(t.net_account_units)]]:[]);
+    rows("productionPerformance",days.map(d=>[d.day,fmt(d.performance?.book_observations,0),fmt(d.performance?.closed_trades,0),fmt(d.performance?.net_points),fmt(d.performance?.net_account_units),label(d.forward_status??d.status)]));
+}
+async function refreshProduction(){
+    if(productionBusy)return;productionBusy=true;el("reloadProduction").disabled=true;
+    try{renderProduction(await get("/production"))}catch{renderProduction({status:"unavailable"})}
+    finally{productionBusy=false;el("reloadProduction").disabled=false}
+}
+function selectView(view){
+    const researchView=view==="research";
+    el("marketView").hidden=view!=="market";el("researchView").hidden=!researchView;el("productionView").hidden=view!=="production";
+    for(const [id,on] of [["marketTab",view==="market"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()}
+    if(view==="production")refreshProduction();
 }
-el("marketTab").addEventListener("click",()=>selectView(false));
-el("researchTab").addEventListener("click",()=>selectView(true));
+el("marketTab").addEventListener("click",()=>selectView("market"));
+el("researchTab").addEventListener("click",()=>selectView("research"));
+el("productionTab").addEventListener("click",()=>selectView("production"));
+el("reloadProduction").addEventListener("click",refreshProduction);
 el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshOperations()}},30000);
+
+setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);

@@ -53,7 +53,7 @@ def services(c):
             cmd+=["--bundle",str(m["bundle"]),"--criteria",str(m["criteria"]),"--recording-db",str(c["recording"]["db"])]
         plans["monitor"]=cmd
     if c["dashboard_port"]:
-        cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"])
+        cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"],"--production-dir",w,"--configuration-id",c["configuration_id"])
         if c["monitor"]:
             cmd+=["--operations-report",str(w/"operations.json")]
             if c["monitor"].get("bundle"):
@@ -257,10 +257,17 @@ def supervise(c):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config",required=True)
-    p.add_argument("--plan",action="store_true",help="Validate and print commands without starting processes")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--plan",action="store_true",help="Validate and print commands without starting processes")
+    mode.add_argument("--check",action="store_true",help="Read-only startup diagnostics; do not launch services")
     a=p.parse_args()
     try:
         c=load(a.config)
+        if a.check:
+            from startup_diagnostics import check
+            result=check(c)
+            print(json.dumps(result,indent=2))
+            raise SystemExit(1 if result["blocked"] else 0)
         if a.plan:
             print(json.dumps(plan(c),indent=2));return
         c["work_dir"].mkdir(parents=True,exist_ok=True)

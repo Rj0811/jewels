@@ -140,8 +140,8 @@ def disconnect_fixture(path,t):
     return dict(halt_reason=f["supervisor"]["halt_reason"],open_position_preserved=True)
 
 @contextmanager
-def serve(db,bundle,ops,qual,readiness):
-    server=ThreadingHTTPServer(("127.0.0.1",0),handler(db,SYMBOL,bundle_paths(bundle,SYMBOL),readiness,qual,digest(bundle/"manifest.json"),operations_path=ops))
+def serve(db,bundle,ops,qual,readiness,production=None):
+    server=ThreadingHTTPServer(("127.0.0.1",0),handler(db,SYMBOL,bundle_paths(bundle,SYMBOL),readiness,qual,digest(bundle/"manifest.json"),operations_path=ops,production_dir=production))
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"
@@ -149,9 +149,15 @@ def serve(db,bundle,ops,qual,readiness):
         server.shutdown();server.server_close();thread.join(timeout=5)
 
 def http_check(root,browser=False):
-    with serve(root/"forward.sqlite",root/"bundle",root/"operations.json",root/"qualification.json",root/"readiness.json") as url:
+    from automation_jobs import run_daily
+    production=root/"production-fixture"
+    # The recordings are deliberately historical synthetic data, so yesterday's
+    # report has no continuous evidence rather than a fabricated positive day.
+    run_daily(dict(work_dir=production,symbol=SYMBOL,recording=dict(db=root/"recording.sqlite"),
+                   paper=dict(db=root/"forward.sqlite",max_book_gap=5)))
+    with serve(root/"forward.sqlite",root/"bundle",root/"operations.json",root/"qualification.json",root/"readiness.json",production) as url:
         endpoints={}
-        for path in ("/","/dashboard.js","/dashboard.css","/dashboard?tick=1","/research","/readiness","/qualification","/operations","/optimization","/stress"):
+        for path in ("/","/dashboard.js","/dashboard.css","/dashboard?tick=1","/research","/readiness","/qualification","/operations","/optimization","/stress","/production"):
             with urlopen(url+path,timeout=10) as response:
                 raw=response.read()
                 require(response.status==200 and raw,"dashboard route failed: "+path)
@@ -160,6 +166,8 @@ def http_check(root,browser=False):
                     require(data.get("execution_enabled") is not True,"execution enabled by endpoint")
                     if path=="/operations":
                         require(data["status"]=="loaded","operations report was not accepted")
+                    if path=="/production":
+                        require(data["status"]=="loaded" and len(data["days"])==14 and not data["live_trading_ready"],"production report was not accepted")
                     if path=="/qualification":
                         require(data["status"]=="loaded" and not data["qualification_passed"],"synthetic sample improperly qualified")
                 endpoints[path]=dict(status=200,bytes=len(raw))
@@ -167,7 +175,7 @@ def http_check(root,browser=False):
             from release_browser_check import check
             endpoints["browser_forward"]=check(url,root/"screenshots-forward")
     if browser:
-        with serve(root/"recording.sqlite",root/"bundle",root/"operations.json",root/"qualification.json",root/"readiness.json") as url:
+        with serve(root/"recording.sqlite",root/"bundle",root/"operations.json",root/"qualification.json",root/"readiness.json",production) as url:
             endpoints["browser_recording"]=check(url,root/"screenshots-recording")
     return endpoints
 

@@ -58,11 +58,18 @@ def _check_browser(sync_playwright,executable,origin,url,root):
                 page.screenshot(path=str(root/(name+"-research.png")),full_page=True)
                 page.locator("#reloadReports").click()
                 page.wait_for_function("!document.querySelector('#reloadReports').disabled")
+                page.locator("#productionTab").click()
+                page.locator("#productionView").wait_for(state="visible")
+                page.wait_for_function("document.querySelector('#productionState').textContent === 'Saved reports'")
+                page.locator("#reloadProduction").click()
+                page.wait_for_function("!document.querySelector('#reloadProduction').disabled")
+                production_overflow=page.evaluate("document.documentElement.scrollWidth > window.innerWidth+2")
+                page.screenshot(path=str(root/(name+"-production.png")),full_page=True)
                 # The UI must show saved evidence, not an actionable trade.
-                if errors or market_overflow or research_overflow:
-                    raise RuntimeError(f"{name} viewport failed: JS errors={errors}; market_overflow={market_overflow}; research_overflow={research_overflow}")
-                results[name]=dict(viewport=[w,h],market_overflow=market_overflow,research_overflow=research_overflow,
-                                   js_errors=errors,screenshots=[name+"-market.png",name+"-research.png"])
+                if errors or market_overflow or research_overflow or production_overflow:
+                    raise RuntimeError(f"{name} viewport failed: JS errors={errors}; market_overflow={market_overflow}; research_overflow={research_overflow}; production_overflow={production_overflow}")
+                results[name]=dict(viewport=[w,h],market_overflow=market_overflow,research_overflow=research_overflow,production_overflow=production_overflow,
+                                   js_errors=errors,screenshots=[name+"-market.png",name+"-research.png",name+"-production.png"])
                 page.close()
         finally:
             browser.close()

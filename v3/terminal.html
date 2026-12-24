@@ -14,7 +14,7 @@
 </header>
 <main>
   <div class="toolbar">
-    <nav aria-label="Dashboard views"><button class="tab active" id="marketTab" aria-selected="true">Market &amp; paper ledger</button><button class="tab" id="researchTab" aria-selected="false">Offline research</button></nav>
+    <nav aria-label="Dashboard views"><button class="tab active" id="marketTab" aria-selected="true">Market &amp; paper ledger</button><button class="tab" id="researchTab" aria-selected="false">Offline research</button><button class="tab" id="productionTab" aria-selected="false">System &amp; daily reports</button></nav>
     <span id="asOf" class="muted">Awaiting journal</span>
   </div>
   <div id="marketView">
@@ -103,6 +103,15 @@
       <section class="panel"><div class="panel-head"><h2>Offline depth-paper validation</h2><span id="paperState" class="pill">—</span></div><dl id="offlinePaperFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>UTC day</th><th>Books</th><th>Closed</th><th>Net pts</th><th>Closed equity</th></tr></thead><tbody id="offlineDays"></tbody></table></div></section>
       <section class="panel"><h2>Validation risk &amp; unresolved exposure</h2><p id="paperWarning" class="muted"></p><dl id="offlineRisk" class="facts"></dl><dl id="offlinePosition" class="facts"></dl></section>
     </div>
+  </div>
+  <div id="productionView" hidden>
+    <div class="research-head"><div><h2>System &amp; daily reports</h2><p class="muted">Saved operational evidence for the last 14 completed UTC days.</p></div><button class="action" id="reloadProduction">Refresh status</button></div>
+    <div class="grid equal">
+      <section class="panel"><div class="panel-head"><h2>Process supervision</h2><span id="launcherState" class="pill">Not configured</span></div><p id="launcherContext" class="muted"></p><div class="table-scroll"><table><thead><tr><th>Service</th><th>Saved state</th><th>Launches</th><th>Exit code</th></tr></thead><tbody id="productionServices"></tbody></table></div></section>
+      <section class="panel"><h2>Production evidence checklist</h2><div class="table-scroll"><table><thead><tr><th>Check</th><th>Evidence</th></tr></thead><tbody id="productionChecklist"></tbody></table></div><p class="small">Saved process status is not proof of feed health or permission to execute.</p></section>
+    </div>
+    <section class="panel"><div class="panel-head"><h2>Observation continuity</h2><span id="productionState" class="pill">Not configured</span></div><div class="table-scroll"><table><thead><tr><th>UTC day</th><th>Recording</th><th>Paper + heartbeat</th><th>Recording resets</th><th>Paper resets</th><th>Unclean starts / ends</th><th>Durable halt</th></tr></thead><tbody id="productionDays"></tbody></table></div><p class="small">Coverage is bracketed observed time, not measured uptime. Missing or invalid reports are not zero coverage.</p></section>
+    <section class="panel"><h2>Saved daily paper outcomes</h2><dl id="productionTotals" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>UTC day</th><th>Book observations</th><th>Closed positions</th><th>Net points</th><th>Net account units</th><th>Supervisor at check</th></tr></thead><tbody id="productionPerformance"></tbody></table></div><p class="small">Provisional reported days only, not the entire ledger; missing days are excluded. Different saved days may use different assumptions.</p></section>
   </div>
 </main>
 <footer>Read-only local terminal · all data and probabilities are research observations · no exchange orders</footer>
