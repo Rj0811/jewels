@@ -1181,3 +1181,47 @@ paper evidence. Preserve the exact plan and source; repeating a campaign
 after inspecting its reserved outcomes is no longer independent holdout
 validation. The source label is supplied by the operator, not proof of
 real-market provenance. No campaign can enable orders or live probability.
+
+## Extended operational reliability (recording and supervised paper)
+
+A bounded, read-only continuity report is available independently of trading
+performance. Choose a completed UTC/Unix observation window (up to 31 days):
+
+```sh
+python v3/operational_reliability.py --db RECORDING.sqlite --symbol XAUTUSD --role recording --start START_EPOCH --end END_EPOCH --out recording-reliability.json
+python v3/operational_reliability.py --db PAPER.sqlite --symbol XAUTUSD --role paper --start START_EPOCH --end END_EPOCH --out paper-reliability.json
+```
+
+The reports pin a read transaction and record its last symbol sequence.
+They credit only intervals bracketed by valid timestamped observations inside
+the half-open requested window: book and trade jointly for recording, and
+additionally consecutive fresh observing supervisor heartbeats in the same
+session for paper. Reset markers, invalid timestamps, excessive gaps,
+session transitions, non-observing heartbeats and durable halts cut continuity.
+No boundary extrapolation or outage interpolation is performed. The gap
+settings are operational observation limits (book at most 5s, trade at most
+30s, heartbeat at most 20s); paper book gaps also respect the durable session
+setting. Uncovered seconds are **unverified time**, not measured process
+downtime: a quiet market, deliberate stop, missing observations, or boundary
+truncation may account for them.
+
+The report includes stream and joint covered time, longest continuous span,
+gap and reset counts, session restart/unclean-end evidence, and scan wall/CPU
+time, rows scanned and logical database bytes. Profiling measures the
+reporting scan, not sustained runtime CPU/RAM or venue capacity. Timestamp
+coverage does not validate every payload or prove exchange completeness.
+Run the existing full audit and qualification separately; no orders are
+enabled and no market-performance conclusion follows from coverage.
+
+Scheduled UTC daily summaries now include `recording_reliability` and, when
+a separate paper ledger is available, `forward_reliability` for the exact
+previous UTC day. Each role's cumulative audit/performance and daily
+telemetry use the same pinned read transaction; the two journals are not
+asserted to be synchronized. A missing paper journal remains unavailable,
+not a zero-profit session. Existing daily files remain immutable.
+
+Restart regression tests also create a child process that commits a simulated
+paper entry and exits abruptly without cleanup. Reopening the ledger must
+latch a durable halt on recovered exposure, preserve the position and refuse
+to fabricate a terminal fill. This is a local synthetic crash test, not
+live-exchange evidence or a Windows process-shutdown certification.

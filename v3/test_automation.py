@@ -63,6 +63,30 @@ class AutomationTests(unittest.TestCase):
         data=json.loads(Path(r["output"]).read_text())
         self.assertIsNone(data["forward_day"]);self.assertEqual(data["utc_day"],"1970-01-02")
         self.assertEqual(run_daily(c,now=172800)["status"],"already_exists")
+        self.assertEqual(data["recording_reliability"]["start"],86400)
+        self.assertEqual(data["recording_reliability"]["status"],"no_continuous_evidence")
+        self.assertIsNone(data["forward_reliability"])
+    def test_daily_uses_exact_day_and_pinned_forward_prefix(self):
+        from runtime import Runtime
+        from test_paper import ledger
+        paper=self.root/"paper.sqlite"
+        self.data["paper"]=dict(db="paper.sqlite",tick=1,target=10,stop=4,config="account.json",historical_bootstrap=False)
+        with Journal(paper) as j:
+            r=Runtime(j,"X",1,paper=ledger(j),stop=4,supervised=True)
+            s=r.supervisor;s.start(86400)
+            for t in range(86400,86411):
+                j.append("X","book",t,dict(buy=[dict(price=99,size=1)],sell=[dict(price=100,size=1)]),observed_ts=t)
+                j.append("X","trade",t,dict(price=100,size=1,side="buy"),observed_ts=t)
+                s.last_book=(t,t);s.heartbeat(t)
+            s.finish(86412)
+        c=self.load()
+        result=run_daily(c,now=172800)
+        data=json.loads(Path(result["output"]).read_text())
+        self.assertEqual(data["forward_day"]["book_observations"],11)
+        self.assertEqual(data["forward_reliability"]["observed_coverage"]["covered_seconds"],10)
+        self.assertEqual(data["forward_status"],"stopped")
+        self.assertEqual(data["forward_reliability"]["end"],172800)
+
     def test_research_waits_without_coverage(self):
         self.data["research"]=dict(interval_seconds=3600,lookback_seconds=360,lag_seconds=60,train_seconds=120,test_seconds=120,horizon=10,max_gap=5,cost_points=.1,target=10,stop=4,config="account.json",min_samples=1,min_closed=1,calibration_min_folds=1)
         c=self.load();c["work_dir"].mkdir()

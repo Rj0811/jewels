@@ -13,8 +13,9 @@ import uuid
 from automation_config import load
 from research_runner import snapshot,digest,write_json,run as research_run
 from recording_readiness import inspect
-from forward_supervisor import forward_report
-from audit import audit
+from forward_supervisor import forward_report_connection
+from audit import audit_connection
+from operational_reliability import inspect_connection as reliability_connection
 
 BACKUP_NAME=re.compile(r"^backup-[0-9]{10}-[a-f0-9]{12}$")
 
@@ -107,12 +108,23 @@ def run_daily(c,now=None):
     out=root/(day+".json")
     if out.exists():
         return dict(status="already_exists",output=str(out),execution_enabled=False)
-    a=audit(c["recording"]["db"],c["symbol"])
+    start=datetime.fromisoformat(day).replace(tzinfo=timezone.utc).timestamp()
+    end=start+86400
+    # Same pinned journal prefix for each role's summary and telemetry.
+    # The two independent journals are not asserted to be synchronized.
+    with closing(sqlite3.connect(c["recording"]["db"].resolve().as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
+        db.execute("BEGIN")
+        a=audit_connection(db,c["symbol"])
+        recording_reliability=reliability_connection(db,c["symbol"],start=start,end=end,role="recording",now=now)
     r=dict(schema_version=1,mode="automation_daily_summary",symbol=c["symbol"],utc_day=day,checked_at=now,
-           recording_audit_as_of_check=a,forward_day=None,forward_status="not_configured",execution_enabled=False,live_probability=None,completeness_verified=False)
+           recording_audit_as_of_check=a,recording_reliability=recording_reliability,forward_reliability=None,forward_day=None,forward_status="not_configured",execution_enabled=False,live_probability=None,completeness_verified=False)
     if c["paper"]:
         try:
-            f=forward_report(c["paper"]["db"],c["symbol"],now)
+            with closing(sqlite3.connect(c["paper"]["db"].resolve().as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
+                db.execute("BEGIN")
+                f=forward_report_connection(db,c["symbol"],now)
+                r["forward_reliability"]=reliability_connection(db,c["symbol"],start=start,end=end,role="paper",
+                    book_gap=c["paper"]["max_book_gap"],now=now)
             r["forward_day"]=next((x for x in f["daily_observations"] if x["day"]==day),None)
             r["forward_status"]=f["supervisor"]["status"]
             r["provisional"]=True # Existing ledger may have unfinished sessions/late recorded events.
