@@ -952,3 +952,127 @@ the journal from HTTP polling. Freshness at the saved check is not
 current freshness; aged samples and stale reports are labeled.
 Independent data completeness, live execution authorization, and
 real-money readiness remain explicitly unverified or disabled.
+
+### Unified local automation (research and paper only)
+
+Copy `automation.example.json` and `monitor.example.json` to your
+local configuration directory (or keep them alongside the scripts).
+Edit the recording path and **verify the XAUTUSD contract tick size**;
+the example tick is illustrative, and the runtime verifies the
+configured assertion against public contract discovery. All config
+paths are relative to the launcher config file. The database parent
+directory must exist. Use a dedicated empty work directory, distinct
+from input journals, configs and reference bundles.
+
+```sh
+python v3/automation.py --config v3/automation.example.json --plan
+python v3/automation.py --config v3/automation.example.json
+```
+
+The first command is a dry plan: no network, subprocesses or database
+writes. The second runs in the foreground. The sample enables the
+research recorder, local loopback dashboard, periodic health report,
+verified backups and UTC daily summaries. It explicitly disables paper
+entries, scheduled research and external notifications. Stop any
+existing cooperating recorder using the same journal before switching
+to this launcher; its writer lease prevents concurrent writers. Press
+Ctrl+C to stop. On POSIX the launcher requests cooperative shutdown
+via SIGINT; on Windows it uses a new console process group and
+Ctrl-Break (with a SIGINT bridge in runtime). If a child does not stop
+within the grace period it is terminated/killed and marked forced
+stop. A paper ledger may retain unresolved simulated exposure;
+the existing recovery supervisor must reconcile it. **No automatic
+restart of the paper process is attempted.** Inspect the durable
+ledger and `launcher.json` before explicitly restarting. Other
+services have bounded retries and backoff. This is a foreground local
+supervisor, not an installed OS background service or watchdog that
+survives its own process failure.
+
+To opt into paper collection, replace `"paper": null` with a separate
+ledger and explicit validated static-cost account configuration:
+
+```json
+{
+  "db": "forward-paper.sqlite",
+  "tick": 0.1,
+  "target": 10,
+  "stop": 4,
+  "historical_bootstrap": false,
+  "config": "paper-account.json",
+  "entry_latency": 0.25,
+  "max_book_gap": 5
+}
+```
+
+Again these are example simulator settings, not verified trading
+parameters. A verified event calendar is optional using
+`"event_calendar": "calendar.json"`. Dynamic fee estimates are not
+accepted by this launcher version; use the existing standalone runtime
+if that separate experiment is needed. The optional monitor
+`"bundle"` and `"criteria"` fields pin an explicitly selected finalized
+offline bundle and qualification thresholds. The dashboard binds only
+to localhost, and the launcher does not automatically promote a new
+research bundle to that reference.
+
+To schedule read-only research, replace `"research": null` with a
+prespecified rolling interval and explicit simulation account config:
+
+```json
+{
+  "interval_seconds": 86400,
+  "lookback_seconds": 604800,
+  "lag_seconds": 120,
+  "train_seconds": 172800,
+  "test_seconds": 86400,
+  "horizon": 3600,
+  "max_gap": 5,
+  "cost_points": 0.1,
+  "target": 10,
+  "stop": 4,
+  "config": "paper-account.json",
+  "min_samples": 100,
+  "min_closed": 100,
+  "calibration_min_folds": 3
+}
+```
+
+These are illustrative and require adequate observed data. The
+window ends at the minute boundary before the configured lag.
+Recording readiness is checked first. A blocked/incomplete interval
+produces a readiness report instead of fabricated backtest results.
+Each research run creates a new interval-named directory; existing
+directories are not overwritten. The research task records the native
+evidence result and never selects a strategy for execution. Scheduled
+jobs and service restarts reject changed launcher/config input hashes;
+explicitly restart the launcher to adopt changes. Do not edit actively
+used account, monitor or bundle files in place.
+
+The dedicated work directory contains rolling 5 MiB child logs
+(three archives per service/job), latest launcher and operations
+status, readiness report, alert transitions, verified SQLite backups,
+research bundles and one immutable daily summary per prior UTC day.
+Jobs are serialized so backup/research/daily work does not overlap.
+Backups are consistent SQLite snapshots of committed data, including
+WAL rows; quick_check, event counts and SHA-256 are verified before
+publication. Retention is applied **only** to matching verified backup
+directories for that source and symbol after a new backup succeeds.
+No original recording, research bundle or unrecognized backup is
+deleted. Corrupt or changed backups are retained for manual review.
+Restores are deliberately manual, with the writer stopped and
+verification before using a new ledger path. Daily forward figures are
+provisional; a missing observed day is null, not zero; recording audit
+is cumulative as of check time. Failed jobs retry on the next scheduled
+interval, rather than spinning.
+
+Telegram is opt-in: set `"telegram": true` and provide
+`JEWELS_TELEGRAM_BOT_TOKEN` and `JEWELS_TELEGRAM_CHAT_ID` in the local
+process environment. Do not put these in the JSON or commit them.
+The bot sends only monitor alert codes and severities on changed
+alert sets (including a clear), not prices, balances, trade details
+or strategy output. Delivery outcomes are recorded without credentials.
+A failed/ambiguous send is not retried automatically. This integration
+requires outbound Telegram access and has mocked tests; real delivery
+requires your own bot and chat authorization.
+
+No live execution, account order submission, qualification promotion
+or automatic trading is enabled by any automation command.

@@ -1,0 +1,26 @@
+{
+  "symbol": "XAUTUSD",
+  "work_dir": "automation-work",
+  "recording": {
+    "db": "recording.sqlite",
+    "tick": 0.1,
+    "target": 10,
+    "stop": 4,
+    "cost_points": 0,
+    "historical_bootstrap": false
+  },
+  "paper": null,
+  "dashboard_port": 8765,
+  "monitor": {
+    "config": "monitor.example.json",
+    "interval_seconds": 60
+  },
+  "backup": {
+    "interval_seconds": 86400,
+    "retain": 7
+  },
+  "research": null,
+  "daily_report": true,
+  "telegram": false,
+  "max_service_restarts": 3
+}

@@ -1,6 +1,7 @@
 """Public feed to journal to pipeline. Research-only CLI."""
 import argparse
 import asyncio
+import signal
 import json
 import logging
 import heapq
@@ -424,4 +425,6 @@ def main():
             paper=Paper(j,a.symbol,**parse_config(config))
         asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window,supervised=paper is not None,paper_max_book_gap=a.paper_max_book_gap,event_calendar=calendar).run(historical_bootstrap=a.historical_bootstrap))
 if __name__=="__main__":
+    if hasattr(signal,"SIGBREAK"):
+        signal.signal(signal.SIGBREAK,lambda *_: signal.raise_signal(signal.SIGINT))
     main()

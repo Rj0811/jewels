@@ -1,0 +1,8 @@
+{
+  "recent_seconds": 120,
+  "max_book_age_seconds": 5,
+  "max_trade_age_seconds": 30,
+  "min_comparison_closed": 100,
+  "max_expectancy_drop_points": 1,
+  "max_target_rate_drop": 0.1
+}
