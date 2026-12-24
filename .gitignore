@@ -1,18 +1,47 @@
+# Python and local environments
 __pycache__/
 *.py[cod]
 *$py.class
+.jewels-venv/
+.venv/
+venv/
+
+# Local credentials and configuration (tracked examples remain visible)
 *.env
+.env
+.env.local
+*.local.json
+telegram_config.json
+paper-account.json
+
+# Editor and build outputs
 .vscode/
 .idea/
 node_modules/
 dist/
 build/
-logs/
-telegram_config.json
-.env
-.env.local
+
+# Local market recordings and SQLite sidecars
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
 data/
 scratch/
+logs/
+*.log
 
-
-
+# Default and documented generated deployment outputs
+automation-work/
+acceptance-*/
+deployment-acceptance*/
+synthetic-release/
+browser-release/
+release-check/
+browser-check/
+validation-*/
+campaign-*/
+reports-run-*/
+v3-test-results.txt
