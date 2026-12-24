@@ -1,5 +1,6 @@
 """Deterministic depth-aware paper validation of a pinned historical recording."""
 import argparse
+from event_calendar import event_risk, load_calendar
 from collections import Counter
 from contextlib import closing
 from dataclasses import asdict
@@ -92,12 +93,14 @@ def _daily(entries,exits,books,initial,objective):
                 **summarize_paper(exits,objective))
 
 
-def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed,execution_book=None):
+def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed,execution_book=None,event_calendar=None):
     """No stored candidate, fill, risk decision, or balance is used as input."""
     counts=Counter({k:0 for k in ("feed_resets","pending_cancelled_discontinuity","stale_books",
                     "book_gaps","pending_expired","risk_checks","snapshots","unique_candidates",
                     "candidate_skipped_busy","candidate_skipped_no_fresh_depth","queued_entries",
                     "pending_unfilled_at_end")})
+    if event_calendar and event_calendar.symbol!=symbol:
+        raise ValueError("calendar symbol mismatch")
     deny=Counter()
     books={}
     seen=set()
@@ -169,6 +172,9 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
                 b["count"]+=1
                 b["last"]=now
                 paper.quote(q,now,book=p)
+                if pending is not None and not event_risk(event_calendar,now)["entry_allowed"]:
+                    pending=None
+                    counts["calendar_pending_cancelled"]+=1
                 if pending is not None:
                     candidate,ready=pending
                     if ts>=ready and ts>candidate["observed_ts"]:
@@ -197,6 +203,8 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
                 counts["candidate_skipped_busy"]+=1
             elif last_book is None or now-last_book[0]>5:
                 counts["candidate_skipped_no_fresh_depth"]+=1
+            elif not event_risk(event_calendar,now)["entry_allowed"]:
+                counts["calendar_candidates_blocked"]+=1
             else:
                 pending=(dict(c),now+entry_latency)
                 counts["queued_entries"]+=1
@@ -219,7 +227,7 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
 
 
 def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_latency=.25,
-        max_book_gap=5,min_closed=100,execution_book=None):
+        max_book_gap=5,min_closed=100,execution_book=None,event_calendar=None):
     config=parse_config(config)
     if (not all(math.isfinite(v) for v in (start,end,tick,target,stop,cadence,entry_latency,max_book_gap))
             or not 0<start<end or min(tick,target,stop,cadence,max_book_gap)<=0
@@ -237,6 +245,10 @@ def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_lat
                     entry_latency_seconds=entry_latency,max_book_gap=max_book_gap,tick_size=tick,
                     assumptions=dict(config,limits=asdict(config["limits"])),
                     execution_enabled=False,live_probability=None,completeness_verified=False)
+        if event_calendar is not None:
+            if event_calendar.symbol!=symbol:
+                raise ValueError("calendar symbol mismatch")
+            result["event_calendar_id"]=event_calendar.id
         if not q["sqlite_ok"] or set(q["issues"])-{"unexpected_reset"} or not q["counts"].get("book") or not q["counts"].get("trade"):
             result["reason"]="market audit rejected"
             return result
@@ -244,7 +256,7 @@ def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_lat
             result["reason"]="requested interval not bounded by recording"
             return result
         report=simulate(_events(db,symbol,0,None),symbol,tick,config,start=start,end=end,target=target,
-                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed,execution_book=execution_book)
+                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed,execution_book=execution_book,event_calendar=event_calendar)
         result.update(eligible=True,validation=report)
         return result
 
@@ -263,11 +275,14 @@ def main():
     p.add_argument("--entry-latency",type=float,default=.25)
     p.add_argument("--max-book-gap",type=float,default=5)
     p.add_argument("--min-closed",type=int,default=100)
+    p.add_argument("--event-calendar",help="Versioned scheduled event JSON, known at historical evaluation time")
     args=vars(p.parse_args())
     try:
         with open(args.pop("config"),encoding="utf-8") as f:
             config=json.load(f)
-        result=run(args.pop("db"),config=config,**args)
+        calendar_path=args.pop("event_calendar")
+        calendar=load_calendar(calendar_path,args["symbol"]) if calendar_path else None
+        result=run(args.pop("db"),config=config,event_calendar=calendar,**args)
     except (ValueError,sqlite3.Error,OSError) as exc:
         p.error(str(exc))
     print(json.dumps(result,indent=2,allow_nan=False))

@@ -25,13 +25,15 @@ def configuration_id(paper,settings):
 
 
 def experiment_id(*,initial,spec,limits,linear_fee_rate,slippage_points,exit_latency_seconds,
-                  tick,target,stop,entry_latency_seconds,max_book_gap):
+                  tick,target,stop,entry_latency_seconds,max_book_gap,event_calendar_id=None):
     """Common account/strategy assumptions; not proof of identical data acquisition."""
     # Normalize int/float representations (e.g., tick 1 vs 1.0).
     data=dict(initial=initial,spec=spec,limits=limits,linear_fee_rate=linear_fee_rate,
               slippage_points=slippage_points,exit_latency_seconds=exit_latency_seconds,
               tick=tick,target=target,stop=stop,entry_latency_seconds=entry_latency_seconds,
               max_book_gap=max_book_gap)
+    if event_calendar_id is not None:
+        data["event_calendar_id"]=event_calendar_id
     def normalize(value):
         if isinstance(value,dict):
             return {k:normalize(v) for k,v in value.items()}
@@ -86,6 +88,7 @@ class ForwardSupervisor:
         comparable=experiment_id(initial=self.paper.initial,spec=self.paper.spec,
             limits=asdict(self.paper.limits),linear_fee_rate=self.paper.linear_fee_rate,
             slippage_points=self.paper.slippage_points,exit_latency_seconds=self.paper.exit_latency_seconds,
+            event_calendar_id=self.settings.get("event_calendar_id"),
             **{k:self.settings[k] for k in ("tick","target","stop","entry_latency_seconds","max_book_gap")})
         self._write("paper_session_start",now,configuration_id=self.config_id,experiment_id=comparable,
                     max_book_gap=self.max_gap,daily_objective_points=self.paper.limits.daily_profit_points,prior_session=self.prior["session_id"] if self.prior else None,

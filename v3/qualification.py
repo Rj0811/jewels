@@ -251,6 +251,8 @@ def _offline_paper(report,settings,t):
     if report.get("eligible") is not True:
         g.missing("eligible offline paper validation")
         return g.result()
+    if report.get("event_calendar_id") is not None:
+        raise ValueError("calendar-filtered paper experiment requires separate qualification")
     if (report["mode"]!="offline_depth_paper_validation" or any(report[k]!=settings[k] for k in
             ("start","end","target","stop","cadence","max_book_gap"))
             or report["entry_latency_seconds"]!=settings["entry_latency"] or report["tick_size"]!=settings["tick"]):

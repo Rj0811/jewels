@@ -115,11 +115,16 @@ function renderMarket(d){
     const o=obj(d.overlays),ai=d.intelligence?.fresh?obj(d.intelligence.report):{},f=obj(ai.facts);
     const regime=f.regime??o.regime?.regime,vol=f.volatility??o.regime?.volatility;
     text("regime",label(regime));text("volatility",label(vol)+" · "+(d.intelligence?.fresh?"fresh intelligence":"recorded candles"));
+    const ctx=obj(f.intelligence_context), conf=obj(ctx.confluence), calendar=obj(ctx.event_risk);
     const reasons=arr(ai.reasons);
     text("decisionReason",reasons[0]||"No fresh validated intelligence");
     text("ai",reasons.length?reasons.join(" · "):"WAIT — intelligence unavailable or stale.");
     facts("facts",[["Structure bias",label(f.structure_bias??o.structure?.bias)],["Regime",label(regime)],
-        ["Volatility",label(vol)],["60s signed delta",fmt(f.delta_60s)],["Depth imbalance",fmt(f.depth_imbalance,3)],
+        ["Volatility",label(vol)],
+        ...Object.entries(obj(ctx.timeframes)).map(([k,v])=>[k+" structure",label(v.bias)]),
+        ["Confluence (not probability)",conf.candidate_direction?arr(conf.support).length+"/4 supporting":"—"],
+        ["Evidence conflicts",arr(ctx.conflicts).join(" · ")||"—"],
+        ["Scheduled event risk",label(calendar.status)],["60s signed delta",fmt(f.delta_60s)],["Depth imbalance",fmt(f.depth_imbalance,3)],
         ["Absorption candidate",label(f.absorption_candidate)],["Auction POC (sample)",fmt(o.auction?.poc,4)],
         ["Value area (sample)",o.auction?.val!=null?fmt(o.auction.val,4)+" – "+fmt(o.auction.vah,4):"—"]]);
     el("readiness").replaceChildren(...Object.entries(obj(f.readiness)).filter(([,v])=>typeof v==="boolean").map(([k,v])=>{

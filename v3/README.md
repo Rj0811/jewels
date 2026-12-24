@@ -636,3 +636,69 @@ python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --stress-report stress-0
 ```
 
 No live execution, probability promotion, or scenario selection is enabled.
+
+### Intelligence and decision diagnostics (research only)
+
+Runtime intelligence includes 1m, 5m, 15m and 1h closed-bar structure.
+The longer intervals are assembled only from complete, aligned 5m groups.
+A gap resets contiguous structure history; partial or stale bars cannot
+supply directional evidence. Confluence is the fraction of the four frames
+supporting an existing candidate, not a probability or an entry rule.
+Missing evidence is explicit, and disagreement with regime, signed flow,
+fresh depth or other timeframes is reported without modifying the strategy.
+
+Optional scheduled-event filtering uses a manually supplied, immutable JSON
+calendar with UTC epoch seconds. This is a **synthetic format example**, not
+real economic news or recommended event buffers:
+
+```json
+{
+  "symbol": "XAUTUSD",
+  "source": "replace with verified calendar provenance",
+  "published_at": 1700000000,
+  "coverage_start": 1700000000,
+  "coverage_end": 1700086400,
+  "before_seconds": 300,
+  "after_seconds": 300,
+  "events": [
+    {"id": "example", "title": "Synthetic event", "impact": "high",
+     "scheduled_at": 1700040000, "known_at": 1700000000}
+  ]
+}
+```
+
+Supply `--event-calendar calendar.json` to runtime or paper_replay with
+their normal arguments. The input is read once, and the SHA-256 version
+identity separates filtered forward experiments from ordinary qualification.
+High-impact windows block new simulated entries both at signal queueing
+and at fill; pending entries are cancelled while the supplied calendar
+is unavailable, expires or lacks coverage for the entire guard window.
+Open-position management is unchanged. With no calendar the existing
+research and paper behavior is unchanged; the report explicitly says
+not configured. A calendar's claimed publication, known times and
+coverage are user assertions, not independently verified history.
+A fresh calendar requires a new runtime session; changing a supervised
+paper configuration on an existing ledger retains the existing fail-closed
+configuration policy. Use a separate paper ledger for a new experiment.
+Filtered replay is separate from baseline bundle qualification; do not
+compare or pool it as an equivalent experiment.
+
+Chronological descriptive model drift can be measured against an existing
+hash-verified research bundle:
+
+```sh
+python v3/model_drift.py --bundle BUNDLE --symbol XAUTUSD \
+  --reference-folds 2 --min-completed 50 \
+  --max-target-drop 0.10 --max-expectancy-drop 1 \
+  --max-censor-increase 0.10 --out drift-001.json
+```
+
+These example thresholds are not validated trading settings. Fix the
+reference split and thresholds before looking at monitoring results.
+Only evaluated, nonoverlapping holdout windows contribute; missing
+planned folds, uncovered spans or insufficient completed samples are
+explicitly insufficient. Reference and monitoring rates include all
+attempts in their denominators for target-rate lower bound and censor
+rate; expectancy is weighted by completed outcomes. The report is a
+descriptive alert, not a statistical significance test, a live drift
+feed, or authorization to retrain/trade. No live execution is enabled.

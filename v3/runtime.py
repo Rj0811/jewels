@@ -16,12 +16,14 @@ from journal import Journal, writer_lease
 from pipeline import Pipeline
 from paper import Paper
 from assistant import explain
+from market_intelligence import assess
+from event_calendar import event_risk, load_calendar
 
 class CandleRepairError(ValueError):
     """Invalid repair input; no bars have been written."""
 
 class Runtime:
-    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5,supervised=False,paper_max_book_gap=5):
+    def __init__(self,journal,symbol,tick,paper=None,*,target=10.0,stop=5.0,cost_points=0.0,entry_latency_seconds=0.25,trade_window=2.5,supervised=False,paper_max_book_gap=5,event_calendar=None):
         self.journal=journal
         if paper:
             cost_points=paper.spec['cost_per_unit']/paper.spec['point_value']
@@ -31,6 +33,9 @@ class Runtime:
             raise ValueError('incompatible target, stop and costs: minimum net reward/risk is 2')
         self.pipeline=Pipeline(symbol,tick,target=target,stop=stop,cost_points=cost_points,max_spread=paper.limits.max_spread if paper else 1.0)
         self.symbol=symbol
+        if event_calendar is not None and event_calendar.symbol!=symbol:
+            raise ValueError("calendar symbol mismatch")
+        self.event_calendar=event_calendar
         self.pending={}
         self.history_seeded=False
         self.deferred_bars={60:{},300:{}}
@@ -55,7 +60,8 @@ class Runtime:
                 raise ValueError("paper supervisor requires paper configuration")
             from forward_supervisor import ForwardSupervisor
             self.supervisor=ForwardSupervisor(paper,dict(tick=tick,target=target,stop=stop,
-                entry_latency_seconds=entry_latency_seconds,trade_window=trade_window),
+                entry_latency_seconds=entry_latency_seconds,trade_window=trade_window,
+                **({"event_calendar_id":event_calendar.id} if event_calendar else {})),
                 max_book_gap=paper_max_book_gap)
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
@@ -151,6 +157,8 @@ class Runtime:
                         self.pending_entry=None
                 else:
                     self.paper.quote(quote,now,book=self.last_book)
+                if self.pending_entry and not event_risk(self.event_calendar,now)["entry_allowed"]:
+                    self.pending_entry=None
                 if self.pending_entry:
                     candidate,ready=self.pending_entry
                     if now-candidate["observed_ts"]>5:
@@ -333,6 +341,11 @@ class Runtime:
                                     load_range,self.symbol,interval=interval,start=start,end=end))
                         if now-last>=5:
                             snapshot=self.pipeline.snapshot()
+                            snapshot["intelligence_context"]=assess(snapshot,self.pipeline.bars,now,self.event_calendar)
+                            calendar_risk=snapshot["intelligence_context"]["event_risk"]
+                            if not calendar_risk["entry_allowed"]:
+                                self.pending_entry=None
+                                snapshot["risk"]={"allowed":False,"reason":calendar_risk["reason"]}
                             e=self.pipeline.engine
                             candidate=snapshot["candidate"]
                             if candidate and e.quote_ts is not None and 0<=now-candidate["observed_ts"]<=5:
@@ -340,7 +353,7 @@ class Runtime:
                                 if ident not in self.recorded_candidates:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     self.recorded_candidates.add(ident)
-                                if self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5 and (self.supervisor is None or self.supervisor.can_queue(ident,now)):
+                                if calendar_risk["entry_allowed"] and self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5 and (self.supervisor is None or self.supervisor.can_queue(ident,now)):
                                     self.pending_entry=(dict(candidate),now+self.entry_latency_seconds)
                                     snapshot["risk"]={"allowed":False,"reason":"pending simulated entry latency"}
                             if self.paper:
@@ -368,6 +381,7 @@ def main():
     p.add_argument("--symbol",default=SYMBOL)
     p.add_argument("--tick",type=Decimal,help="Optional assertion against exchange tick size")
     p.add_argument("--db",default="jewels-v3.sqlite")
+    p.add_argument("--event-calendar",help="Optional versioned scheduled event JSON; blocks new simulated entries when unknown or high-impact")
     p.add_argument("--paper-config",help="Explicit paper account and contract JSON; omitted means research only")
     p.add_argument("--target",type=float,default=10.0)
     p.add_argument("--stop",type=float,default=5.0)
@@ -377,6 +391,7 @@ def main():
     p.add_argument("--trade-window",type=float,default=2.5)
     p.add_argument("--historical-bootstrap",action="store_true",help="Opt in to validated REST candle warmup")
     a=p.parse_args()
+    calendar=load_calendar(a.event_calendar,a.symbol) if a.event_calendar else None
     contract=discover(a.symbol)
     tick=Decimal(contract['tick_size'])
     if a.tick is not None and a.tick!=tick:
@@ -407,6 +422,6 @@ def main():
                 logging.warning("Static paper cost estimate excludes funding and taxes: %s",result)
             from paper_replay import parse_config
             paper=Paper(j,a.symbol,**parse_config(config))
-        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window,supervised=paper is not None,paper_max_book_gap=a.paper_max_book_gap).run(historical_bootstrap=a.historical_bootstrap))
+        asyncio.run(Runtime(j,a.symbol,a.tick,paper,target=a.target,stop=a.stop,cost_points=a.cost_points,entry_latency_seconds=a.entry_latency,trade_window=a.trade_window,supervised=paper is not None,paper_max_book_gap=a.paper_max_book_gap,event_calendar=calendar).run(historical_bootstrap=a.historical_bootstrap))
 if __name__=="__main__":
     main()
