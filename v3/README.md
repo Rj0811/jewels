@@ -1136,3 +1136,48 @@ sessions with matching frozen assumptions, laptop resource profile,
 Windows foreground shutdown verification, and optional actual Telegram
 delivery. The synthetic report intentionally leaves real-market
 performance, feed completeness and live execution unauthorized.
+
+## Real-recording validation campaign (offline)
+
+Use `validation_campaign.py` to coordinate evidence collection in a single
+new output directory. This is not a trading signal, deployment promotion,
+or a substitute for an independent recording/provenance check.
+
+1. Copy `v3/validation_campaign.template.json` to `CAMPAIGN.json`.
+   Replace **every** null and placeholder with your verified contract,
+   recording timestamps (Unix seconds), paper assumptions and prespecified
+   evidence requirements. The template deliberately makes no recommendation
+   about strategy parameters, trading size or acceptance thresholds.
+   See the qualification, stress and exit-walk-forward sections for schemas.
+   Choose the reserved policy and all thresholds before evaluating outcomes.
+2. Reserve a chronologically later interval beyond the development end by
+   at least the walk-forward horizon plus twice the quote gap. The development
+   interval requires at least two complete walk-forward folds. Record enough
+   data for the requested periods (and warm-up); the continuous coverage
+   preflight must pass, including the reserved interval and embargo.
+3. Run from the repository root, with a new output path:
+
+```sh
+python v3/validation_campaign.py --db RECORDING.sqlite --plan CAMPAIGN.json --out campaign-001
+```
+
+The campaign pins a read-only SQLite snapshot including committed WAL rows,
+records its SHA-256, audits continuous book/trade coverage, and creates a
+separate development database with all observations from the reserved start
+onwards removed. It runs the existing immutable research bundle, baseline
+qualification, execution stress/bootstrap, and chronological exit-policy
+optimization against that development database. It leaves the reserved
+performance comparison unrun if development evidence is inadequate; otherwise
+it evaluates exactly the fixed baseline and one explicitly predeclared
+management policy on the reserved interval, without choosing a winner.
+
+`campaign.json` is the final summary and includes hashes of published
+reports. Status `evaluated` means the development criteria and evaluation
+sample gates passed, not that the reserved policy was profitable or that
+forward paper qualification passed. Other statuses are `blocked`,
+`insufficient_or_criteria_not_met`, and `error`; these return a nonzero
+exit code. Qualification still requires separate, later supervised forward
+paper evidence. Preserve the exact plan and source; repeating a campaign
+after inspecting its reserved outcomes is no longer independent holdout
+validation. The source label is supplied by the operator, not proof of
+real-market provenance. No campaign can enable orders or live probability.

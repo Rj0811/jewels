@@ -1,0 +1,109 @@
+{
+  "symbol": "XAUTUSD",
+  "tick": null,
+  "source_label": "REPLACE_WITH_RECORDING_PROVENANCE",
+  "research": {
+    "start": null,
+    "end": null,
+    "train_seconds": null,
+    "test_seconds": null,
+    "cost_points": null,
+    "target": null,
+    "stop": null,
+    "horizon": null,
+    "max_gap": null,
+    "min_samples": null,
+    "cadence": null,
+    "calibration_max_censor_rate": null,
+    "calibration_min_folds": null,
+    "entry_latency": null,
+    "max_book_gap": null,
+    "min_closed": null
+  },
+  "paper_config": {
+    "equity": null,
+    "point_value": null,
+    "quantity_step": null,
+    "min_quantity": null,
+    "max_quantity": null,
+    "cost_per_unit": null
+  },
+  "criteria": {
+    "walk": {
+      "min_completed": null,
+      "min_folds": null,
+      "min_target_rate_lower": null,
+      "max_censor_rate": null,
+      "min_expectancy_points": null,
+      "min_profit_factor": null,
+      "max_drawdown_points": null,
+      "min_positive_fold_fraction": null
+    },
+    "calibration": {
+      "min_scored": null,
+      "min_forecast_coverage": null,
+      "max_brier": null,
+      "max_ece": null
+    },
+    "regime": {
+      "required_regimes": null,
+      "min_completed": null,
+      "min_expectancy_points": null,
+      "max_unknown_fraction": null
+    },
+    "paper": {
+      "min_closed": null,
+      "min_observed_days": null,
+      "min_target_rate": null,
+      "min_expectancy_points": null,
+      "min_profit_factor": null,
+      "max_drawdown_account_units": null,
+      "min_positive_day_fraction": null,
+      "min_objective_day_fraction": null
+    }
+  },
+  "reserved_holdout": {
+    "start": null,
+    "end": null
+  },
+  "reserved_policy": {
+    "name": "REPLACE_WITH_POLICY_NAME",
+    "policy": {
+      "break_even_at_r": null
+    }
+  },
+  "max_trade_gap": null,
+  "stress_plan": {
+    "scenarios": [
+      {
+        "name": "REPLACE_WITH_SCENARIO_NAME",
+        "extra_cost_points": null
+      }
+    ],
+    "bootstrap": {
+      "block_days": null,
+      "min_days": null,
+      "min_blocks": null,
+      "replicates": null,
+      "seed": null
+    }
+  },
+  "exit_plan": {
+    "policies": [
+      {
+        "name": "REPLACE_WITH_POLICY_NAME",
+        "policy": {
+          "break_even_at_r": null
+        }
+      }
+    ],
+    "train_seconds": null,
+    "test_seconds": null,
+    "embargo_seconds": null,
+    "min_train_closed": null,
+    "min_test_closed": null,
+    "min_improvement_points": null,
+    "near_best_points": null,
+    "max_train_drawdown_account_units": null
+  }
+}
