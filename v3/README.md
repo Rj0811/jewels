@@ -866,3 +866,89 @@ mapped. Neither feature is selected by ordinary runtime. The saved
 report is displayed in Offline Research; the dashboard checks the
 fold plan and stored selection consistency. No live execution,
 probability, automatic deployment or performance qualification is enabled.
+
+### Forward operations monitor (read-only)
+
+Run independently while the supervised **paper** runtime writes its
+journal, or inspect a stopped ledger. It takes a pinned read transaction,
+checks latest reset-separated book/trade observations and recent gaps,
+closed candle readiness, supervisor heartbeat, durable halts, unresolved
+simulated exposure and session event consistency. No feed continuity is
+inferred across a reset. Historical audit findings and current sampled
+health are reported separately; a healthy sample is not proof of a
+complete exchange feed. The monitor never writes trading journal events,
+changes risk rules, clears halts, or places orders.
+
+Example monitor configuration (illustrative thresholds, not validated
+trading parameters):
+
+```json
+{
+  "recent_seconds": 120,
+  "max_book_age_seconds": 5,
+  "max_trade_age_seconds": 30,
+  "min_comparison_closed": 100,
+  "max_expectancy_drop_points": 1,
+  "max_target_rate_drop": 0.1
+}
+```
+
+Health alone does not require a research bundle:
+
+```sh
+python v3/forward_monitor.py --db FORWARD.sqlite --symbol XAUTUSD \
+  --config MONITOR_CONFIG.json --out forward-ops.json \
+  --alert-log forward-alert-transitions.jsonl --watch-seconds 30
+```
+
+For evidence comparison and the qualification checklist, also supply
+`--bundle FINALIZED_BUNDLE --criteria QUALIFICATION_CRITERIA.json`.
+An optional `--recording-db RECORDING.sqlite` performs the existing
+recording-coverage preflight against that bundle's planned interval
+in a separate read transaction. Use distinct forward and offline
+recordings, and do not change the predeclared criteria after inspecting
+results. The monitor verifies the bundle's hashes on each check and
+runs the existing qualification logic against the same pinned forward
+report used for the health summary. The full forward qualification
+still needs cleanly ended sessions; monitoring an active session is not
+qualification.
+
+Comparisons use only the contiguous prefix of durably cleanly ended
+sessions before an unfinished or failed session. Never silently skip
+a failed session. A separate prefix report is recomputed within the same
+read transaction, excluding later observations, risk events and exits.
+The fixed forward experiment must match the baseline offline account,
+cost, simulator and nominal cadence assumptions and begin strictly
+after the frozen offline recording. Calendar-filtered and managed
+exit experiments need separate qualification. Both sides must have
+sufficient closed samples; missing, unresolved or incompatible evidence
+produces no degradation delta. Differences in mean net points and
+final-target rate are descriptive, unpaired closed-position comparisons,
+not predictions or a test of statistical significance. Drawdown and
+profit factor remain in the separate metrics; differences in period
+length and exposure are not normalized. Active-session metrics are
+explicitly provisional.
+
+The watch command atomically replaces only the configured monitor
+report, and optionally appends alert-code/severity transitions (including
+clears) to a local JSONL log. Restarting the monitor can repeat the
+initial alert set. It does not send external notifications or run a
+background service after the command stops. Exit code 0 means no
+current alerts in a single check; 1 means alerts; 2 means a monitor
+or configuration error. A no-alert idle ledger is not a healthy live
+stream or qualified strategy. The full audit and optional recording
+preflight scan can be expensive on large journals; check elapsed time
+and increase the watch interval as needed.
+
+```sh
+python v3/api.py --db FORWARD.sqlite --symbol XAUTUSD \
+  --operations-report forward-ops.json
+```
+
+The Offline Research dashboard reads just the configured saved report,
+shows snapshot age, critical/warning alerts, closed-session performance
+differences and a conservative checklist. It does not repeatedly scan
+the journal from HTTP polling. Freshness at the saved check is not
+current freshness; aged samples and stale reports are labeled.
+Independent data completeness, live execution authorization, and
+real-money readiness remain explicitly unverified or disabled.

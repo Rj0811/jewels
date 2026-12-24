@@ -206,71 +206,91 @@ def session_summary(start,end,heartbeat,halt,now):
 
 def forward_report(path,symbol,now=None):
     """Separate UTC day observations from closed-position outcomes, read-only."""
-    now=time.time() if now is None else now
-    uri=Path(path).resolve().as_uri()+"?mode=ro"
-    with closing(sqlite3.connect(uri,uri=True)) as db:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True)) as db:
         db.execute("BEGIN")
-        def events(kinds):
-            for seq,kind,obs,raw in db.execute("SELECT seq,kind,observed_ts,payload FROM events WHERE symbol=? AND kind IN ("+
-                    ",".join("?" for _ in kinds)+") ORDER BY seq",(symbol,*kinds)):
-                yield dict(seq=seq,kind=kind,observed_ts=obs,payload=json.loads(raw))
-        quality=audit_connection(db,symbol)
-        sessions=[]
-        latest={}
-        for e in events(SESSION_KINDS):
-            kind=e["kind"]
-            latest[kind]=e
-            if kind=="paper_session_start":
-                sessions.append(dict(session_id=e["payload"]["session_id"],start_seq=e["seq"],
-                                     end_seq=None,last_confirmed_seq=e["seq"],started_at=e["observed_ts"],
-                                     daily_objective_points=e["payload"].get("daily_objective_points",10),
-                                     experiment_id=e["payload"].get("experiment_id"),
-                                     recovered_open_position=e["payload"].get("recovered_open_position"),
-                                     prior_session_unclosed=e["payload"].get("prior_session_unclosed")))
-            elif sessions and e["payload"]["session_id"]==sessions[-1]["session_id"]:
-                sessions[-1]["last_confirmed_seq"]=e["seq"]
-                if kind=="paper_session_end":
-                    sessions[-1]["end_seq"]=e["seq"]
-                    sessions[-1]["ended_at"]=e["observed_ts"]
-                    sessions[-1]["clean_end"]=e["payload"].get("halted") is False and e["payload"].get("open_position") is False
-        position,closed,_=recover_paper_state(events(("paper_entry","paper_exit_pending","paper_partial_exit","paper_management","paper_exit")))
-        if any("management" in p for p in closed+([position] if position else [])):
-            raise ValueError("offline managed experiment is not a supervised forward ledger")
-        days={}
-        def day(t):
-            d=datetime.fromtimestamp(t,timezone.utc).date().isoformat()
-            return days.setdefault(d,dict(day=d,book_observations=0,entries=0,risk_denials=0,
-                                         closed_trades=0,net_points=0.0,net_account_units=0.0))
-        # For unfinished sessions only count books through a durable supervisor event.
-        for s in sessions:
-            for (obs,) in db.execute("SELECT observed_ts FROM events WHERE symbol=? AND kind='book' AND seq>? AND seq<=?",
-                                     (symbol,s["start_seq"],s["end_seq"] or s["last_confirmed_seq"])):
-                day(obs)["book_observations"]+=1
-        outside_session=0
-        ranges=[(s["start_seq"],s["end_seq"] or s["last_confirmed_seq"]) for s in sessions]
-        for e in events(("paper_entry","risk","paper_exit","paper_partial_exit","paper_management","paper_exit_pending")):
-            if not any(lo<e["seq"]<=hi for lo,hi in ranges):
-                outside_session+=1
-            if e["kind"] not in ("paper_entry","risk"):
-                continue
-            d=day(e["observed_ts"])
-            if e["kind"]=="paper_entry":
-                d["entries"]+=1
-            elif e["payload"].get("allowed") is False:
-                d["risk_denials"]+=1
-        for p in closed:
-            d=day(p["exit_ts"])
-            d["closed_trades"]+=1
-            d["net_points"]+=p["net_points"]
-            d["net_account_units"]+=p["net"]
-        state=session_summary(*(latest.get(k) for k in SESSION_KINDS),now)
-        metrics=dict(closed_metrics(closed),**observed_day_metrics(list(days.values()),
-                           sessions[0]["daily_objective_points"] if sessions else 10))
-        return dict(symbol=symbol,supervisor=state,sessions=sessions,open_position=position,
-                    audit=quality,qualification_metrics=metrics,paper_events_outside_confirmed_sessions=outside_session,
-                    daily_observations=sorted(days.values(),key=lambda d:d["day"]),
-                    performance=summarize_paper(closed,sessions[0]["daily_objective_points"] if sessions else 10),execution_enabled=False,
-                    live_probability=None,completeness_verified=False)
+        return forward_report_connection(db,symbol,now=now)
+
+
+def forward_report_connection(db,symbol,now=None,through_seq=None):
+    """Evaluate a fixed journal prefix in the caller's pinned read transaction."""
+    now=time.time() if now is None else now
+    last=db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
+    if through_seq is None:
+        through_seq=last
+    if type(through_seq)!=int or not 0<=through_seq<=last:
+        raise ValueError("invalid forward sequence bound")
+    def events(kinds):
+        for seq,kind,obs,raw in db.execute("SELECT seq,kind,observed_ts,payload FROM events WHERE symbol=? AND seq<=? AND kind IN ("+
+                ",".join("?" for _ in kinds)+") ORDER BY seq",(symbol,through_seq,*kinds)):
+            yield dict(seq=seq,kind=kind,observed_ts=obs,payload=json.loads(raw))
+    quality=audit_connection(db,symbol,end_seq=through_seq)
+    sessions=[]
+    latest={}
+    integrity_issues=[]
+    seen_sessions=set()
+    for e in events(SESSION_KINDS):
+        kind=e["kind"]
+        latest[kind]=e
+        if kind=="paper_session_start":
+            sid=e["payload"]["session_id"]
+            if sid in seen_sessions:
+                integrity_issues.append("duplicate_session_id")
+            if sessions and sessions[-1]["end_seq"] is None:
+                integrity_issues.append("prior_session_not_ended")
+            seen_sessions.add(sid)
+            sessions.append(dict(session_id=e["payload"]["session_id"],start_seq=e["seq"],
+                                 end_seq=None,last_confirmed_seq=e["seq"],started_at=e["observed_ts"],
+                                 daily_objective_points=e["payload"].get("daily_objective_points",10),
+                                 experiment_id=e["payload"].get("experiment_id"),
+                                 recovered_open_position=e["payload"].get("recovered_open_position"),
+                                 prior_session_unclosed=e["payload"].get("prior_session_unclosed")))
+        elif sessions and e["payload"]["session_id"]==sessions[-1]["session_id"] and sessions[-1]["end_seq"] is None:
+            sessions[-1]["last_confirmed_seq"]=e["seq"]
+            if kind=="paper_session_end":
+                sessions[-1]["end_seq"]=e["seq"]
+                sessions[-1]["ended_at"]=e["observed_ts"]
+                sessions[-1]["clean_end"]=e["payload"].get("halted") is False and e["payload"].get("open_position") is False
+        else:
+            integrity_issues.append("orphan_or_post_end_session_event")
+    position,closed,_=recover_paper_state(events(("paper_entry","paper_exit_pending","paper_partial_exit","paper_management","paper_exit")))
+    if any("management" in p for p in closed+([position] if position else [])):
+        raise ValueError("offline managed experiment is not a supervised forward ledger")
+    days={}
+    def day(t):
+        d=datetime.fromtimestamp(t,timezone.utc).date().isoformat()
+        return days.setdefault(d,dict(day=d,book_observations=0,entries=0,risk_denials=0,
+                                     closed_trades=0,net_points=0.0,net_account_units=0.0))
+    # For unfinished sessions only count books through a durable supervisor event.
+    for s in sessions:
+        for (obs,) in db.execute("SELECT observed_ts FROM events WHERE symbol=? AND kind='book' AND seq>? AND seq<=?",
+                                 (symbol,s["start_seq"],s["end_seq"] or s["last_confirmed_seq"])):
+            day(obs)["book_observations"]+=1
+    outside_session=0
+    ranges=[(s["start_seq"],s["end_seq"] or s["last_confirmed_seq"]) for s in sessions]
+    for e in events(("paper_entry","risk","paper_exit","paper_partial_exit","paper_management","paper_exit_pending")):
+        if not any(lo<e["seq"]<=hi for lo,hi in ranges):
+            outside_session+=1
+        if e["kind"] not in ("paper_entry","risk"):
+            continue
+        d=day(e["observed_ts"])
+        if e["kind"]=="paper_entry":
+            d["entries"]+=1
+        elif e["payload"].get("allowed") is False:
+            d["risk_denials"]+=1
+    for p in closed:
+        d=day(p["exit_ts"])
+        d["closed_trades"]+=1
+        d["net_points"]+=p["net_points"]
+        d["net_account_units"]+=p["net"]
+    state=session_summary(*(latest.get(k) for k in SESSION_KINDS),now)
+    metrics=dict(closed_metrics(closed),**observed_day_metrics(list(days.values()),
+                       sessions[0]["daily_objective_points"] if sessions else 10))
+    return dict(symbol=symbol,supervisor=state,sessions=sessions,open_position=position,
+                through_seq=through_seq,session_integrity_issues=sorted(set(integrity_issues)),
+                audit=quality,qualification_metrics=metrics,paper_events_outside_confirmed_sessions=outside_session,
+                daily_observations=sorted(days.values(),key=lambda d:d["day"]),
+                performance=summarize_paper(closed,sessions[0]["daily_objective_points"] if sessions else 10),execution_enabled=False,
+                live_probability=None,completeness_verified=False)
 
 
 def main():

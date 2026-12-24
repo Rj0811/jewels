@@ -298,6 +298,7 @@ def _forward(report,settings,t,offline_last):
         and s["recovered_open_position"] is False and s["prior_session_unclosed"] is False for s in sessions),"is",True)
     g.check("no durable halt or open position",report["supervisor"]["status"]=="stopped" and report["open_position"] is None,"is",True)
     g.check("all paper records in confirmed sessions",report["paper_events_outside_confirmed_sessions"]==0,"is",True)
+    g.check("session event integrity",not report.get("session_integrity_issues",[]),"is",True)
     # Separate later observation window, not an independent statistical sample guarantee.
     g.check("forward sessions after frozen offline recording",bool(sessions) and number(offline_last) and all(s["started_at"]>max(settings["end"],offline_last) for s in sessions),"is",True)
     g.check("nominal forward cadence matches replay",settings["cadence"]==5,"is",True)
@@ -310,6 +311,13 @@ def _forward(report,settings,t,offline_last):
 def qualify(directory,symbol,thresholds,forward_db=None):
     t=check_thresholds(thresholds)
     m,reports,digest=load_bundle(directory,symbol)
+    forward=forward_report(forward_db,symbol) if forward_db else None
+    return qualify_loaded(m,reports,digest,symbol,t,forward)
+
+
+def qualify_loaded(m,reports,digest,symbol,thresholds,forward,now=None):
+    """Assess already verified bundle and a single pinned forward report."""
+    t=check_thresholds(thresholds)
     settings=m["settings"]
     g=Gates()
     g.check("strict recording audit",reports["audit"]["basic_quality_check"],"is",True)
@@ -321,11 +329,10 @@ def qualify(directory,symbol,thresholds,forward_db=None):
     stages["regime"]=_regime(e,t["regime"])
     stages["ablation"]=_ablation(reports["ablation"],e)
     stages["offline_paper"]=_offline_paper(reports["paper"],settings,t["paper"])
-    forward=forward_report(forward_db,symbol) if forward_db else None
     stages["forward_paper"]=_forward(forward,settings,t["paper"],reports["audit"]["last_observed"])
     offline=all(v["status"]=="pass" for k,v in stages.items() if k!="forward_paper")
     passed=offline and stages["forward_paper"]["status"]=="pass"
-    return dict(schema_version=1,mode="performance_qualification",symbol=symbol,checked_at=time.time(),
+    return dict(schema_version=1,mode="performance_qualification",symbol=symbol,checked_at=time.time() if now is None else now,
                 source_manifest_sha256=digest,source_snapshot=m["snapshot"],criteria=t,stages=stages,
                 offline_criteria_passed=offline,forward_criteria_passed=stages["forward_paper"]["status"]=="pass",
                 qualification_passed=passed,execution_enabled=False,live_probability=None,

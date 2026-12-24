@@ -78,6 +78,17 @@
       <div class="table-scroll" id="optimizationDetails" hidden><table><thead><tr><th>Fold</th><th>Holdout (UTC)</th><th>Frozen policy</th><th>Near-best (development)</th><th>Holdout Δ mean pts</th><th>Deterioration warning</th></tr></thead><tbody id="optimizationRows"></tbody></table></div>
       <p class="small">Selection uses development only. Holdout comparisons are unpaired, account resets per fold, and cannot authorize live execution.</p>
     </section>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Forward operations and validation</h2><span id="opsState" class="pill">Not configured</span></div>
+      <p id="opsContext" class="muted">Configure a saved operations monitor report.</p>
+      <dl id="opsFacts" class="facts"></dl>
+      <div id="opsDetails" hidden>
+        <div class="table-scroll"><table><thead><tr><th>Alert</th><th>Severity</th><th>Detail</th></tr></thead><tbody id="opsAlerts"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>Closed-session comparison</th><th>Offline</th><th>Forward</th><th>Change</th></tr></thead><tbody id="opsComparison"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>Evidence checklist</th><th>Status</th></tr></thead><tbody id="opsChecklist"></tbody></table></div>
+      </div>
+      <p class="small">Saved check only; no current feed or execution authorization. Forward comparison excludes unfinished sessions.</p>
+    </section>
     <div id="reportStatus" class="notice">Loading configured reports…</div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Recording audit</h2><span id="auditState" class="pill">—</span></div><dl id="auditFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Event / issue</th><th>Count</th></tr></thead><tbody id="auditCounts"></tbody></table></div></section>

@@ -284,6 +284,22 @@ async function refreshOptimization(){
     try{renderOptimization(await get("/optimization"))}catch{renderOptimization({status:"unavailable"})}
     finally{optimizationBusy=false}
 }
+let operationsBusy=false;
+function renderOperations(r){
+    const loaded=r.status==="loaded",op=obj(r.operations),comp=obj(r.comparison),streams=obj(r.health?.streams);
+    status("opsState",r.report_stale?"Outdated check":loaded?label(op.status):r.status==="error"?"Monitor error":r.status==="unavailable"?"Unavailable":"Not configured",r.report_stale?"warn":loaded?(op.status==="blocked"?"bad":op.status==="degraded"?"warn":""):"");
+    text("opsContext",loaded?"Saved check · "+stamp(r.checked_at)+(r.snapshot_freshness_expired?" · sample freshness expired":""):r.status==="error"?arr(r.alerts).map(a=>a.detail).join(" · "):"Configure a saved operations monitor report.");
+    facts("opsFacts",loaded?[["Supervisor",label(op.supervisor_state)],["Book age at check (s)",fmt(streams.book?.age_seconds)],["Trade age at check (s)",fmt(streams.trade?.age_seconds)],["Recent resets",fmt(r.health?.recent_resets,0)],["Clean session prefix",fmt(r.closed_session_count,0)+" / "+fmt(r.sessions_total,0)],["Comparison",label(comp.status)],["Provisional closed trades",fmt(op.provisional_metrics?.closed_trades,0)]]:[]);
+    el("opsDetails").hidden=!loaded;
+    rows("opsAlerts",arr(r.alerts).map(a=>[label(a.code),label(a.severity),a.detail]),"No alerts at saved check");
+    rows("opsComparison",loaded?[["Closed positions",fmt(comp.offline?.closed_trades,0),fmt(comp.forward?.closed_trades,0),"—"],["Mean net points",fmt(comp.offline?.mean_net_points),fmt(comp.forward?.mean_net_points),fmt(comp.changes?.mean_net_points)],["Final target rate",pct(comp.offline?.target_rate),pct(comp.forward?.target_rate),finite(comp.changes?.target_rate)?fmt(comp.changes.target_rate*100)+" pp":"—"]]:[]);
+    rows("opsChecklist",arr(r.checklist).map(c=>[c.item,label(c.status)]));
+}
+async function refreshOperations(){
+    if(operationsBusy)return;operationsBusy=true;
+    try{renderOperations(await get("/operations"))}catch{renderOperations({status:"unavailable"})}
+    finally{operationsBusy=false}
+}
 let reportBusy=false;
 async function refreshResearch(){
     if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
@@ -295,13 +311,13 @@ function selectView(researchView){
     for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()}
 }
 el("marketTab").addEventListener("click",()=>selectView(false));
 el("researchTab").addEventListener("click",()=>selectView(true));
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
-setInterval(()=>{if(!el("researchView").hidden)refreshMonitor()},30000);
+setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshOperations()}},30000);
