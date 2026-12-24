@@ -14,12 +14,14 @@ from contextlib import closing
 import sys
 import threading
 import time
+import uuid
 from urllib.request import Request,urlopen
 from automation_config import load
 from automation_jobs import report_day
 from journal import writer_lease
 from research_runner import write_json
 from forward_monitor import read_report
+from launcher_control import stop_requested,request as request_stop
 
 BASE=Path(__file__).resolve().parent
 
@@ -186,7 +188,7 @@ def supervise(c):
         old=json.loads(status_path.read_text())
         if old.get("mode")!="automation_status" or old.get("symbol")!=c["symbol"]:
             raise ValueError("unrelated launcher status file")
-    elif any(x.name!="launcher.writer-lock.sqlite" for x in root.iterdir()):
+    elif any(x.name not in ("launcher.writer-lock.sqlite","launcher.writer-lock.sqlite-journal") for x in root.iterdir()):
         raise ValueError("new automation work directory must be empty")
     for path in root.iterdir():
         if path.is_symlink():
@@ -194,18 +196,21 @@ def supervise(c):
     credentials=telegram_credentials() if c["telegram"] else None
     (root/"logs").mkdir(exist_ok=True)
     children={k:Child(k,v,0 if k=="paper" else c["max_service_restarts"]) for k,v in services(c).items()}
+    run_id=uuid.uuid4().hex;started_at=time.time()
     stop=False;job=None;job_status={};last_attempt={};last_alerts=None;last_report_at=None
     def finish(signum,frame):
         nonlocal stop
         stop=True
     previous={s:signal.signal(s,finish) for s in (signal.SIGINT,signal.SIGTERM)}
-    def publish(state):
+    def publish(state,shutdown_forced=None):
         write_json(status_path,dict(schema_version=1,mode="automation_status",symbol=c["symbol"],checked_at=time.time(),
-            state=state,configuration_id=c["configuration_id"],services={k:v.status() for k,v in children.items()},job=job.status()|{"name":job.name} if job else None,
+            state=state,run_id=run_id,started_at=started_at,shutdown_forced=shutdown_forced,configuration_id=c["configuration_id"],services={k:v.status() for k,v in children.items()},job=job.status()|{"name":job.name} if job else None,
             completed_jobs=job_status,execution_enabled=False,live_probability=None,live_trading_ready=False))
     try:
         publish("starting")
         while not stop:
+            if stop_requested(c,run_id,started_at):
+                break
             now=time.monotonic()
             for child in children.values():
                 if child.state=="backoff" and now>=child.next_start:
@@ -248,21 +253,31 @@ def supervise(c):
             publish("running")
             time.sleep(2)
     finally:
+        try:
+            publish("stopping")
+        except OSError:
+            pass  # Reporting failure must not bypass child shutdown.
         all_children=list(children.values())+([job] if job else [])
         for child in all_children:child.request_stop()
         for child in all_children:child.finish_stop()
-        publish("stopped")
+        publish("stopped",shutdown_forced=any(child.state=="forced_stop" for child in all_children))
         for sig,old in previous.items():signal.signal(sig,old)
 
-def main():
+def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config",required=True)
     mode=p.add_mutually_exclusive_group()
     mode.add_argument("--plan",action="store_true",help="Validate and print commands without starting processes")
     mode.add_argument("--check",action="store_true",help="Read-only startup diagnostics; do not launch services")
-    a=p.parse_args()
+    mode.add_argument("--stop",action="store_true",help="Request graceful shutdown of the current matching launcher")
+    p.add_argument("--wait-seconds",type=float,default=90,help="Stop confirmation timeout (0 requests only)")
+    a=p.parse_args(argv)
     try:
         c=load(a.config)
+        if a.stop:
+            result=request_stop(c,wait_seconds=a.wait_seconds)
+            print(json.dumps(result,indent=2))
+            raise SystemExit(0 if result["status"] in ("requested","stopped","already_stopped","not_running") and result.get("shutdown_forced") is not True else 1)
         if a.check:
             from startup_diagnostics import check
             result=check(c)

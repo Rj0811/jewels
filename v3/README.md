@@ -1259,3 +1259,78 @@ or send notifications. A missing not-yet-created journal is a waiting
 condition; malformed inputs or blocked checks return nonzero. It does not
 certify platform, venue or runtime capacity. Use the ordinary explicit
 foreground launcher after reviewing the result.
+
+## Laptop deployment commands
+
+Use the existing, reviewed automation configuration, with real journal paths
+and contract settings. The deployment entry point coordinates installation,
+foreground operation, status, maintenance, synthetic acceptance, and the
+prespecified recording campaign. Nothing here enables exchange orders.
+
+From the repository root, create a dedicated environment and install the
+declared requirements (requires a package index connection on your machine):
+
+```sh
+python v3/deployment.py install
+```
+
+Installation refuses unrelated existing environment directories. It can retry
+dependency installation in an environment it created and marked. If virtual
+environment creation itself fails, choose a new dedicated directory using
+`--venv`; no existing environment is deleted. The install command checks
+installed dependency consistency, not actual market connectivity.
+
+On Windows PowerShell use the environment interpreter:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/deployment.py check --config YOUR_AUTOMATION_CONFIG.json
+.\.jewels-venv\Scripts\python.exe v3/deployment.py start --config YOUR_AUTOMATION_CONFIG.json
+```
+
+On Linux/macOS replace the interpreter with `./.jewels-venv/bin/python`.
+Start stays in the foreground; in a second terminal with the same reviewed
+configuration request a cooperative shutdown:
+
+```sh
+python v3/deployment.py status --config YOUR_AUTOMATION_CONFIG.json
+python v3/deployment.py stop --config YOUR_AUTOMATION_CONFIG.json
+```
+
+Stop is bound to the current launcher's random incarnation and configuration
+identity, not a persisted PID. A stale or changed launcher is never signaled.
+The stop request is polled by the supervisor, which uses the existing child
+shutdown logic. The default wait is 90 seconds; `--wait-seconds 0` only
+requests shutdown. If confirmation times out, inspect the foreground console;
+do not start a second writer. Ctrl+C remains the manual fallback. A
+confirmed stopped launcher does not assert that paper exposure was resolved;
+the durable paper ledger and halt state remain authoritative. Forced child
+termination is reported separately and returns nonzero. The startup check
+also recognizes SQLite's own temporary launcher lease rollback journal.
+
+Read-only storage checks, with optional expensive SQLite integrity and
+backup verification:
+
+```sh
+python v3/deployment.py maintenance --config YOUR_AUTOMATION_CONFIG.json --quick-check --verify-backups
+```
+
+Reports include volume free bytes, approximate DB/WAL/SHM bytes, logical
+page allocation, free pages and latest named backup verification. The
+maintenance command neither checkpoints, vacuums, deletes, prunes nor
+restores a database. The most recent named backup is checked without
+silently falling back to an older copy; missing backups remain explicit.
+
+Run synthetic deployment acceptance and prespecified real-recording
+validation separately (choose new output directories):
+
+```sh
+python v3/deployment.py accept --out deployment-acceptance
+python v3/deployment.py validate --config YOUR_AUTOMATION_CONFIG.json --plan CAMPAIGN.json --out validation-001
+```
+
+The acceptance fixture is offline and synthetic. Use `--browser` only
+with working Playwright/Chromium. Validation requires a genuine recording
+and a completed, prespecified campaign plan with matching symbol/tick;
+it does not promote live execution. Actual Windows console termination,
+long-duration real feed reliability and independent market performance
+remain external acceptance requirements.

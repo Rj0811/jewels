@@ -39,7 +39,7 @@ def check(c):
                 saved=json.loads(raw) if len(raw)<=1024*1024 else {}
                 matches=isinstance(saved,dict) and saved.get("mode")=="automation_status" and saved.get("symbol")==c["symbol"]
                 add("Work directory","pass" if matches else "blocked","Existing launcher identity matches symbol" if matches else "Unrelated launcher status in directory")
-            elif any(p.name!="launcher.writer-lock.sqlite" for p in root.iterdir()):
+            elif any(p.name not in ("launcher.writer-lock.sqlite","launcher.writer-lock.sqlite-journal") for p in root.iterdir()):
                 add("Work directory","blocked","New automation work directory must be empty")
             else:
                 add("Work directory","pass","Empty or reserved launcher lease only")

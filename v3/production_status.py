@@ -47,7 +47,7 @@ def launcher(root,symbol,now,configuration_id=None):
     try:
         r=read_object(path);flag_contract(r,"automation_status",symbol)
         t=r["checked_at"]
-        if not finite(t) or not 0<t<=now or r["state"] not in ("starting","running","stopped"):
+        if not finite(t) or not 0<t<=now or r["state"] not in ("starting","running","stopping","stopped"):
             raise ValueError("invalid launcher state or time")
         if configuration_id is not None and r.get("configuration_id")!=configuration_id:
             return {"status":"configuration_mismatch","services":[]}
