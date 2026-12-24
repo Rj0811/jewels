@@ -28,7 +28,7 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None):
+def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None):
     report_paths=dict(report_paths or {})
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,data):
@@ -66,6 +66,9 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 if url.path=="/dashboard":
                     tick=float(q["tick"][0]) if "tick" in q else None
                     self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/stress":
+                    from stress_test import read_report
+                    self.reply(200,read_report(stress_path,symbol))
                 elif url.path=="/qualification":
                     from qualification import read_report
                     self.reply(200,read_report(qualification_path,symbol,qualification_manifest_sha))
@@ -114,6 +117,7 @@ def main():
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--symbol",default="XAUTUSD")
     p.add_argument("--port",type=int,default=8765)
+    p.add_argument("--stress-report",help="Optional saved scenario stress report")
     p.add_argument("--qualification-report",help="Optional saved performance qualification JSON")
     p.add_argument("--readiness-report",help="Optional recording readiness monitor JSON")
     p.add_argument("--report-dir",help="Finalized research_runner output directory")
@@ -133,7 +137,7 @@ def main():
             qualification_manifest_sha=digest(Path(a.report_dir)/"manifest.json")
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             p.error(str(exc))
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha)) as server:
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()

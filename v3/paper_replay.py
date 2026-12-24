@@ -92,7 +92,7 @@ def _daily(entries,exits,books,initial,objective):
                 **summarize_paper(exits,objective))
 
 
-def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed):
+def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_latency,max_book_gap,min_closed,execution_book=None):
     """No stored candidate, fill, risk decision, or balance is used as input."""
     counts=Counter({k:0 for k in ("feed_resets","pending_cancelled_discontinuity","stale_books",
                     "book_gaps","pending_expired","risk_checks","snapshots","unique_candidates",
@@ -160,7 +160,8 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
                 continue
             if kind=="book":
                 ts=event["exchange_ts"]
-                p=event["payload"]
+                # Optional offline-only adverse book model; the feature pipeline above sees the original event.
+                p=execution_book(event["payload"]) if execution_book else event["payload"]
                 bid=max(float(x["price"]) for x in p["buy"] if float(x["size"])>0)
                 ask=min(float(x["price"]) for x in p["sell"] if float(x["size"])>0)
                 q=dict(bid=bid,ask=ask,ts=ts)
@@ -218,7 +219,7 @@ def simulate(events,symbol,tick,config,*,start,end,target,stop,cadence,entry_lat
 
 
 def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_latency=.25,
-        max_book_gap=5,min_closed=100):
+        max_book_gap=5,min_closed=100,execution_book=None):
     config=parse_config(config)
     if (not all(math.isfinite(v) for v in (start,end,tick,target,stop,cadence,entry_latency,max_book_gap))
             or not 0<start<end or min(tick,target,stop,cadence,max_book_gap)<=0
@@ -243,7 +244,7 @@ def run(path,symbol,tick,config,*,start,end,target=10,stop=5,cadence=5,entry_lat
             result["reason"]="requested interval not bounded by recording"
             return result
         report=simulate(_events(db,symbol,0,None),symbol,tick,config,start=start,end=end,target=target,
-                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed)
+                        stop=stop,cadence=cadence,entry_latency=entry_latency,max_book_gap=max_book_gap,min_closed=min_closed,execution_book=execution_book)
         result.update(eligible=True,validation=report)
         return result
 

@@ -251,6 +251,20 @@ async function refreshQualification(){
     try{renderQualification(await get("/qualification"))}catch{renderQualification({status:"unavailable"})}
     finally{qualificationBusy=false}
 }
+let stressBusy=false;
+function renderStress(r){
+    const loaded=r.status==="loaded";
+    status("stressState",!loaded?(r.status==="unavailable"?"Unavailable":"Not configured"):r.all_scenarios_evaluated&&r.all_bootstraps_evaluated?"Evaluations available":"Partial evidence",loaded?(r.all_scenarios_evaluated&&r.all_bootstraps_evaluated?"good":"warn"):"");
+    text("stressContext",loaded?"Fixed interval · "+stamp(r.settings?.start)+" – "+stamp(r.settings?.end)+" · account settlement units":"Configure a saved stress report for this symbol.");
+    el("stressDetails").hidden=!loaded;
+    rows("stressRows",arr(r.scenarios).map(s=>[s.name,label(s.status),fmt(s.metrics?.closed_trades,0),fmt(s.metrics?.net_account_units),fmt(s.delta_vs_baseline?.net_account_units),fmt(s.metrics?.closed_equity_drawdown_account_units),fmt(s.bootstrap?.net_total_p05),fmt(s.bootstrap?.daily_close_drawdown_p95)]));
+    facts("stressNotes",arr(r.scenarios).map(s=>[s.name,s.reason??s.halt?.reason??(s.bootstrap?.status==="insufficient"?s.bootstrap.reason:"")]).filter(([,v])=>v));
+}
+async function refreshStress(){
+    if(stressBusy)return;stressBusy=true;
+    try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
+    finally{stressBusy=false}
+}
 let reportBusy=false;
 async function refreshResearch(){
     if(reportBusy)return;reportBusy=true;el("reloadReports").disabled=true;
@@ -262,11 +276,11 @@ function selectView(researchView){
     for(const [id,on] of [["marketTab",!researchView],["researchTab",researchView]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress()}
 }
 el("marketTab").addEventListener("click",()=>selectView(false));
 el("researchTab").addEventListener("click",()=>selectView(true));
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress()});
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);

@@ -562,3 +562,77 @@ The panel shows each measured result and threshold, separately identifies
 offline and forward criteria, and rejects a qualification report from a
 different bundle when bundle mode is configured. No evaluation is performed
 by HTTP requests. The original journal and bundle are not modified.
+
+## Offline execution robustness and stress tests
+
+The stress runner takes one immutable temporary SQLite snapshot, then runs
+the existing depth-aware paper simulator on a fixed baseline and 1–16
+prespecified adverse scenarios. This is sensitivity research, not an
+optimizer or automatic qualification gate. Select the plan before seeing
+the results. All scenarios share the same recorded input, fixed evaluation
+interval, target/stop, account assumptions and risk limits.
+
+Example illustrative test plan (STRESS_PLAN.json, not expected costs or
+recommended risk limits):
+
+```json
+{
+  "scenarios": [
+    {"name": "higher-cost", "extra_cost_points": 0.2, "extra_slippage_points": 0.1},
+    {"name": "wider-spread", "spread_ticks_per_side": 2},
+    {"name": "thin-depth", "depth_fraction": 0.5},
+    {"name": "latency", "entry_latency_add_seconds": 0.5, "exit_latency_add_seconds": 0.5},
+    {"name": "joint-friction", "extra_cost_points": 0.2, "spread_ticks_per_side": 1,
+     "depth_fraction": 0.5, "entry_latency_add_seconds": 0.5}
+  ],
+  "bootstrap": {"block_days": 3, "min_days": 20, "min_blocks": 5, "replicates": 1000, "seed": 123}
+}
+```
+
+Unspecified perturbations are neutral. Each scenario must change at least
+one friction adversely. Extra cost and extra slippage are additive
+round-trip points charged in the existing cost model; they do not model
+a separate price trajectory. The cost change also affects the existing
+strategy/risk cost checks and position sizing. Spread widening moves each
+displayed bid/ask level outward by the specified integer ticks, and depth
+haircuts scale quantities by a positive fraction at most one. These
+synthetic execution-only book changes never alter the observed feed data
+used by the feature pipeline. Latency changes use the existing simulator
+entry/exit waits, not future price interpolation. Existing risk gates
+remain active; scenarios outside the simulator's supported cost/latency
+range are explicitly infeasible, not forced to produce trades.
+
+```sh
+python v3/stress_test.py --db RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --config PAPER_CONFIG.json --plan STRESS_PLAN.json --start START_EPOCH --end END_EPOCH --target TARGET_POINTS --stop STOP_POINTS --out stress-001.json
+```
+
+The output must be a new file. The source database is read-only; the
+temporary copy requires roughly the journal's disk size and is removed
+after the run. Scenarios are sequential, with closed-position metrics,
+risk denials, incomplete sampled evidence and unresolved exposure recorded
+separately. Differences versus the baseline are descriptive, unpaired
+policy outcomes, and are null for an incomplete or insufficient sample.
+A zero-trade scenario is insufficient, not a winning strategy. No missing
+market interval is invented.
+
+The block bootstrap resamples contiguous observed UTC day blocks with a
+fixed random seed until each synthetic series has the original number of
+days. Observed zero-exit days remain in the sample. It does not join blocks
+across missing dates when constructing eligible blocks or silently discard
+isolated observed days. The configured day/block minimums and bounded work
+budget must pass; invalid or unresolved scenarios receive no bootstrap.
+Reported P05/P50/P95 net totals and daily-close drawdown quantiles are
+empirical resamples, not predictive probabilities, intraday drawdown, or
+proof of independent complete market sessions. The report cannot establish
+robustness on unobserved market regimes.
+
+Exit code 0 means all scenario evaluations and bootstraps were available
+(not profitable or qualified); 1 means some evidence is insufficient,
+blocked, incomplete or infeasible; 2 means an error. Load the report
+independently in the Offline Research dashboard:
+
+```sh
+python v3/api.py --db RECORDING.sqlite --symbol XAUTUSD --stress-report stress-001.json
+```
+
+No live execution, probability promotion, or scenario selection is enabled.

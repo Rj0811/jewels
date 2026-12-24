@@ -62,6 +62,15 @@
       <div class="table-scroll" id="qualDetails" hidden><table><thead><tr><th>Stage</th><th>Criterion</th><th>Actual</th><th>Required</th><th>Result</th></tr></thead><tbody id="qualGates"></tbody></table></div>
       <p class="small">Criteria are descriptive research gates; no live trading authorization.</p>
     </section>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Execution stress scenarios</h2><span id="stressState" class="pill">Not configured</span></div>
+      <p id="stressContext" class="muted">Configure an offline stress report.</p>
+      <div id="stressDetails" hidden>
+        <div class="table-scroll"><table><thead><tr><th>Scenario</th><th>Status</th><th>Closed</th><th>Net units</th><th>Δ vs baseline</th><th>Closed drawdown</th><th>Bootstrap net P05</th><th>Daily DD P95</th></tr></thead><tbody id="stressRows"></tbody></table></div>
+        <dl class="facts" id="stressNotes"></dl>
+      </div>
+      <p class="small">Synthetic execution conditions on observed data; empirical resampling is not a forecast or qualification.</p>
+    </section>
     <div id="reportStatus" class="notice">Loading configured reports…</div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Recording audit</h2><span id="auditState" class="pill">—</span></div><dl id="auditFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Event / issue</th><th>Count</th></tr></thead><tbody id="auditCounts"></tbody></table></div></section>
