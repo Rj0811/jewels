@@ -64,7 +64,7 @@ class Runtime:
                 entry_latency_seconds=entry_latency_seconds,trade_window=trade_window,
                 **({"event_calendar_id":event_calendar.id} if event_calendar else {})),
                 max_book_gap=paper_max_book_gap)
-        self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol) if event['kind']=='candidate' for p in [event['payload']]}
+        self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol,kinds=('candidate',)) for p in [event['payload']]}
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
         if seq is None:

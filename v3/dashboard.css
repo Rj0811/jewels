@@ -9,3 +9,5 @@ main{max-width:1540px;margin:auto;padding:0 clamp(12px,2.8vw,38px) 24px}.toolbar
 [hidden]{display:none!important}@media(max-width:850px){.split,.equal{grid-template-columns:1fr}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{height:auto;padding:12px 14px}.panel{padding:13px}.toolbar{align-items:flex-start}.table-scroll{max-height:280px}}@media(max-width:440px){.brand small{display:none}.brand-mark{width:32px;height:32px;font-size:20px}.brand h1{font-size:17px}.top-status{gap:4px}.pill{font-size:10px}.tab{padding:8px;font-size:12px}.metric{padding:12px}.research-head{align-items:flex-start}.research-head h2{font-size:20px}}
 
 .monitor-panel{margin-bottom:15px}.monitor-progress{display:flex;align-items:center;gap:12px;margin:14px 0}.monitor-progress progress{height:12px;flex:1;min-width:0;accent-color:var(--gold)}.monitor-progress span{color:var(--muted);white-space:nowrap}
+
+@media(max-width:440px){.topbar,.research-head{flex-wrap:wrap;gap:8px}.top-status{justify-content:flex-start;min-width:0;max-width:100%}}

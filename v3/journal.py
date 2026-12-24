@@ -42,6 +42,7 @@ class Journal:
         );
         CREATE INDEX IF NOT EXISTS events_symbol_seq ON events(symbol,seq);
         CREATE INDEX IF NOT EXISTS events_symbol_time ON events(symbol,observed_ts);
+        CREATE INDEX IF NOT EXISTS events_symbol_kind_seq ON events(symbol,kind,seq);
         """)
     def append(self,symbol,kind,exchange_ts,payload,*,observed_ts=None,source_id=None):
         observed_ts=time.time() if observed_ts is None else observed_ts
@@ -63,12 +64,22 @@ class Journal:
             if old!=(exchange_ts,raw):
                 raise ValueError("conflicting duplicate event")
             return None
-    def replay(self,symbol,after_seq=0,through_seq=None):
+    def replay(self,symbol,after_seq=0,through_seq=None,*,kinds=None):
         # Freeze the upper bound to avoid chasing new events during replay.
         if through_seq is None:
             through_seq=self.db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+        filters=""
+        args=[symbol,after_seq,through_seq]
+        if kinds is not None:
+            kinds=tuple(kinds)
+            if any(k not in KINDS for k in kinds):
+                raise ValueError("unknown replay event kind")
+            if not kinds:
+                return
+            filters=" AND kind IN ("+",".join("?" for _ in kinds)+")"
+            args.extend(kinds)
         cur=self.db.execute("""SELECT seq,kind,exchange_ts,observed_ts,source_id,payload,schema_version
-            FROM events WHERE symbol=? AND seq>? AND seq<=? ORDER BY seq""",(symbol,after_seq,through_seq))
+            FROM events WHERE symbol=? AND seq>? AND seq<=?"""+filters+" ORDER BY seq",args)
         for seq,kind,ets,ots,sid,raw,version in cur:
             yield {"seq":seq,"symbol":symbol,"kind":kind,"exchange_ts":ets,
                    "observed_ts":ots,"source_id":sid,"payload":json.loads(raw),"schema_version":version}

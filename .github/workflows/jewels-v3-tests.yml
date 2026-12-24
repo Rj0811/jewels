@@ -7,7 +7,11 @@ permissions:
   contents: read
 jobs:
   unit:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,8 +28,33 @@ jobs:
           cat v3-test-results.txt
           cat v3-test-results.txt >> "$GITHUB_STEP_SUMMARY"
           if [ "$compile_status" -ne 0 ] || [ "$test_status" -ne 0 ]; then exit 1; fi
+      - name: Synthetic release check
+        shell: bash
+        run: python v3/release_validation.py --out synthetic-release --fixture-seconds 180
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v3-test-results
-          path: v3-test-results.txt
+          name: v3-test-results-${{ matrix.os }}
+          path: |
+            v3-test-results.txt
+            synthetic-release/release-report.json
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser test dependency
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Browser release smoke
+        run: python v3/release_validation.py --out browser-release --fixture-seconds 180 --browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-browser-release
+          path: |
+            browser-release/release-report.json
+            browser-release/screenshots-*/*.png

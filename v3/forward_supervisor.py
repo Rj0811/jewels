@@ -60,7 +60,7 @@ class ForwardSupervisor:
         self.attempted=set()
         self.prior=None
         self.prior_ended=False
-        for e in self.j.replay(self.symbol):
+        for e in self.j.replay(self.symbol,kinds=("paper_session_start","paper_session_end","paper_supervisor_halt","risk")):
             p=e["payload"]
             if e["kind"]=="paper_session_start":
                 self.prior=p

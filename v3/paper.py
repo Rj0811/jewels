@@ -72,7 +72,7 @@ class Paper:
         self.exit_latency_seconds=exit_latency_seconds
         if linear_fee_rate is not None:
             estimate_linear_cost(entry=1,exit=1,point_value=point_value,taker_rate=linear_fee_rate,slippage_points=slippage_points)
-        self.position,self.closed,self.used=recover_paper_state(journal.replay(symbol))
+        self.position,self.closed,self.used=recover_paper_state(journal.replay(symbol,kinds=("paper_entry","paper_exit_pending","paper_partial_exit","paper_management","paper_exit")))
         if type(self) is Paper and any("management" in p for p in self.closed+([self.position] if self.position else [])):
             raise ValueError("managed experiment ledger cannot be opened in ordinary paper mode")
     def _entry_extras(self,p):

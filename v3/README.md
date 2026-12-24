@@ -1076,3 +1076,63 @@ requires your own bot and chat authorization.
 
 No live execution, account order submission, qualification promotion
 or automatic trading is enabled by any automation command.
+
+### Release validation — deterministic synthetic workflow
+
+Run from the repository root, using new output directories:
+
+```sh
+python v3/release_validation.py --out release-check --fixture-seconds 3900
+```
+
+The fixture drives the actual runtime trade/book handlers over 65 minutes
+of **accelerated synthetic timestamps** (not 65 minutes of wall-clock
+or exchange observation). The configurable fixture length is an even
+180–7200 seconds. It verifies strict journal audit, closed-candle
+warm-up, coverage preflight, hash-pinned research bundle, paper-depth
+probe, disconnection and interrupted-exposure recovery, operations
+monitor and qualification, a verified SQLite backup, and the loopback
+dashboard HTTP routes. The paper entry used by the recovery checks is
+an explicitly injected synthetic probe, not an alpha signal. The fixture
+must not qualify for live trading; all synthetic reports and journals
+are isolated in the new output directory. Never use them as market data
+or merge them into a real forward ledger.
+
+The report records stage-specific elapsed and process CPU seconds,
+recording file size, retained trade and candle counts, process peak
+RSS where supported, and decoded-row counts for full versus filtered
+journal recovery. These are local synthetic measurements, not
+production capacity or exchange completeness guarantees. Journal
+recovery now filters candidate, position and supervisor event kinds
+before JSON decoding; an additive symbol/kind/sequence SQLite index
+supports the filter. The first writer open of an existing journal
+creates the index if absent; allow disk space and time for this
+migration, and use the ordinary writer lease. The unfiltered market
+replay and per-event durable commits are unchanged.
+
+Optional local browser smoke (install Playwright and Chromium in your
+local environment first):
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python v3/release_validation.py --out browser-check --fixture-seconds 180 --browser
+```
+
+The browser smoke exercises market and research tabs, reload, saved
+qualification and operations reports, JavaScript errors and whole-page
+horizontal overflow at 1440x900 and 390x844, for both recording and
+forward fixtures. Screenshots are retained in the output directory.
+Requested browser checks fail rather than being silently skipped if no
+working Chromium is installed. The CI workflow runs unit/integration
+and short synthetic smoke jobs on Linux and Windows, plus an Ubuntu
+browser job with screenshots as artifacts. A configured CI job is not
+evidence that its platform has passed; inspect the actual workflow run.
+
+Remaining external release gates: real public-feed stability over
+extended wall-clock intervals, an actual independently verified
+recording and out-of-sample backtest, sufficient clean forward paper
+sessions with matching frozen assumptions, laptop resource profile,
+Windows foreground shutdown verification, and optional actual Telegram
+delivery. The synthetic report intentionally leaves real-market
+performance, feed completeness and live execution unauthorized.
