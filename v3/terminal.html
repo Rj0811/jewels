@@ -282,6 +282,12 @@
       <section class="panel"><div class="panel-head"><h2>Process supervision</h2><span id="launcherState" class="pill">Not configured</span></div><p id="launcherContext" class="muted"></p><div class="table-scroll"><table><thead><tr><th>Service</th><th>Saved state</th><th>Launches</th><th>Exit code</th></tr></thead><tbody id="productionServices"></tbody></table></div></section>
       <section class="panel"><h2>Production evidence checklist</h2><div class="table-scroll"><table><thead><tr><th>Check</th><th>Evidence</th></tr></thead><tbody id="productionChecklist"></tbody></table></div><p class="small">Saved process status is not proof of feed health or permission to execute.</p></section>
     </div>
+    <section class="panel"><div class="panel-head"><h2>Release readiness · local recording review</h2><span id="releaseState" class="pill">Not configured</span></div>
+      <dl id="releaseFacts" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>Criterion</th><th>Status</th><th>Evidence</th><th>Next action</th></tr></thead><tbody id="releaseGates"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Synthetic validation stage</th><th>Result</th><th>Duration (s)</th></tr></thead><tbody id="releaseStages"></tbody></table></div>
+      <p class="small">A build-bound synthetic certificate is not VM acceptance or real market validation. Review gates apply only to local recording, never paper/live trading permission.</p>
+    </section>
     <section class="panel"><div class="panel-head"><h2>Dashboard access and disaster recovery</h2><span id="recoveryState" class="pill">Not run</span></div>
       <dl id="securityFacts" class="facts"></dl><dl id="recoveryFacts" class="facts"></dl>
       <div class="table-scroll"><table><thead><tr><th>Journal</th><th>Recovery status</th><th>Backup time (IST)</th><th>Events</th><th>Last observed (IST)</th><th>Isolated copy verified</th></tr></thead><tbody id="recoveryRows"></tbody></table></div>

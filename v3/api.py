@@ -28,7 +28,7 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None,recording_db=None,signal_cost_points=0,sensitivity_path=None,regime_optimization_path=None,execution_feasibility_path=None,quality_validation_path=None,shadow_filter_path=None,forward_shadow_path=None,shadow_walk_forward_path=None,strategy_allocation_path=None,portfolio_risk_path=None,system_qualification_config=None,auth_digest=None):
+def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None,recording_db=None,signal_cost_points=0,sensitivity_path=None,regime_optimization_path=None,execution_feasibility_path=None,quality_validation_path=None,shadow_filter_path=None,forward_shadow_path=None,shadow_walk_forward_path=None,strategy_allocation_path=None,portfolio_risk_path=None,system_qualification_config=None,auth_digest=None,release_config=None):
     report_paths=dict(report_paths or {})
     signal_db=recording_db or path
     from dashboard_security import authorized
@@ -106,6 +106,12 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                     from signal_reports import read_trends
                     self.reply(200,read_trends(production_dir,signal_db,symbol,signal_cost_points,
                                                days=int(q.get("days",["14"])[0])))
+                elif url.path=="/release-readiness":
+                    from release_qualification import review
+                    if release_config is None:
+                        self.reply(200,dict(status="not_configured",criteria=[],execution_enabled=False,live_trading_ready=False))
+                    else:
+                        self.reply(200,review(release_config,auth_mode="basic" if auth_digest is not None else "local_only"))
                 elif url.path=="/security-status":
                     self.reply(200,dict(authentication="basic_required" if auth_digest is not None else "local_only_unprotected",
                         bind="loopback",transport_protection_verified=False,execution_enabled=False))
@@ -244,6 +250,7 @@ def main():
     p.add_argument("--signal-cost-points",type=float,default=0,help="Configured extra signal replay cost")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--require-auth",action="store_true",help="Require dashboard credentials from environment for every route")
+    p.add_argument("--release-config",help="Configured automation input for read-only local release review")
     p.add_argument("--production-dir",help="Optional configured automation work directory (read-only)")
     p.add_argument("--configuration-id",help="Expected automation configuration identity")
     p.add_argument("--system-qualification-config",help="Optional automation config for read-only current qualification")
@@ -292,6 +299,19 @@ def main():
                 raise ValueError("qualification configuration does not match dashboard")
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             p.error(str(exc))
+    release_config=None
+    if a.release_config:
+        try:
+            from automation_config import load
+            release_config=load(a.release_config)
+            if (release_config["configuration_id"]!=a.configuration_id or release_config["symbol"]!=a.symbol
+                    or release_config["work_dir"]!=Path(a.production_dir).resolve()
+                    or release_config["recording"]["db"]!=Path(a.recording_db or a.db).resolve()
+                    or (release_config["paper"] or release_config["recording"])["db"]!=Path(a.db).resolve()
+                    or (release_config.get("dashboard_auth")=="basic")!=a.require_auth):
+                raise ValueError("release configuration does not match dashboard")
+        except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+            p.error(str(exc))
     auth_digest=None
     if a.require_auth:
         from dashboard_security import credentials
@@ -299,7 +319,7 @@ def main():
             auth_digest=credentials()
         except ValueError as exc:
             p.error(str(exc))
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id,a.recording_db,a.signal_cost_points,a.sensitivity_report,a.regime_optimization_report,a.execution_feasibility_report,a.quality_validation_report,a.shadow_filter_report,a.forward_shadow_report,a.shadow_walk_forward_report,a.strategy_allocation_report,a.portfolio_risk_report,system_config,auth_digest)) as server:
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id,a.recording_db,a.signal_cost_points,a.sensitivity_report,a.regime_optimization_report,a.execution_feasibility_report,a.quality_validation_report,a.shadow_filter_report,a.forward_shadow_report,a.shadow_walk_forward_report,a.strategy_allocation_report,a.portfolio_risk_report,system_config,auth_digest,release_config)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()

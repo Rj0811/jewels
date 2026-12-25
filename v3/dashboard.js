@@ -625,14 +625,26 @@ function renderRecovery(r,s){
     rows("recoveryRows",Object.entries(obj(r.roles)).map(([k,x])=>[label(k),label(x.status),istStamp(x.backup_created_at),
         fmt(x.event_count,0),istStamp(x.last_observed),x.restored_copy_verified?"Yes":"No"]));
 }
+function renderReleaseReadiness(r){
+    const c=obj(r.certificate);
+    status("releaseState",label(r.status??"unavailable"),r.status==="local_recording_review_eligible"?"good":r.status==="not_configured"?"":"warn");
+    facts("releaseFacts",[["Synthetic certificate",label(c.status??"not run")],
+        ["Certified at (IST)",istStamp(c.checked_at)],["Fixture duration (s)",fmt(c.fixture_seconds,0)],
+        ["Saved research assessment",label(r.saved_research?.status??"not evaluated")],
+        ["Actual VM acceptance","Unverified"],["Paper/live authorization","Disabled"]]);
+    const evidence=v=>Array.isArray(v)?(v.length?v.join(", "):"None"):v&&typeof v==="object"?Object.entries(v).map(([k,x])=>label(k)+": "+(x===null?"—":String(x))).join(" · "):String(v??"—");
+    rows("releaseGates",arr(r.criteria).map(g=>[g.criterion,label(g.status),evidence(g.evidence),g.action]));
+    rows("releaseStages",Object.entries(obj(c.stages)).map(([k,v])=>[label(k),label(v.status),fmt(v.elapsed_seconds,2)]));
+}
 async function refreshProduction(){
     if(productionBusy)return;productionBusy=true;el("reloadProduction").disabled=true;
     try{
-        const [p,o,r,s]=await Promise.allSettled([get("/production"),get("/observability"),get("/disaster-recovery"),get("/security-status")]);
+        const [p,o,r,s,q]=await Promise.allSettled([get("/production"),get("/observability"),get("/disaster-recovery"),get("/security-status"),get("/release-readiness")]);
         renderProduction(p.status==="fulfilled"?p.value:{status:"unavailable"});
         renderObservability(o.status==="fulfilled"?o.value:{status:"unavailable"});
         renderRecovery(r.status==="fulfilled"?r.value:{status:"unavailable"},s.status==="fulfilled"?s.value:{});
-    }catch{renderProduction({status:"unavailable"});renderObservability({status:"unavailable"});renderRecovery({status:"unavailable"},{})}
+        renderReleaseReadiness(q.status==="fulfilled"?q.value:{status:"unavailable"});
+    }catch{renderProduction({status:"unavailable"});renderObservability({status:"unavailable"});renderRecovery({status:"unavailable"},{});renderReleaseReadiness({status:"unavailable"})}
     finally{productionBusy=false;el("reloadProduction").disabled=false}
 }
 const istDate=v=>new Date(v+19800000).toISOString().slice(0,10);

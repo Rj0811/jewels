@@ -2274,3 +2274,70 @@ the target in an isolated checkout, and assess configuration/schema
 compatibility. The actual VM, backup media, off-host replication,
 credential storage, recovery timing and remote access policies require
 operator-side verification.
+
+### Build-bound release qualification and local recording readiness
+
+The production view now includes a **Release readiness** panel. It is a
+separate engineering review, not a trading readiness gate. The dashboard
+re-evaluates the local evidence on request without running expensive
+research replay, restore drills or synthetic suites in the HTTP request.
+
+On the initialized VM, after pulling the reviewed revision, run:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/release_qualification.py --config v3/automation.local.json certify
+```
+
+The certificate executes four isolated stages on the installed code:
+the existing 65-minute accelerated integrated release fixture, all 14 paper
+fault scenarios, protected HTTP route checks using an ephemeral synthetic
+credential, and a full isolated synthetic backup/restore check. Temporary
+fixtures are deleted afterward. The certificate is saved atomically to
+`release-certificate.json` under the initialized work directory. It binds
+the exact V3 Python files (including tests), required dashboard assets and
+requirements file to the current automation configuration ID. Credentials
+and actual market journal contents are not included. A failed stage or
+source change cannot pass; a shortened fixture (less than 3900 simulated
+seconds) is insufficient. The certificate expires after seven days and
+must be rerun after code/config changes. This local source fingerprint is
+not a signed attestation, full regression-suite proof, or remote deployment
+proof.
+
+Review the current criteria without starting or changing services:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/release_qualification.py --config v3/automation.local.json review --check-dashboard
+```
+
+The explicit dashboard check probes only the configured loopback port
+when the matching launcher reports that service running, and uses the
+existing environment credentials if needed. From the running dashboard,
+the actual process's configured authentication mode is used instead.
+If no dashboard port is configured that gate is omitted. Remote transport
+and upstream access policy always remain unverified.
+
+The local recording review requires the current build certificate,
+fresh matching launcher and configured child states, healthy observer
+sample, recent verified recovery drill with the reviewed backup still
+retained, a completed previous UTC day of recording coverage at or above
+90%, and application authentication when the dashboard is configured.
+These are deliberately conservative engineering criteria, not statistical
+or profitability thresholds. Coverage is bracketed observed evidence,
+not exchange completeness or process uptime. New daily reports include
+the automation configuration identity; old or different-configuration
+reports cannot satisfy the criterion. Wait for a new completed reporting
+day following a configuration change. The recovery gate confirms the
+previously verified copy remains present; it does not rehash large backups
+in the dashboard request.
+
+The previously saved system qualification result is labeled saved
+evidence and never authorizes paper. To explicitly re-evaluate an existing
+paper journal read-only, add `--include-paper` to the CLI review. That
+optional scan is not performed by the dashboard's release-readiness
+endpoint. Actual market qualification remains a separate workflow.
+
+A positive local review only makes the installed recording service
+eligible for manual engineering review. VM availability, remote TLS,
+operator credential storage, exchange availability, actual market
+performance, paper/live execution, and deployment switching are not
+verified or enabled by these checks.

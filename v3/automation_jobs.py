@@ -120,7 +120,7 @@ def run_daily(c,now=None):
         db.execute("BEGIN")
         a=audit_connection(db,c["symbol"])
         recording_reliability=reliability_connection(db,c["symbol"],start=start,end=end,role="recording",now=now)
-    r=dict(schema_version=1,mode="automation_daily_summary",symbol=c["symbol"],utc_day=day,checked_at=now,
+    r=dict(schema_version=1,mode="automation_daily_summary",symbol=c["symbol"],configuration_id=c.get("configuration_id"),utc_day=day,checked_at=now,
            recording_audit_as_of_check=a,recording_reliability=recording_reliability,forward_reliability=None,forward_day=None,forward_status="not_configured",execution_enabled=False,live_probability=None,completeness_verified=False)
     if c["paper"]:
         try:

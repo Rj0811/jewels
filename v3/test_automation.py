@@ -70,6 +70,7 @@ class AutomationTests(unittest.TestCase):
         c=self.load();r=run_daily(c,now=172800)
         data=json.loads(Path(r["output"]).read_text())
         self.assertIsNone(data["forward_day"]);self.assertEqual(data["utc_day"],"1970-01-02")
+        self.assertEqual(data["configuration_id"],c["configuration_id"])
         self.assertEqual(run_daily(c,now=172800)["status"],"already_exists")
         self.assertEqual(data["recording_reliability"]["start"],86400)
         self.assertEqual(data["recording_reliability"]["status"],"no_continuous_evidence")
