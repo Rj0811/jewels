@@ -60,13 +60,17 @@ class ForwardSupervisor:
         self.attempted=set()
         self.prior=None
         self.prior_ended=False
-        for e in self.j.replay(self.symbol,kinds=("paper_session_start","paper_session_end","paper_supervisor_halt","risk")):
+        for e in self.j.replay(self.symbol,kinds=("paper_session_start","paper_session_end","paper_session_status","paper_supervisor_halt","risk")):
             p=e["payload"]
             if e["kind"]=="paper_session_start":
                 self.prior=p
                 self.prior_ended=False
             elif e["kind"]=="paper_session_end":
                 self.prior_ended=True
+                if p.get("halted") is True:
+                    self.halt_reason=p.get("reason") or "prior session ended halted"
+            elif e["kind"]=="paper_session_status" and p.get("state")=="halted":
+                self.halt_reason=p.get("reason") or "prior supervisor heartbeat halted"
             elif e["kind"]=="paper_supervisor_halt":
                 self.halt_reason=p["reason"]
             elif e["kind"]=="risk" and p.get("candidate_id"):
@@ -101,6 +105,8 @@ class ForwardSupervisor:
             return  # A durable halt is never cleared by restart.
         if self.paper.position is not None:
             self.halt("open paper position recovered without continuous quotes",now)
+        elif self.prior and not self.prior_ended:
+            self.halt("prior paper session ended without a durable shutdown",now)
         elif self.prior and self.prior.get("configuration_id")!=self.config_id:
             self.halt("paper configuration changed on existing ledger",now)
         elif not self.prior and self.paper.used:
@@ -193,16 +199,17 @@ def session_summary(start,end,heartbeat,halt,now):
     hb=heartbeat if heartbeat and heartbeat["payload"]["session_id"]==sid else None
     ended=bool(end and end["payload"]["session_id"]==sid)
     age=now-hb["observed_ts"] if hb else None
-    status=("halted" if halt else "stopped" if ended else
+    halt_evidence=halt or (end if end and end["payload"].get("halted") is True else None) or (heartbeat if heartbeat and heartbeat["payload"].get("state")=="halted" else None)
+    status=("halted" if halt_evidence else "stopped" if ended else
             "heartbeat_stale" if age is not None and not 0<=age<=20 else
             hb["payload"]["state"] if hb else "awaiting_heartbeat")
-    if not hb and not ended and not halt and not 0<=now-start["observed_ts"]<=20:
+    if not hb and not ended and not halt_evidence and not 0<=now-start["observed_ts"]<=20:
         status="heartbeat_stale"
     return dict(status=status,session_id=sid,started_at=start["observed_ts"],
                 ended_at=end["observed_ts"] if ended else None,
                 heartbeat_at=hb["observed_ts"] if hb else None,
-                heartbeat_age_seconds=age,halt_reason=halt["payload"]["reason"] if halt else None,
-                halt_at=halt["observed_ts"] if halt else None,
+                heartbeat_age_seconds=age,halt_reason=halt_evidence["payload"].get("reason") if halt_evidence else None,
+                halt_at=halt_evidence["observed_ts"] if halt_evidence else None,
                 prior_session_unclosed=start["payload"].get("prior_session_unclosed",False),
                 execution_enabled=False,live_probability=None)
 

@@ -29,6 +29,14 @@ class AutomationTests(unittest.TestCase):
         self.assertFalse(p["paper_enabled"]);self.assertFalse(p["execution_enabled"])
         self.assertNotIn("--paper-config",p["services"]["recording"])
         self.assertFalse(c["work_dir"].exists())
+    def test_paper_acceptance_opt_in(self):
+        self.assertIsNone(plan(self.load())["jobs"]["paper_acceptance"])
+        self.data["paper_acceptance"]={"interval_seconds":86400}
+        p=plan(self.load())
+        self.assertEqual(p["jobs"]["paper_acceptance"],86400)
+        self.assertFalse(p["paper_enabled"])
+        self.data["paper_acceptance"]["interval_seconds"]=10
+        with self.assertRaises(ValueError):self.load()
     def test_separate_paper_plan_and_invalid_inputs(self):
         self.data["paper"]=dict(db="paper.sqlite",tick=1,target=10,stop=4,config="account.json",historical_bootstrap=False)
         p=plan(self.load());self.assertIn("--paper-config",p["services"]["paper"])

@@ -2048,3 +2048,52 @@ slippage excludes queue position, hidden depth, exchange acknowledgement and
 actual fill uncertainty. Account equity is realized only, not mark-to-market.
 The result does not establish feed completeness, actual exchange reconciliation,
 or live execution readiness.
+
+### Synthetic paper operational acceptance
+
+Run the installed paper runtime through an isolated deterministic engineering
+suite (no exchange network, no recording or production paper database):
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/paper_acceptance.py --out-dir paper-acceptance-check
+```
+
+The report contains 14 scenarios, including 24 accelerated synthetic day
+sessions (24 closes, 8 partial exits, 23 clean restarts), flat and exposed
+disconnects, silent quotes, entry/exit journal write failures, a failed
+halt-marker write, daily loss and profit locks, cooldown, trade/loss streak
+limits, spread/depth rejection, and exclusive writer lock recovery. A
+synthetic gap deliberately exceeds the planned stop loss: the next entry
+must be denied, not the loss retrospectively capped. The simulator now
+also halts after an unclean flat restart, or a recovered halted heartbeat
+or shutdown, even if the original halt-marker write failed. An existing
+halt is never automatically cleared.
+
+The suite returns nonzero on failure, and atomically writes
+`paper-acceptance.json`. A report is stale after seven days or a change to
+the V3 Python source fingerprint. Its successful status is an engineering
+fixture result only, not a security signature, real-time soak, profitability
+test, production contract validation, or actual exchange fill/latency proof.
+
+For the existing initialized VM launcher, publish within its configured work
+directory without enabling paper mode:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/automation_jobs.py --config v3/automation.local.json paper-acceptance
+```
+
+On Linux use the deployed virtual environment's Python instead. The
+`/paper-acceptance` GET endpoint and dashboard read the fixed report path;
+they never run scenarios in an HTTP request. For periodic execution, add
+the following top-level field to the existing local automation JSON and
+deliberately restart the launcher when convenient:
+
+```json
+"paper_acceptance": {"interval_seconds": 86400}
+```
+
+The schedule is optional (default null); allowed intervals are 3600 through
+518400 seconds. The launcher serializes this job with other finite jobs.
+No production market journal is opened by this suite even when explicitly
+scheduled. The report does not establish actual VM availability or verify
+the operator's local account/market configuration.

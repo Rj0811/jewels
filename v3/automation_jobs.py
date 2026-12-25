@@ -137,7 +137,7 @@ def run_daily(c,now=None):
     return dict(status="written",output=str(out),execution_enabled=False)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline","system-qualification"))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline","system-qualification","paper-acceptance"))
     a=p.parse_args()
     try:
         c=load(a.config)
@@ -149,6 +149,11 @@ def main():
         elif a.job=="system-qualification":
             from system_qualification import run
             result=run(c)
+        elif a.job=="paper-acceptance":
+            from paper_acceptance import publish
+            if not (c["work_dir"]/"launcher.json").is_file():
+                raise ValueError("initialize launcher work directory before publishing acceptance there")
+            result=publish(c["work_dir"])
         else:
             result={"backup":run_backup,"research":run_research,"daily":run_daily,"signal-daily":run_signal_daily}[a.job](c)
         print(json.dumps(result,allow_nan=False))
@@ -156,7 +161,7 @@ def main():
             raise SystemExit(1)
         if a.job=="signal-daily" and result.get("status")=="partial_error":
             raise SystemExit(1)
-        if a.job=="research-pipeline" and result.get("status")=="failed":
+        if a.job in ("research-pipeline","paper-acceptance") and result.get("status")=="failed":
             raise SystemExit(1)
         if a.job=="research" and result.get("status")=="research_error":
             raise SystemExit(1)

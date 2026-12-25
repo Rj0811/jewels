@@ -283,6 +283,19 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let paperAcceptanceBusy=false;
+async function refreshPaperAcceptance(){
+    if(paperAcceptanceBusy)return;paperAcceptanceBusy=true;
+    try{
+        const r=await get("/paper-acceptance"), a=arr(r.results);
+        status("paperAcceptanceState",label(r.status),r.status==="passed"?"good":r.status==="not_run"?"":"warn");
+        facts("paperAcceptanceFacts",[["Checked",stamp(r.checked_at)],["Passed scenarios",fmt(a.filter(x=>x.passed===true).length,0)],
+            ["Total scenarios",fmt(a.length,0)],["Production verified","No"]]);
+        rows("paperAcceptanceRows",a.map(x=>[label(x.scenario),x.passed?"Passed":"Failed",
+            x.error??Object.entries(obj(x.evidence)).map(([k,v])=>label(k)+": "+String(v)).join(" · ")]));
+    }catch{status("paperAcceptanceState","Unavailable","warn");facts("paperAcceptanceFacts",[]);rows("paperAcceptanceRows",[])}
+    finally{paperAcceptanceBusy=false}
+}
 let paperReviewBusy=false;
 async function refreshPaperReview(){
     if(paperReviewBusy)return;paperReviewBusy=true;
@@ -646,7 +659,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -659,7 +672,7 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()});
 el("systemQualStage").addEventListener("change",renderSystemQualGates);
 el("portfolioScenario").addEventListener("change",renderPortfolioDetails);
 el("allocationFold").addEventListener("change",renderAllocationFold);
@@ -676,6 +689,6 @@ el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
-setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()}},30000);
+setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);

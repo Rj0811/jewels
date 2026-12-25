@@ -182,7 +182,7 @@ def journal_available(path):
 
 def plan(c):
     return dict(mode="automation_plan",symbol=c["symbol"],services=services(c),paper_enabled=c["paper"] is not None,
-                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification")},
+                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification","paper_acceptance")},
                 daily_report=c["daily_report"],telegram=c["telegram"],shadow_enabled=c.get("shadow") is not None,execution_enabled=False,live_trading_ready=False)
 
 def supervise(c):
@@ -236,12 +236,13 @@ def supervise(c):
                                       ("backup",c["backup"]["interval_seconds"] if c["backup"] else None),
                                       ("research",c["research"]["interval_seconds"] if c["research"] else None),
                                       ("research-pipeline",c["research_pipeline"]["interval_seconds"] if c.get("research_pipeline") else None),
-                                      ("system-qualification",c["system_qualification"]["interval_seconds"] if c.get("system_qualification") else None)):
+                                      ("system-qualification",c["system_qualification"]["interval_seconds"] if c.get("system_qualification") else None),
+                                      ("paper-acceptance",c["paper_acceptance"]["interval_seconds"] if c.get("paper_acceptance") else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:
                         continue
                     if name=="daily" and (root/"daily"/(report_day(time.time())+".json")).exists():
                         continue
-                    if not journal_available(c["recording"]["db"]):
+                    if name!="paper-acceptance" and not journal_available(c["recording"]["db"]):
                         continue
                     last_attempt[name]=now
                     job=Child("job-"+name,command("automation_jobs.py","--config",c["source"],"--expected-config-id",c["configuration_id"],name),0)
