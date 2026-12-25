@@ -1400,3 +1400,50 @@ automation API explicitly uses the recording DB for both signal views even
 when the market/paper ledger uses a separate paper DB. The saved reports do
 not authorize execution, qualify strategy performance, or calculate live
 probabilities.
+
+### Rejection and missed-opportunity diagnostics
+
+New offline ablation reports include `evaluation.rejection_diagnostics` and
+are shown in the **Offline research → Filter rejection and missed-opportunity
+research** panel. Existing saved reports remain valid; their new panel is
+unconfigured until a fresh ablation report is produced.
+
+At each causal replay snapshot, record the full policy's first rejection
+reason and which individual existing ablations would produce a candidate.
+Count repeated recovered snapshots separately from unique first alternative
+opportunities. A new counterfactual candidate must first appear for that
+policy at a snapshot without a full-policy candidate, and the full strategy
+must not have already accepted its model/side/trigger in that reset-delimited
+segment. Later full acceptance does not retroactively delete the earlier
+opportunity. This is an earlier alternative opportunity, not necessarily a
+permanently missed trade. Baseline-only candidates are excluded.
+
+Only evaluated holdout windows contribute to metrics. Each omission uses
+the same quote replay, reset boundaries, horizon/embargo, boundary purge,
+non-overlap rule and additional cost as the existing comparisons. Rejection
+reasons are first-failure labels (not exhaustive filter attribution).
+Counterfactual variants are never pooled, fitted, ranked as trading
+recommendations or exposed to the live selector. Incomplete evidence,
+stale quotes, malformed input and other shared safety gates remain intact.
+Targets, stops, timeouts and censored outcomes are descriptive; no probability
+or execution qualification is inferred.
+
+Bundle ablations retain the existing default selection parameters
+(target 10, stop 5, selection cost 0, max spread 1) for compatibility.
+To study a different deployed selection configuration **offline** using only
+the recording journal, run a standalone ablation with explicit parameters:
+
+```sh
+python v3/ablation.py --db RECORDING.sqlite --symbol XAUTUSD --tick TICK_SIZE --start START_EPOCH --end END_EPOCH --train-seconds 14400 --test-seconds 7200 --cost-points OUTCOME_COST --selection-target 10 --selection-stop 4 --selection-cost-points SELECTION_COST > ablation-new.json
+```
+
+Use verified recording tick, configured target/stop and selection cost, and
+a prespecified UTC epoch analysis window containing complete development and
+holdout folds. Outcome cost is separate from the selection cost gate;
+`--selection-max-spread` defaults to 1. The example target/stop values match
+a 10/4 configuration, not an instruction to change the runtime. Configure a
+new offline bundle or the standalone dashboard's `--ablation-report` flag
+to display saved diagnostics; the live recording service does not run
+ablation analysis. Computation may be expensive on long journals, so run on
+a recording backup or during a scheduled offline research pass. Existing
+execution and qualification gates are unchanged.

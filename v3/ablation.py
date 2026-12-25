@@ -44,7 +44,7 @@ def _signal_overlap(segments,variant,folds):
                 variant_only=len(other-full),pre_embargo=True)
 
 
-def compare_segments(segments,**settings):
+def compare_segments(segments,*,selection_settings=None,**settings):
     """Every policy gets identical segment spans, quotes, and prespecified folds."""
     evaluations={}
     for name in POLICIES:
@@ -73,27 +73,40 @@ def compare_segments(segments,**settings):
                 for a,b in zip(v["folds"],full["folds"])
                 if a["status"]==b["status"]=="evaluated"]
         policies[name]=entry
-    return dict(mode="fixed_policy_baselines_and_ablations",
+    result=dict(mode="fixed_policy_baselines_and_ablations",
                 difference_definition="variant minus full; unpaired policy outcomes, descriptive only",
                 common_settings=settings,policies=policies,
                 evaluated_folds=full["evaluated_folds"],live_probability=None,
                 completeness_verified=False,execution_enabled=False)
+    if segments and all("rejection_observations" in s and "missed_candidates" in s for s in segments):
+        from rejection_diagnostics import evaluate
+        # evaluate_segments supplies these defaults when settings omit them.
+        diagnostic_settings=dict(horizon=3600,max_gap=5,min_samples=100)
+        diagnostic_settings.update(settings)
+        result["rejection_diagnostics"]=evaluate(segments,full,diagnostic_settings,selection_settings=selection_settings)
+    return result
 
 
 def run(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_points,
-        horizon=3600,max_gap=5,min_samples=100,cadence=5):
+        horizon=3600,max_gap=5,min_samples=100,cadence=5,
+        selection_target=10.0,selection_stop=5.0,selection_cost_points=0.0,selection_max_spread=1.0):
     _settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
     if not all(math.isfinite(v) and v>0 for v in (tick,cadence)):
         raise ValueError("invalid tick or cadence")
+    selection=dict(target=selection_target,stop=selection_stop,cost_points=selection_cost_points,max_spread=selection_max_spread)
+    if not all(math.isfinite(v) for v in selection.values()) or min(selection_target,selection_stop,selection_max_spread)<=0 or selection_cost_points<0:
+        raise ValueError("invalid candidate selection settings")
+    # Keep existing default replay call semantics and legacy policy settings.
+    overrides=selection if selection!=dict(target=10.0,stop=5.0,cost_points=0.0,max_spread=1.0) else None
     uri=Path(path).resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         db.execute("BEGIN")
-        replay=replay_connection(db,symbol,tick,cadence=cadence,segments=True,comparisons=True,regime_tracking=True)
+        replay=replay_connection(db,symbol,tick,cadence=cadence,segments=True,comparisons=True,regime_tracking=True,rejection_tracking=True,strategy_settings=overrides)
         result=dict(symbol=symbol,eligible=False,audit=replay["audit"],segments=[],
                     live_probability=None,execution_enabled=False,completeness_verified=False)
         segments=[]
         for s in replay["segments"]:
-            info={k:v for k,v in s.items() if k not in ("candidates","comparison_candidates","regime_observations")}
+            info={k:v for k,v in s.items() if k not in ("candidates","comparison_candidates","regime_observations","rejection_observations","missed_candidates")}
             result["segments"].append(info)
             if not s["eligible"]:
                 continue
@@ -102,13 +115,14 @@ def run(path,symbol,tick,*,start,end,train_seconds,test_seconds,cost_points,
             segments.append(dict(first_observed=s["audit"]["first_observed"],
                     last_observed=s["audit"]["last_observed"],policies=policies,
                     regime_observations=s["regime_observations"],
+                    rejection_observations=s["rejection_observations"],missed_candidates=s["missed_candidates"],
                     quotes=[_quote(e,max_gap) for e in _events(db,symbol,s["start_seq"],s["end_seq"])
                             if e["kind"] in ("book","quote")]))
         if not replay["eligible"]:
             return result
         evaluation=compare_segments(segments,start=start,end=end,train_seconds=train_seconds,
                     test_seconds=test_seconds,cost_points=cost_points,horizon=horizon,
-                    max_gap=max_gap,min_samples=min_samples)
+                    max_gap=max_gap,min_samples=min_samples,selection_settings=selection)
         result.update(eligible=evaluation["evaluated_folds"]>0,evaluation=evaluation,
                       tick_size=tick,cadence=cadence)
         return result
@@ -128,6 +142,10 @@ def main():
     p.add_argument("--max-gap",type=float,default=5)
     p.add_argument("--min-samples",type=int,default=100)
     p.add_argument("--cadence",type=float,default=5)
+    p.add_argument("--selection-target",type=float,default=10)
+    p.add_argument("--selection-stop",type=float,default=5)
+    p.add_argument("--selection-cost-points",type=float,default=0)
+    p.add_argument("--selection-max-spread",type=float,default=1)
     args=vars(p.parse_args())
     path=args.pop("db")
     try:

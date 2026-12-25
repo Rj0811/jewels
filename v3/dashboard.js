@@ -179,6 +179,15 @@ function renderRegimes(){
     const group=choice==="walk"?research.walk_forward?.regimes:research.ablation?.policies?.[choice]?.regimes;
     rows("regimeRows",Object.entries(obj(group?.[dimension])).map(([k,m])=>[label(k),fmt(m.observed_snapshot_count,0),fmt(m.complete,0),fmt(m.censored,0),pct(m.observed_target_rate),fmt(m.mean_net_points),sample(m.sample_minimum_met)]),"No regime results for this policy");
 }
+function renderRejectionStudy(r){
+    const d=obj(r),loaded=d.status==="ready",policies=obj(d.policies),reasons=obj(d.first_rejection_reasons),recovered=obj(d.recovered_by_any_omission);
+    status("rejectStudyState",loaded?"Holdout diagnostics":d.status==="unavailable"?"Unavailable":"Not configured",loaded?"good":"");
+    text("rejectStudyContext",loaded?d.candidate_policy+" · outcome cost "+fmt(d.outcome_cost_points)+" pts · horizon "+fmt(d.horizon,0)+"s":"Generate a new offline ablation report to view same-snapshot filter diagnostics.");
+    facts("rejectStudyFacts",loaded?[["Evaluated holdout folds",fmt(d.evaluated_folds,0)],["Observed snapshots",fmt(d.snapshots,0)],["Full candidate snapshots",fmt(d.full_candidate_snapshots,0)],["Rejected snapshots",fmt(d.rejected_snapshots,0)],["Comparison path reached",fmt(d.comparison_reached_snapshots,0)],["Rejected snapshots recovered by at least one omission",fmt(d.recovered_snapshot_count,0)],["Minimum completed sample per omission",fmt(d.min_samples,0)]]:[]);
+    rows("rejectStudyReasons",Object.entries(reasons).map(([k,n])=>[k,fmt(n,0),fmt(recovered[k]??0,0)]));
+    rows("rejectStudyPolicies",Object.entries(policies).map(([k,p])=>{const m=obj(p.overall);return [label(k),fmt(p.recovered_snapshots,0),fmt(p.candidate_count,0),fmt(p.purged_boundary,0)+" / "+fmt(p.skipped_overlap,0),fmt(m.complete,0),fmt(m.censored,0),[m.targets,m.stops,m.timeouts].map(v=>fmt(v,0)).join(" / "),pct(m.observed_target_rate),fmt(m.mean_net_points),sample(m.sample_minimum_met)]}));
+    rows("rejectStudyCauses",Object.entries(policies).flatMap(([k,p])=>Object.entries(obj(p.opportunity_reasons)).map(([why,n])=>[label(k),why,fmt(n,0)])));
+}
 function renderResearch(r){
     research=obj(r.reports);const a=research.audit,w=research.walk_forward,b=research.ablation,p=research.paper;
     const sources=[["Standalone",a],["Walk-forward",w],["Ablation",b],["Paper",p]];
@@ -195,6 +204,7 @@ function renderResearch(r){
         ["Expected calibration error",fmt(cm.expected_calibration_error,4)],["Minimum evidence",sample(cm.minimum_evidence_met)]]);
     reliability(w?.calibration?.bins);
     reportPill("ablationState",b);
+    renderRejectionStudy(b?.rejection_diagnostics);
     const policies=obj(b?.policies);
     rows("ablationRows",Object.entries(policies).map(([k,v])=>[label(k),fmt(v.overall?.complete,0),fmt(v.overall?.censored,0),pct(v.overall?.observed_target_rate),fmt(v.overall?.mean_net_points),fmt(v.versus_full?.mean_net_points_difference),sample(v.overall?.sample_minimum_met)]),"No comparison report loaded");
     const old=el("regimePolicy").value;

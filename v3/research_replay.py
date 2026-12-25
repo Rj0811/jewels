@@ -19,8 +19,10 @@ def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=Fa
         return replay_connection(db,symbol,tick,cadence=cadence,cutoff=cutoff,
                                  cost_points=cost_points,segments=segments)
 
-def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False,regime_tracking=False):
+def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None):
     """Generate causal candidates using the caller's pinned read transaction."""
+    if rejection_tracking and not comparisons:
+        raise ValueError("rejection tracking requires offline comparisons")
     if not math.isfinite(tick) or tick<=0:
         raise ValueError("invalid tick")
     if not math.isfinite(cadence) or cadence<=0:
@@ -33,7 +35,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
     if not segments:
         if not quality["basic_quality_check"]:
             return dict(eligible=False,audit=quality,execution_enabled=False)
-        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking)
+        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings)
 
     # Reset boundaries are explicit journal events, never inferred from gaps.
     # Do not waive any other integrity failure, even between segments.
@@ -52,7 +54,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
         q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
         segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
         if q["basic_quality_check"]:
-            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking))
+            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings))
         result["segments"].append(segment)
     result["eligible"]=any(s["eligible"] for s in result["segments"])
     result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
@@ -67,9 +69,9 @@ def _events(db,symbol,start,end):
         yield dict(seq=seq,symbol=symbol,kind=kind,exchange_ts=ets,observed_ts=ots,
                    source_id=sid,payload=json.loads(raw),schema_version=version)
 
-def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False,regime_tracking=False):
+def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None):
     evaluation_events=[]
-    pipeline=Pipeline(symbol,tick)
+    pipeline=Pipeline(symbol,tick,**(strategy_settings or {}))
     reasons=Counter()
     models=Counter()
     readiness=Counter()
@@ -83,6 +85,10 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
         from research_policies import POLICIES
         alternatives={name:[] for name in POLICIES if name!="full"}
         alternative_seen={name:set() for name in alternatives}
+    if rejection_tracking:
+        from research_policies import ABLATIONS
+        rejection_observations=[]
+        missed={name:[] for name in ABLATIONS}
     for event in _events(db,symbol,start,end):
         if event["kind"] not in ("trade","book","quote","bar","feed_reset"):
             continue
@@ -117,6 +123,13 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
                 readiness[key]+=int(value)
         for reason in snapshot.get("reasons",[]) or [snapshot.get("reason","unspecified")]:
             reasons[str(reason)]+=1
+        candidate=snapshot.get("candidate")
+        if rejection_tracking:
+            alt_candidates=snapshot.get("comparison_candidates",{})
+            reason=None if candidate else str((snapshot.get("reasons") or [snapshot.get("reason","unspecified")])[0])
+            rejection_observations.append(dict(ts=now,full_candidate=candidate is not None,
+                comparison_reached="comparison_candidates" in snapshot,reason=reason,
+                recovered=[name for name in ABLATIONS if not candidate and alt_candidates.get(name) is not None]))
         if comparisons:
             for name,alt in snapshot.get("comparison_candidates",{}).items():
                 if alt is None:
@@ -124,8 +137,13 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
                 key=(alt["model"],alt["side"],alt["trigger_ts"])
                 if key not in alternative_seen[name]:
                     alternative_seen[name].add(key)
-                    alternatives[name].append(dict(alt,regime_context=dict(context)))
-        candidate=snapshot.get("candidate")
+                    alternative=dict(alt,regime_context=dict(context))
+                    alternatives[name].append(alternative)
+                    # First alternative opportunity, while the FULL strategy is
+                    # absent at this snapshot and has not emitted this trigger
+                    # earlier in this segment. Never use future acceptance.
+                    if rejection_tracking and name in missed and candidate is None and key not in seen:
+                        missed[name].append(dict(alternative,rejection_reason=reason))
         if candidate:
             key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
             if key not in seen:
@@ -143,6 +161,9 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
         report["regime_observations"]=regime_observations
     if comparisons:
         report["comparison_candidates"]=alternatives
+    if rejection_tracking:
+        report["rejection_observations"]=rejection_observations
+        report["missed_candidates"]=missed
     if cutoff is not None:
         report['evaluation']=validate(evaluation_events,cutoff=cutoff,cost_points=cost_points)
     return report

@@ -159,6 +159,15 @@ def _summarize(kind,data,symbol):
                                       overall=_metrics(v["evaluation"]["out_of_sample"]["overall"]),
                                       regimes=_regimes(v["evaluation"]["out_of_sample"].get("regime_performance",{})),
                                       versus_full=v.get("versus_full")) for name,v in e["policies"].items()})
+        if "rejection_diagnostics" in e:
+            from rejection_diagnostics import project
+            try:
+                diagnostic=project(e["rejection_diagnostics"])
+                if diagnostic["evaluated_folds"]!=e["evaluated_folds"]:
+                    raise ValueError("diagnostic fold mismatch")
+                result["rejection_diagnostics"]=dict(status="ready",**diagnostic)
+            except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
+                result["rejection_diagnostics"]={"status":"unavailable"}
     elif kind=="paper":
         if data["mode"]!="offline_depth_paper_validation":
             raise ValueError("unexpected paper report type")
