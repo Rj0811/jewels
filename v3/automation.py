@@ -56,6 +56,8 @@ def services(c):
         plans["monitor"]=cmd
     if c.get("shadow"):
         plans["shadow"]=command("forward_shadow.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
+    if c.get("observability"):
+        plans["observability"]=command("observability.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
     if c["dashboard_port"]:
         cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"],"--production-dir",w,"--configuration-id",c["configuration_id"])
         cmd+=["--recording-db",str(c["recording"]["db"]),"--signal-cost-points",str(c["recording"]["cost_points"])]

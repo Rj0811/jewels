@@ -75,6 +75,9 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                     from signal_reports import read_trends
                     self.reply(200,read_trends(production_dir,signal_db,symbol,signal_cost_points,
                                                days=int(q.get("days",["14"])[0])))
+                elif url.path=="/observability":
+                    from observability import read_status
+                    self.reply(200,read_status(production_dir,symbol,configuration_id))
                 elif url.path=="/production":
                     from production_status import read_status
                     self.reply(200,read_status(production_dir,symbol,configuration_id=configuration_id))

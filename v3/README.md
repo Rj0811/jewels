@@ -2097,3 +2097,72 @@ The schedule is optional (default null); allowed intervals are 3600 through
 No production market journal is opened by this suite even when explicitly
 scheduled. The report does not establish actual VM availability or verify
 the operator's local account/market configuration.
+
+### Production observability and incidents
+
+The launcher now starts a separate **observability** child by default. It
+samples every 30 seconds without writing the recording or paper journal,
+restarting services, starting a paper session, or sending orders. Existing
+local configurations require no new field. To change the interval, add:
+
+```json
+"observability": {"interval_seconds": 30}
+```
+
+Allowed intervals are 10–300 seconds. Set the field to `null` to disable
+the child. The launcher must be restarted deliberately to apply changes;
+existing deployments are not remotely restarted by this feature.
+
+In **System & daily reports**, the operational incidents panel shows
+open/resolved/superseded incidents, detected severity, first/last observed
+failure, repeated failed samples and recommended manual recovery actions.
+The observer tracks stable symptoms (launcher, individual service, journal,
+feed, reset, storage, paper supervisor/exposure, existing monitor alert).
+It retains all open episodes and the 200 most recent closed episodes.
+An unknown check does not clear an existing incident; a changed
+configuration supersedes rather than falsely resolves prior episodes.
+An episode is not a verified root cause or a guarantee about the
+unobserved time between polls.
+
+The observer opens journal snapshots in read-only mode, queries latest
+reset-separated book/trade timestamps, and records at most 30 reset
+boundaries per journal with the first qualifying subsequent book before
+the next reset and the bracketed observed gap. It does not verify
+payload completeness, actual outage duration, or exchange availability.
+It detects stale/missing streams in recording-only mode as well as paper.
+A stale trade stream may reflect quiet markets, not necessarily a failure.
+
+The storage panel displays logical database bytes, main-file/WAL size,
+logical size change between compatible samples, free volumes, and
+best-effort host load/RAM on platforms supporting these metrics. Low
+free disk is flagged below 1 GiB or 5%, and critical below 256 MiB or 1%.
+No data is deleted and no checkpoint is forced. Host metrics may be
+unavailable on Windows; there is no new native or Python dependency.
+
+Daily health scores (14 recent **UTC** sample days) count healthy
+infrastructure checks divided by all sampled infrastructure checks,
+including unknowns. Individual monitor alert codes are excluded from
+the score denominator and remain visible in the incident list. Service
+running counts are sampled launcher reports, not measured uptime or
+independent process verification. Missing samples never imply uptime.
+
+The report is atomically persisted in the configured work directory as
+`observability.json`; GET `/observability` reads that file only. It marks
+the report stale after three sample intervals (minimum 60 seconds),
+or rejects an incompatible configuration. The observer uses a dedicated
+writer lease and declines to overwrite invalid report history. Inspect
+its local log if the report becomes invalid or stale; restore verified
+history or choose a new managed work directory deliberately. Existing
+Telegram behavior is unchanged; incidents are local dashboard alerts.
+
+With the launcher already initialized, a single sample can be taken
+when the observer child is **not** running:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/observability.py --config v3/automation.local.json
+```
+
+All metrics remain research/operational evidence only; execution stays
+disabled. Daily paper continuity also treats a persisted halted heartbeat
+or halted shutdown as durable halt evidence even if a dedicated halt
+marker was unavailable.

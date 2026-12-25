@@ -27,7 +27,7 @@ def load(path):
         return candidate
     raw=p.read_bytes()
     data=obj(json.loads(raw),("symbol","work_dir","recording"),
-             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts","shadow","research_pipeline","system_qualification","paper_acceptance"))
+             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts","shadow","research_pipeline","system_qualification","paper_acceptance","observability"))
     symbol=data["symbol"]
     if not isinstance(symbol,str) or not symbol.isascii() or not symbol.isalnum() or not 1<=len(symbol)<=32:
         raise ValueError("invalid symbol")
@@ -116,6 +116,11 @@ def load(path):
         paper_acceptance=obj(data["paper_acceptance"],("interval_seconds",))
         if type(paper_acceptance["interval_seconds"])!=int or not 3600<=paper_acceptance["interval_seconds"]<=86400*6:
             raise ValueError("paper acceptance interval must be 3600..518400 seconds")
+    observability=data.get("observability",{"interval_seconds":30})
+    if observability is not None:
+        observability=obj(observability,("interval_seconds",))
+        if type(observability["interval_seconds"])!=int or not 10<=observability["interval_seconds"]<=300:
+            raise ValueError("observability interval must be 10..300 seconds")
     port=data.get("dashboard_port")
     if port is not None and (type(port)!=int or not 1024<=port<=65535):
         raise ValueError("invalid dashboard port")
@@ -138,4 +143,4 @@ def load(path):
         if x and x not in (recording["db"],paper["db"] if paper else None):
             identity.update((x/"manifest.json" if x.is_dir() else x).read_bytes())
     return dict(configuration_id=identity.hexdigest(),symbol=symbol,work_dir=root,recording=recording,paper=paper,monitor=monitor,backup=backup,research=research,
-                shadow=shadow,research_pipeline=research_pipeline,system_qualification=system_qualification,paper_acceptance=paper_acceptance,dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)
+                shadow=shadow,research_pipeline=research_pipeline,system_qualification=system_qualification,paper_acceptance=paper_acceptance,observability=observability,dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)

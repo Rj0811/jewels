@@ -106,6 +106,21 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(r["observed_coverage"]["covered_seconds"],0)
         self.assertEqual(r["counts"]["market_events_outside_supervision"],42)
 
+    def test_halted_shutdown_without_marker_never_earns_coverage(self):
+        from unittest.mock import patch
+        with Journal(self.db) as j:
+            s=self.session(j,90)
+            with patch.object(s,"_write",side_effect=OSError("disk temporarily unavailable")):
+                with self.assertRaises(OSError):s.halt("synthetic halt",95)
+            s.finish(96)
+        with Journal(self.db) as j:
+            s=self.session(j,100)
+            self.interval(j,s,100,120)
+        r=self.report("paper")
+        self.assertTrue(r["durable_halt_observed"])
+        self.assertEqual(r["observed_coverage"]["covered_seconds"],0)
+        self.assertEqual(r["market_joint_coverage"]["covered_seconds"],0)
+
     def test_reset_at_same_timestamp_keeps_spans_separate(self):
         with Journal(self.db) as j:
             self.market(j,100)

@@ -24,6 +24,7 @@
   "research_pipeline": null,
   "system_qualification": null,
   "paper_acceptance": null,
+  "observability": {"interval_seconds": 30},
   "daily_report": true,
   "telegram": false,
   "max_service_restarts": 3

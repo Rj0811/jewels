@@ -603,9 +603,28 @@ function renderProduction(r){
     facts("productionTotals",r.totals?[["Reported / observed days",fmt(t.reported_days,0)+" / "+fmt(t.observed_days,0)],["Closed positions",fmt(t.closed_trades,0)],["Net points",fmt(t.net_points)],["Net account units",fmt(t.net_account_units)]]:[]);
     rows("productionPerformance",days.map(d=>[d.day,fmt(d.performance?.book_observations,0),fmt(d.performance?.closed_trades,0),fmt(d.performance?.net_points),fmt(d.performance?.net_account_units),label(d.forward_status??d.status)]));
 }
+function renderObservability(r){
+    const a=arr(r.incidents),j=obj(r.journals),v=obj(r.volumes),h=obj(r.host);
+    const mb=n=>finite(n)?fmt(n/1048576,2):"—",gb=n=>finite(n)?fmt(n/1073741824,2):"—";
+    status("incidentState",label(r.status??"unavailable"),r.status==="healthy"?"good":r.status==="not_run"?"":"warn");
+    text("incidentContext",finite(r.checked_at)?"Sampled "+istStamp(r.checked_at)+" IST · "+label(r.status):"No current observer report.");
+    facts("incidentFacts",[["Open incidents",fmt(a.filter(x=>x.state==="open").length,0)],
+        ["Critical open",fmt(a.filter(x=>x.state==="open"&&x.severity==="critical").length,0)],
+        ["Work volume free (GiB)",gb(v.work?.free_bytes)]]);
+    rows("incidentRows",a.map(x=>[label(x.key),label(x.severity),label(x.state),istStamp(x.opened_at)+" / "+istStamp(x.last_seen_at),x.detail+" · "+x.recommendation]));
+    rows("incidentResets",Object.entries(j).flatMap(([role,x])=>arr(x.recent_resets).map(e=>[label(role),istStamp(e.reset_at),label(e.reason),istStamp(e.first_valid_book_at),fmt(e.bracketed_gap_seconds,2)])));
+    facts("incidentHost",[["Host load average (1 min)",fmt(h.load_average_1m,2)],["Available RAM (GiB)",gb(h.available_memory_bytes)],["Total RAM (GiB)",gb(h.total_memory_bytes)]]);
+    rows("incidentStorage",Object.entries(j).map(([role,x])=>[label(role),mb(x.logical_bytes),mb(x.wal_bytes),mb(x.logical_bytes_change),fmt(x.growth_sample_seconds,0),gb(v[role]?.free_bytes)]));
+    rows("incidentDays",arr(r.days).map(d=>[d.day,fmt(d.total_checks,0),fmt(d.health_score,1)+"%",fmt(d.unknown_checks,0),
+        Object.entries(obj(d.services)).map(([k,s])=>label(k)+": "+s.running+"/"+(s.running+s.not_running+s.unknown)).join(" · ")]));
+}
 async function refreshProduction(){
     if(productionBusy)return;productionBusy=true;el("reloadProduction").disabled=true;
-    try{renderProduction(await get("/production"))}catch{renderProduction({status:"unavailable"})}
+    try{
+        const [p,o]=await Promise.allSettled([get("/production"),get("/observability")]);
+        renderProduction(p.status==="fulfilled"?p.value:{status:"unavailable"});
+        renderObservability(o.status==="fulfilled"?o.value:{status:"unavailable"});
+    }catch{renderProduction({status:"unavailable"});renderObservability({status:"unavailable"})}
     finally{productionBusy=false;el("reloadProduction").disabled=false}
 }
 const istDate=v=>new Date(v+19800000).toISOString().slice(0,10);

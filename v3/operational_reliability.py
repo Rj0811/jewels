@@ -125,7 +125,7 @@ def inspect_connection(db,symbol,*,start,end,role,book_gap=5,trade_gap=30,heartb
         sid=p["session_id"]
         if type(p.get("recovered_open_position")) is not bool or type(p.get("prior_session_unclosed")) is not bool:
             raise ValueError("invalid session recovery flags")
-        blocked_session=p["recovered_open_position"]
+        blocked_session=p["recovered_open_position"] or p["prior_session_unclosed"]
         gap=p.get("max_book_gap")
         if not number(gap) or not 0<gap<=5:
             raise ValueError("invalid session book gap")
@@ -134,6 +134,16 @@ def inspect_connection(db,symbol,*,start,end,role,book_gap=5,trade_gap=30,heartb
         # Context establishes eligibility only; no pre-window observation earns coverage.
         prior=db.execute("SELECT kind,payload FROM events WHERE symbol=? AND seq<=? AND observed_ts<? AND kind IN ('paper_session_start','paper_session_end') ORDER BY seq DESC LIMIT 1",(symbol,through,start)).fetchone()
         halted=db.execute("SELECT 1 FROM events WHERE symbol=? AND seq<=? AND observed_ts<? AND kind='paper_supervisor_halt' LIMIT 1",(symbol,through,start)).fetchone() is not None
+        # A halted heartbeat/end is durable evidence even if the dedicated
+        # halt marker could not be persisted (e.g. transient disk failure).
+        for kind in ("paper_session_status","paper_session_end"):
+            row=db.execute("SELECT payload FROM events WHERE symbol=? AND seq<=? AND observed_ts<? AND kind=? ORDER BY seq DESC LIMIT 1",(symbol,through,start,kind)).fetchone()
+            if row:
+                try:
+                    p=payload(row[0])
+                    halted=halted or p.get("state")=="halted" or p.get("halted") is True
+                except (ValueError,TypeError,KeyError):
+                    issues["invalid_prior_session"]+=1
         if prior and prior[0]=="paper_session_start":
             try:
                 begin(payload(prior[1]))
@@ -175,6 +185,7 @@ def inspect_connection(db,symbol,*,start,end,role,book_gap=5,trade_gap=30,heartb
                     issues["orphan_session_event"]+=1
                     cut()
                 elif kind=="paper_session_end":
+                    halted=halted or p.get("halted") is True
                     cut()
                     sid=None
                     if p.get("halted") is False and p.get("open_position") is False:
@@ -182,6 +193,9 @@ def inspect_connection(db,symbol,*,start,end,role,book_gap=5,trade_gap=30,heartb
                     else:
                         counts["unclean_session_ends"]+=1
                 elif kind=="paper_session_status":
+                    if p.get("state")=="halted":
+                        halted=True
+                        cut()
                     last=p.get("last_book_observed")
                     if (not halted and not blocked_session and p.get("state")=="observing" and number(last)
                             and 0<=obs-last<=streams["book"].gap and number(ts) and ts==obs):
