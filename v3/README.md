@@ -1365,3 +1365,38 @@ Historical regime attribution uses the matching same-receipt intelligence
 snapshot; unmatched context remains unknown. Rejection counts describe
 decision snapshots (not independent rejected trade opportunities).
 Existing journals are not migrated or modified. No execution is enabled.
+
+### Automatic multi-day signal reports
+
+With the existing `"daily_report": true` automation flag, a separate hourly
+`signal-daily` job creates immutable reports for missing days within the last
+14 completed IST calendar dates. A day is eligible at 01:00:10 IST the next
+day, allowing the longest replay window to finish. The existing UTC
+operational summary is unchanged. Each saved report uses its own pinned read
+transaction, the configured recording journal and recording cost assumption;
+it is a historical observation, not proof of feed completeness. Existing
+files are never overwritten by the job, even if corrupt or from a different
+source/settings. Failed days are reported and retried on subsequent runs.
+
+Run the job manually from the repository root if desired:
+
+```sh
+python v3/automation_jobs.py --config v3/automation.local.json signal-daily
+```
+
+Reports are saved under the configured work directory in
+`signal-daily/YYYY-MM-DD.json`. The Signal Analytics tab shows 7- or 14-day
+trends via `/signal-trends?days=7` (range 1–14). Missing files, invalid reports,
+days with no decision evidence, days awaiting the outcome horizon and cost
+mismatches are distinct. A source path mismatch is treated as unavailable;
+changing the cost assumption does not silently pool incompatible reports.
+A day with actual decision snapshots and no candidates is a valid observed
+day. Completed-candidate weighted means and outcome counts are descriptive;
+overlap, varying strategies/configurations and incomplete feeds preclude
+portfolio or independent-sample inference. Historical cost is modeled with
+the configured assumption at report generation; it is not a verified fee.
+Per-day details remain available through direct read-only replay. The
+automation API explicitly uses the recording DB for both signal views even
+when the market/paper ledger uses a separate paper DB. The saved reports do
+not authorize execution, qualify strategy performance, or calculate live
+probabilities.

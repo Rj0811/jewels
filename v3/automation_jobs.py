@@ -11,6 +11,7 @@ import tempfile
 import time
 import uuid
 from automation_config import load
+from signal_reports import generate as run_signal_daily
 from research_runner import snapshot,digest,write_json,run as research_run
 from recording_readiness import inspect
 from forward_supervisor import forward_report_connection
@@ -136,15 +137,17 @@ def run_daily(c,now=None):
     return dict(status="written",output=str(out),execution_enabled=False)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily"))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily"))
     a=p.parse_args()
     try:
         c=load(a.config)
         if a.expected_config_id and c["configuration_id"]!=a.expected_config_id:
             raise ValueError("configuration changed after launcher start; restart explicitly")
-        result={"backup":run_backup,"research":run_research,"daily":run_daily}[a.job](c)
+        result={"backup":run_backup,"research":run_research,"daily":run_daily,"signal-daily":run_signal_daily}[a.job](c)
         print(json.dumps(result,allow_nan=False))
         if a.job=="backup" and any(v.get("status")=="backup_error" for v in result.values()):
+            raise SystemExit(1)
+        if a.job=="signal-daily" and result.get("status")=="partial_error":
             raise SystemExit(1)
         if a.job=="research" and result.get("status")=="research_error":
             raise SystemExit(1)

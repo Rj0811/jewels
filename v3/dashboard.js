@@ -349,6 +349,26 @@ async function refreshSignals(){
     catch{renderSignals({})}
     finally{signalsBusy=false;el("reloadSignals").disabled=false;el("signalDate").disabled=false;el("signalCost").disabled=false}
 }
+let trendsBusy=false;
+function renderTrends(r){
+    const s=obj(r.summary),counts=obj(r.day_status_counts),days=arr(r.days);
+    text("trendStatus",r.status==="loaded"||r.status==="no_observed_reports"?
+        "Saved IST reports · configured extra cost "+fmt(r.cost_points)+" pts · "+fmt(counts.loaded??0,0)+" / "+fmt(r.requested_days,0)+" observed report days":
+        r.status==="not_configured"?"Configure the automation work directory and daily reporting.":"Saved report API unavailable.");
+    facts("trendSummary",r.summary?[["Candidate observations",fmt(s.total,0)],["BUY / SELL",fmt(s.buys,0)+" / "+fmt(s.sells,0)],["Completed",fmt(s.complete,0)],["Target / stop / timeout",[s.targets,s.stops,s.timeouts].map(v=>fmt(v,0)).join(" / ")],["Censored",fmt(s.censored,0)],["Invalid",fmt(s.invalid,0)],["Observed target rate",pct(s.observed_target_rate)],["Mean net pts",fmt(s.mean_net_points)],["Mean realized R",fmt(s.mean_realized_r)],["Mean MFE / MAE",fmt(s.mean_mfe)+" / "+fmt(s.mean_mae)],["Decision snapshots",fmt(r.snapshots,0)],["No-candidate snapshots",fmt(r.rejected_snapshots,0)]]:[]);
+    rows("trendRows",days.map(d=>{const a=d.status==="loaded"?obj(d.summary):{};return [d.day,label(d.status)+(d.status==="cost_mismatch"?" ("+fmt(d.cost_points)+" pts)":""),fmt(d.status==="loaded"?d.snapshots:null,0),fmt(a.total,0),fmt(a.complete,0),fmt(a.targets,0),fmt(a.stops,0),fmt(a.timeouts,0),fmt(a.censored,0),pct(a.observed_target_rate),fmt(a.mean_net_points)]}));
+    const group=v=>Object.entries(obj(v)).map(([k,a])=>[label(k),fmt(a.complete,0),fmt(a.censored,0),pct(a.observed_target_rate),fmt(a.mean_net_points)]);
+    rows("trendModels",group(r.models));rows("trendRegimes",group(r.regimes));
+    rows("trendReasons",Object.entries(obj(r.rejection_reasons)).map(([k,n])=>[k,fmt(n,0)]));
+    rows("trendReadiness",Object.entries(obj(r.readiness)).map(([k,a])=>[label(k),fmt(a.failed,0),fmt(a.checked,0),pct(a.checked?a.failed/a.checked:null)]));
+}
+async function refreshTrends(){
+    if(trendsBusy)return;
+    trendsBusy=true;el("trendDays").disabled=true;el("reloadTrends").disabled=true;
+    try{renderTrends(await get("/signal-trends?days="+encodeURIComponent(el("trendDays").value)))}
+    catch{renderTrends({status:"unavailable"})}
+    finally{trendsBusy=false;el("trendDays").disabled=false;el("reloadTrends").disabled=false}
+}
 function selectView(view){
     const researchView=view==="research";
     el("signalsView").hidden=view!=="signals";el("marketView").hidden=view!=="market";el("researchView").hidden=!researchView;el("productionView").hidden=view!=="production";
@@ -357,11 +377,13 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals")refreshSignals();
+    if(view==="signals"){refreshSignals();refreshTrends()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
 el("reloadSignals").addEventListener("click",refreshSignals);
+el("reloadTrends").addEventListener("click",refreshTrends);
+el("trendDays").addEventListener("change",refreshTrends);
 el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));

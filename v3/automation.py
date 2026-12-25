@@ -56,6 +56,7 @@ def services(c):
         plans["monitor"]=cmd
     if c["dashboard_port"]:
         cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"],"--production-dir",w,"--configuration-id",c["configuration_id"])
+        cmd+=["--recording-db",str(c["recording"]["db"]),"--signal-cost-points",str(c["recording"]["cost_points"])]
         if c["monitor"]:
             cmd+=["--operations-report",str(w/"operations.json")]
             if c["monitor"].get("bundle"):
@@ -227,6 +228,7 @@ def supervise(c):
                     job_status[job.name]=job.status();job=None
             if job is None:
                 for name,interval in (("daily",3600 if c["daily_report"] else None),
+                                      ("signal-daily",3600 if c["daily_report"] else None),
                                       ("backup",c["backup"]["interval_seconds"] if c["backup"] else None),
                                       ("research",c["research"]["interval_seconds"] if c["research"] else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:

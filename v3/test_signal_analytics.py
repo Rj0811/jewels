@@ -118,8 +118,10 @@ class SignalAnalyticsTests(unittest.TestCase):
         t.start()
         try:
             base=f"http://127.0.0.1:{server.server_port}"
-            with urlopen(base+"/signal-analytics?date=2026-12-24",timeout=5) as response:
-                r=json.load(response)
+            from unittest.mock import patch
+            with patch("signal_analytics.time.time",return_value=self.start+90000):
+                with urlopen(base+"/signal-analytics?date=2026-12-24",timeout=5) as response:
+                    r=json.load(response)
             self.assertEqual(r["summary"]["total"],1)
             with self.assertRaises(HTTPError) as err:
                 urlopen(base+"/signal-analytics?date=wrong",timeout=5)

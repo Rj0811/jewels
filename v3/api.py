@@ -28,8 +28,9 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None):
+def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None,recording_db=None,signal_cost_points=0):
     report_paths=dict(report_paths or {})
+    signal_db=recording_db or path
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,data):
             raw=json.dumps(data,allow_nan=False).encode()
@@ -68,8 +69,12 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                     self.reply(200,market_snapshot(path,symbol,tick))
                 elif url.path=="/signal-analytics":
                     from signal_analytics import analyze
-                    self.reply(200,analyze(path,symbol,q.get("date",[None])[0],
-                                           cost_points=float(q.get("cost_points",["0"])[0])))
+                    self.reply(200,analyze(signal_db,symbol,q.get("date",[None])[0],
+                                           cost_points=float(q.get("cost_points",[str(signal_cost_points)])[0])))
+                elif url.path=="/signal-trends":
+                    from signal_reports import read_trends
+                    self.reply(200,read_trends(production_dir,signal_db,symbol,signal_cost_points,
+                                               days=int(q.get("days",["14"])[0])))
                 elif url.path=="/production":
                     from production_status import read_status
                     self.reply(200,read_status(production_dir,symbol,configuration_id=configuration_id))
@@ -129,6 +134,8 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--db",default="jewels-v3.sqlite")
     p.add_argument("--symbol",default="XAUTUSD")
+    p.add_argument("--recording-db",help="Separate recording journal for signal analytics")
+    p.add_argument("--signal-cost-points",type=float,default=0,help="Configured extra signal replay cost")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--production-dir",help="Optional configured automation work directory (read-only)")
     p.add_argument("--configuration-id",help="Expected automation configuration identity")
@@ -143,6 +150,9 @@ def main():
     p.add_argument("--ablation-report")
     p.add_argument("--paper-report")
     a=p.parse_args()
+    import math
+    if not math.isfinite(a.signal_cost_points) or a.signal_cost_points<0:
+        p.error("invalid signal cost")
     paths=dict(audit=a.audit_report,walk_forward=a.walk_forward_report,ablation=a.ablation_report,paper=a.paper_report)
     qualification_manifest_sha=None
     if a.report_dir:
@@ -154,7 +164,7 @@ def main():
             qualification_manifest_sha=digest(Path(a.report_dir)/"manifest.json")
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             p.error(str(exc))
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id)) as server:
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id,a.recording_db,a.signal_cost_points)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()

@@ -46,6 +46,18 @@
   <div id="signalsView" hidden>
     <div class="research-head"><div><h2>Signal analytics</h2><p class="muted">Recorded candidates by IST day. Independent quote-based simulations, not paper or exchange fills.</p></div></div>
     <section class="panel">
+      <div class="panel-head"><h2>Saved multi-day signal reports</h2><div class="selects"><select id="trendDays" aria-label="Report range"><option value="7">Last 7 IST days</option><option value="14" selected>Last 14 IST days</option></select><button id="reloadTrends" class="action">Refresh reports</button></div></div>
+      <p id="trendStatus" class="muted">Awaiting saved reports.</p><dl id="trendSummary" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>IST day</th><th>Report status</th><th>Snapshots</th><th>Candidates</th><th>Complete</th><th>Targets</th><th>Stops</th><th>Timeouts</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="trendRows"></tbody></table></div>
+      <p class="small">Reports are generated after the one-hour outcome window plus ten seconds. Means are weighted by completed candidates. Missing, incompatible and no-decision days are excluded, not treated as zero. Overlapping simulations are not portfolio performance or an independent sample.</p>
+      <div class="grid equal">
+        <section class="panel"><h2>Multi-day strategy results</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="trendModels"></tbody></table></div></section>
+        <section class="panel"><h2>Multi-day regime results</h2><div class="table-scroll"><table><thead><tr><th>Regime</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="trendRegimes"></tbody></table></div></section>
+        <section class="panel"><h2>Recurring rejection reasons</h2><div class="table-scroll"><table><thead><tr><th>Reason</th><th>Snapshots</th></tr></thead><tbody id="trendReasons"></tbody></table></div></section>
+        <section class="panel"><h2>Recurring readiness failures</h2><div class="table-scroll"><table><thead><tr><th>Check</th><th>Failed</th><th>Checked</th><th>Failure %</th></tr></thead><tbody id="trendReadiness"></tbody></table></div></section>
+      </div>
+    </section>
+    <section class="panel">
       <div class="panel-head"><div class="selects"><label>IST date <input id="signalDate" type="date"></label><label>Extra cost (points) <input id="signalCost" type="number" min="0" step="any" value="0"></label></div><button id="reloadSignals" class="action">Analyse day</button></div>
       <p id="signalStatus" class="muted">Select a date.</p><dl id="signalSummary" class="facts"></dl>
       <p class="small">First subsequent quote entry; target/stop distances rebased from that entry. 60-minute horizon after entry; gaps over 5 seconds or resets censor outcomes. Spread included; zero extra cost excludes fees and slippage. Overlapping outcomes are not a portfolio or independent statistical sample.</p>
