@@ -661,15 +661,27 @@ function renderSignals(r){
     rows("signalReasons",Object.entries(obj(r.rejection_reasons)).map(([k,n])=>[k,fmt(n,0)]));
     rows("signalReadiness",Object.entries(obj(r.readiness)).map(([k,a])=>[label(k),fmt(a.failed,0),fmt(a.checked,0)]));
 }
+function renderStructure(r){
+    const s=obj(r.summary), outcomes=obj(s.outcomes), c=obj(r.latest_scan);
+    text("structureStatus",r.date?(r.scans?"Research-only · "+r.date+" IST · "+r.version:"No discovery scans recorded for this day."):"Structure discovery unavailable.");
+    facts("structureSummary",r.date?[["Closed-bar scans",fmt(r.scans,0)],["Candidates",fmt(s.total,0)],["Completed",fmt(s.complete,0)],["Target / stop / timeout",[outcomes.target??0,outcomes.stop??0,outcomes.timeout??0].map(v=>fmt(v,0)).join(" / ")],["Censored / pending / invalid",[outcomes.censored??0,outcomes.pending??0,outcomes.invalid_entry??0].map(v=>fmt(v,0)).join(" / ")],["Mean net pts",fmt(s.mean_net_points)]]:[]);
+    facts("structureContext",c.trigger_ts?[["Latest closed bar",istStamp(c.trigger_ts)],["UTC session bucket",c.session_utc],["Biases",Object.entries(obj(c.biases)).map(([k,v])=>k+": "+label(v)).join(" · ")],["Active zone counts",Object.entries(obj(c.zone_counts)).map(([k,v])=>k+": "+v).join(" · ")],["Recent pool raids",fmt(arr(c.recent_raids).length,0)]]:[]);
+    rows("structureRows",arr(r.signals).map(a=>[istStamp(a.recorded_ts),label(a.model),a.side,a.zone?.kind??"—",a.raid?a.raid.scope+" "+a.raid.kind:"—",fmt(a.entry_reference),fmt(a.stop_reference),fmt(a.target_reference),fmt(a.estimated_net_rr),label(a.status)+(a.reason?" · "+label(a.reason):""),fmt(a.net_points),fmt(a.mfe)+" / "+fmt(a.mae)]));
+    rows("structureReasons",Object.entries(obj(r.rejection_reasons)).map(([k,n])=>[label(k),fmt(n,0)]));
+}
 async function refreshSignals(){
     if(signalsBusy)return;
     const day=el("signalDate").value,cost=el("signalCost").valueAsNumber;
-    if(!day||!finite(cost)||cost<0){renderSignals({});text("signalStatus","Select a valid date and non-negative cost.");return}
+    if(!day||!finite(cost)||cost<0){renderSignals({});renderStructure({});text("signalStatus","Select a valid date and non-negative cost.");return}
     signalsBusy=true;el("reloadSignals").disabled=true;
     el("signalDate").disabled=true;el("signalCost").disabled=true;
     renderSignals({});text("signalStatus","Analysing recorded observations…");
-    try{renderSignals(await get("/signal-analytics?date="+encodeURIComponent(day)+"&cost_points="+encodeURIComponent(cost)))}
-    catch{renderSignals({})}
+    renderStructure({});text("structureStatus","Analysing structure observations…");
+    const query="date="+encodeURIComponent(day)+"&cost_points="+encodeURIComponent(cost);
+    try{await Promise.all([
+        get("/signal-analytics?"+query).then(renderSignals).catch(()=>renderSignals({})),
+        get("/structure-discovery?"+query).then(renderStructure).catch(()=>renderStructure({}))
+    ])}
     finally{signalsBusy=false;el("reloadSignals").disabled=false;el("signalDate").disabled=false;el("signalCost").disabled=false}
 }
 let trendsBusy=false;

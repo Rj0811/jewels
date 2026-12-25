@@ -6,7 +6,7 @@ import json
 import math
 import time
 
-KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","paper_exit_pending","paper_partial_exit","paper_management","feed_reset","intelligence","paper_session_start","paper_session_end","paper_session_status","paper_supervisor_halt"}
+KINDS={"trade","book","quote","bar","candidate","risk","paper_entry","paper_exit","paper_exit_pending","paper_partial_exit","paper_management","feed_reset","intelligence","paper_session_start","paper_session_end","paper_session_status","paper_supervisor_halt","structure_scan","structure_candidate"}
 
 @contextmanager
 def writer_lease(path):

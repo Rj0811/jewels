@@ -64,7 +64,40 @@ class Runtime:
                 entry_latency_seconds=entry_latency_seconds,trade_window=trade_window,
                 **({"event_calendar_id":event_calendar.id} if event_calendar else {})),
                 max_book_gap=paper_max_book_gap)
+        self.last_structure_scan=None
         self.recorded_candidates={f'{p["model"]}:{p["side"]}:{p["trigger_ts"]}' for event in journal.replay(symbol,kinds=('candidate',)) for p in [event['payload']]}
+    def record_structure(self, now):
+        """Independent research journal; never enters the paper queue."""
+        if self.paper is not None or not self.pipeline.bars[60]:
+            return
+        trigger=self.pipeline.bars[60][-1].ts+60
+        if trigger>now or now-trigger>=60 or trigger==self.last_structure_scan:
+            return
+        # Persisted scan identity prevents repeated observations on restart.
+        e=self.pipeline.engine
+        # Give the next book update a short opportunity to arrive, then persist
+        # the stale-quote rejection rather than silently omit the bar.
+        if (e.quote_ts is None or not 0<=now-e.quote_ts<=5) and now-trigger<10:
+            return
+        try:
+            from structure_discovery import scan, VERSION
+            identity=f"{VERSION}:{trigger}"
+            if self.journal.db.execute("SELECT 1 FROM events WHERE symbol=? AND kind='structure_scan' AND source_id=?", (self.symbol,identity)).fetchone():
+                self.last_structure_scan=trigger
+                return
+            r=scan(self.pipeline.bars[60],self.pipeline.bars[300],now,
+                   bid=e.bid,ask=e.ask,quote_ts=e.quote_ts,tick=float(self.tick),
+                   cost_points=self.pipeline.strategy_settings["cost_points"],
+                   max_spread=self.pipeline.strategy_settings["max_spread"])
+            candidates=r.pop("candidates")
+            for c in candidates:
+                cid=f"{identity}:{c['model']}:{c['side']}"
+                if not self.journal.db.execute("SELECT 1 FROM events WHERE symbol=? AND kind='structure_candidate' AND source_id=?", (self.symbol,cid)).fetchone():
+                    self.emit("structure_candidate",trigger,c,now,source_id=cid)
+            self.emit("structure_scan",trigger,dict(r,candidate_count=len(candidates)),now,source_id=identity)
+            self.last_structure_scan=trigger
+        except Exception:
+            logging.exception("structure discovery scan failed; existing strategies unaffected")
     def emit(self,kind,ts,payload,now,source_id=None):
         seq=self.journal.append(self.symbol,kind,ts,payload,observed_ts=now,source_id=source_id)
         if seq is None:
@@ -341,6 +374,7 @@ class Runtime:
                                 repair_task=asyncio.create_task(asyncio.to_thread(
                                     load_range,self.symbol,interval=interval,start=start,end=end))
                         if now-last>=5:
+                            self.record_structure(now)
                             snapshot=self.pipeline.snapshot()
                             snapshot["intelligence_context"]=assess(snapshot,self.pipeline.bars,now,self.event_calendar)
                             calendar_risk=snapshot["intelligence_context"]["event_risk"]

@@ -2341,3 +2341,46 @@ eligible for manual engineering review. VM availability, remote TLS,
 operator credential storage, exchange availability, actual market
 performance, paper/live execution, and deployment switching are not
 verified or enabled by these checks.
+
+### Market structure discovery (research-only)
+
+The recording runtime independently evaluates the latest closed 1-minute
+candle once per bar, using contiguous 1m/5m history and complete 15m/1h
+aggregations. It journals `structure_scan` (including rejection reasons)
+and non-executable `structure_candidate` events. The existing strategy and
+paper-entry logic remain separate; the discovery scanner does not run inside
+a paper runtime. Keep the independent recording service running alongside
+any authorized paper research. No new configuration is required.
+
+Version `structure-discovery-v1` implements explicit OHLC proxies rather
+than discretionary chart annotations:
+
+- Confirmed swing and equal-level pools (within three ticks), first-touch
+  wick raids, displaced BOS/MSS, and a 12-bar consolidation proxy.
+- Three-bar displacement FVG, inverse FVG, overlapping opposing gaps (BPR),
+  last-opposite-candle order blocks and close-invalidated breakers.
+- A subsequent directional zone retest; no same-formation-bar trigger.
+- Liquidity-raid reversals, consolidation/raid reversals, aligned structure
+  continuation and zone-flip retests. Stops lie outside the zone/raid;
+  targets use the nearest untouched confirmed opposing pool with recorded
+  candle coverage. Minimum estimated net reward/risk is 2 after extra cost.
+- Fresh quote and spread gates; UTC time buckets are descriptive, not
+  DST-adjusted exchange session labels. No inference of hidden stops,
+  institutional activity or verified order fills.
+
+Open **Signals → Analyse day → Market structure discovery** on the
+dashboard, or use the existing authenticated dashboard endpoint:
+`/structure-discovery?date=YYYY-MM-DD&cost_points=0`.
+The report uses the recording database, IST observation date, first
+strictly subsequent bid/ask, absolute structural levels, a 60-minute
+forward horizon, and a five-second quote-gap/reset censor. It reports
+target/stop/timeout/invalid-entry/pending/censored, net points, MFE/MAE
+and scan-level rejection counts. Costs must be supplied realistically;
+zero excludes additional fees/slippage. Overlapping hypotheses are not
+portfolio performance. No live probabilities or execution are enabled.
+
+Only observations recorded after deploying this version are available;
+old journals are unchanged. This is a fixed-rule discovery baseline, not
+proof of a profitable strategy or automatic identification of every
+missed trade. Validate data completeness, then compare chronological
+development and holdout samples before altering any active model.
