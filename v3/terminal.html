@@ -14,7 +14,7 @@
 </header>
 <main>
   <div class="toolbar">
-    <nav aria-label="Dashboard views"><button class="tab active" id="marketTab" aria-selected="true">Market &amp; paper ledger</button><button class="tab" id="researchTab" aria-selected="false">Offline research</button><button class="tab" id="productionTab" aria-selected="false">System &amp; daily reports</button></nav>
+    <nav aria-label="Dashboard views"><button class="tab active" id="marketTab" aria-selected="true">Market &amp; paper ledger</button><button class="tab" id="signalsTab" aria-selected="false">Signal analytics</button><button class="tab" id="researchTab" aria-selected="false">Offline research</button><button class="tab" id="productionTab" aria-selected="false">System &amp; daily reports</button></nav>
     <span id="asOf" class="muted">Awaiting journal</span>
   </div>
   <div id="marketView">
@@ -41,6 +41,23 @@
     <div class="grid split">
       <section class="panel"><div class="panel-head"><h2>Recorded paper ledger</h2><span id="supervisorState" class="pill">Not supervised</span></div><p class="muted" id="supervisorReason"></p><dl id="positionFacts" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Exit UTC</th><th>Side</th><th>Reason</th><th>Net pts</th><th>Net units</th></tr></thead><tbody id="paperExits"></tbody></table></div></section>
       <section class="panel"><h2>Recorded daily performance</h2><dl id="ledgerStats" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>UTC day</th><th>Closed</th><th>Net pts</th></tr></thead><tbody id="ledgerDays"></tbody></table></div><p class="small">Fully closed positions only. Separate from offline simulation.</p></section>
+    </div>
+  </div>
+  <div id="signalsView" hidden>
+    <div class="research-head"><div><h2>Signal analytics</h2><p class="muted">Recorded candidates by IST day. Independent quote-based simulations, not paper or exchange fills.</p></div></div>
+    <section class="panel">
+      <div class="panel-head"><div class="selects"><label>IST date <input id="signalDate" type="date"></label><label>Extra cost (points) <input id="signalCost" type="number" min="0" step="any" value="0"></label></div><button id="reloadSignals" class="action">Analyse day</button></div>
+      <p id="signalStatus" class="muted">Select a date.</p><dl id="signalSummary" class="facts"></dl>
+      <p class="small">First subsequent quote entry; target/stop distances rebased from that entry. 60-minute horizon after entry; gaps over 5 seconds or resets censor outcomes. Spread included; zero extra cost excludes fees and slippage. Overlapping outcomes are not a portfolio or independent statistical sample.</p>
+    </section>
+    <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
+    <div class="grid equal">
+      <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>
+      <section class="panel"><h2>By recorded regime</h2><div class="table-scroll"><table><thead><tr><th>Regime</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalRegimes"></tbody></table></div></section>
+    </div>
+    <div class="grid equal">
+      <section class="panel"><h2>Why snapshots had no candidate</h2><dl id="signalSnapshots" class="facts"></dl><div class="table-scroll"><table><thead><tr><th>Reason</th><th>Snapshots</th></tr></thead><tbody id="signalReasons"></tbody></table></div><p class="small">Repeated decision snapshots, not distinct rejected trades.</p></section>
+      <section class="panel"><h2>Readiness failures</h2><div class="table-scroll"><table><thead><tr><th>Check</th><th>Failed</th><th>Checked</th></tr></thead><tbody id="signalReadiness"></tbody></table></div></section>
     </div>
   </div>
   <div id="researchView" hidden>

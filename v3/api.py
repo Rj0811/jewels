@@ -66,6 +66,10 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 if url.path=="/dashboard":
                     tick=float(q["tick"][0]) if "tick" in q else None
                     self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/signal-analytics":
+                    from signal_analytics import analyze
+                    self.reply(200,analyze(path,symbol,q.get("date",[None])[0],
+                                           cost_points=float(q.get("cost_points",["0"])[0])))
                 elif url.path=="/production":
                     from production_status import read_status
                     self.reply(200,read_status(production_dir,symbol,configuration_id=configuration_id))

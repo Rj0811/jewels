@@ -324,15 +324,44 @@ async function refreshProduction(){
     try{renderProduction(await get("/production"))}catch{renderProduction({status:"unavailable"})}
     finally{productionBusy=false;el("reloadProduction").disabled=false}
 }
+const istDate=v=>new Date(v+19800000).toISOString().slice(0,10);
+const istStamp=v=>finite(v)?new Date(v*1000+19800000).toISOString().replace("T"," ").slice(0,19):"—";
+let signalsBusy=false;
+function renderSignals(r){
+    const s=obj(r.summary);
+    text("signalStatus",r.date? r.date+" IST · evaluated "+stamp(r.as_of)+" · extra cost "+fmt(r.cost_points)+" pts · completeness unverified":"Signal analytics unavailable. No outcomes displayed.");
+    facts("signalSummary",r.date?[["Recorded candidates",fmt(s.total,0)],["BUY / SELL",fmt(s.buys,0)+" / "+fmt(s.sells,0)],["Complete",fmt(s.complete,0)],["Target / stop / timeout",[s.targets,s.stops,s.timeouts].map(v=>fmt(v,0)).join(" / ")],["Censored / pending / invalid",[s.censored,s.pending,s.invalid].map(v=>fmt(v,0)).join(" / ")],["Observed target rate",pct(s.observed_target_rate)],["Mean gross pts",fmt(s.mean_gross_points)],["Mean net pts",fmt(s.mean_net_points)],["Mean net R",fmt(s.mean_realized_r)],["Mean MFE / MAE",fmt(s.mean_mfe)+" / "+fmt(s.mean_mae)]]:[]);
+    rows("signalRows",arr(r.signals).map(a=>[istStamp(a.recorded_ts),label(a.model),a.side,label(a.context?.regime??"unknown"),fmt(a.entry_reference),fmt(a.stop_reference),fmt(a.target_reference),fmt(a.entry),label(a.status)+(a.reason?" · "+label(a.reason):""),fmt(a.net_points),fmt(a.mfe),fmt(a.mae),fmt(a.elapsed_seconds,1),istStamp(a.issue_ts),fmt(a.gap_seconds,2)]));
+    const grouping=v=>Object.entries(obj(v)).map(([k,a])=>[label(k),fmt(a.total,0),fmt(a.complete,0),fmt(a.censored,0),pct(a.observed_target_rate),fmt(a.mean_net_points)]);
+    rows("signalModels",grouping(r.models));rows("signalRegimes",grouping(r.regimes));
+    facts("signalSnapshots",r.date?[["Decision snapshots",fmt(r.snapshots,0)],["With candidate",fmt(r.candidate_snapshots,0)],["Without candidate",fmt(r.rejected_snapshots,0)],["Duplicate candidate records",fmt(r.duplicate_records,0)]]:[]);
+    rows("signalReasons",Object.entries(obj(r.rejection_reasons)).map(([k,n])=>[k,fmt(n,0)]));
+    rows("signalReadiness",Object.entries(obj(r.readiness)).map(([k,a])=>[label(k),fmt(a.failed,0),fmt(a.checked,0)]));
+}
+async function refreshSignals(){
+    if(signalsBusy)return;
+    const day=el("signalDate").value,cost=el("signalCost").valueAsNumber;
+    if(!day||!finite(cost)||cost<0){renderSignals({});text("signalStatus","Select a valid date and non-negative cost.");return}
+    signalsBusy=true;el("reloadSignals").disabled=true;
+    el("signalDate").disabled=true;el("signalCost").disabled=true;
+    renderSignals({});text("signalStatus","Analysing recorded observations…");
+    try{renderSignals(await get("/signal-analytics?date="+encodeURIComponent(day)+"&cost_points="+encodeURIComponent(cost)))}
+    catch{renderSignals({})}
+    finally{signalsBusy=false;el("reloadSignals").disabled=false;el("signalDate").disabled=false;el("signalCost").disabled=false}
+}
 function selectView(view){
     const researchView=view==="research";
-    el("marketView").hidden=view!=="market";el("researchView").hidden=!researchView;el("productionView").hidden=view!=="production";
-    for(const [id,on] of [["marketTab",view==="market"],["researchTab",researchView],["productionTab",view==="production"]]){
+    el("signalsView").hidden=view!=="signals";el("marketView").hidden=view!=="market";el("researchView").hidden=!researchView;el("productionView").hidden=view!=="production";
+    for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()}
     if(view==="production")refreshProduction();
+    if(view==="signals")refreshSignals();
 }
+el("signalDate").value=istDate(Date.now());
+el("signalsTab").addEventListener("click",()=>selectView("signals"));
+el("reloadSignals").addEventListener("click",refreshSignals);
 el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));

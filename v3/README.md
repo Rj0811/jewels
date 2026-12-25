@@ -1334,3 +1334,34 @@ and a completed, prespecified campaign plan with matching symbol/tick;
 it does not promote live execution. Actual Windows console termination,
 long-duration real feed reliability and independent market performance
 remain external acceptance requirements.
+
+### Recorded signal analytics (no paper service required)
+
+The **Signal analytics** dashboard tab reads the recording journal directly;
+it uses an IST calendar date (including signals whose forward outcome extends
+into the next day), independent of the UTC production reports. Select the date
+and an additional round-trip cost in points, then click Analyse day.
+
+CLI equivalent, from the repository root:
+
+```sh
+python v3/signal_analytics.py --db PATH_TO_RECORDING.sqlite --symbol XAUTUSD --date 2026-12-24 --cost-points 0
+```
+
+The read-only endpoint is `/signal-analytics?date=2026-12-24&cost_points=0`.
+The date defaults to today IST. The work is bounded to one day and at most
+500 candidate records (larger days return an explicit request error).
+Each candidate is evaluated independently using the existing quote replay
+semantics: first quote strictly after journal receipt, reference distances
+rebased to the simulated entry, opposite-side exit, up to one hour after
+entry. A reset, gap longer than five seconds, invalid quote or reversed
+quote clock censors an unfinished outcome; missing forward observations are
+pending only while fresh and inside the horizon. Censored/pending excursions
+are partial. Completed-only averages exclude them. Costs default to zero
+additional points, not zero spread; fees and slippage are not estimated.
+Results are descriptive, potentially overlapping candidate observations, not
+actual fills, portfolio returns, calibrated probabilities or qualification.
+Historical regime attribution uses the matching same-receipt intelligence
+snapshot; unmatched context remains unknown. Rejection counts describe
+decision snapshots (not independent rejected trade opportunities).
+Existing journals are not migrated or modified. No execution is enabled.
