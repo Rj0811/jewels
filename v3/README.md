@@ -1628,3 +1628,55 @@ directory; use a fresh `--out` on later runs, or use `--db BACKUP.sqlite
 --symbol XAUTUSD --out NEW_REPORT.json`. The standalone dashboard accepts
 `--quality-validation-report`. The VM needs the updated recorder to collect
 new score inputs; existing data is not rewritten.
+
+### Adaptive score threshold and shadow strategy validation (offline)
+
+`shadow_filter.py` compares the unfiltered recorded-candidate baseline with
+a prespecified minimum evidence-score grid. Copy and review
+`shadow_filter.example.json` before analyzing outcomes. Example thresholds
+40/60/80 are research hypotheses, not recommended entries. A threshold
+rejects missing/unverified scores and values below the threshold. The
+baseline includes original unscored candidates, just as before.
+
+Development selection requires baseline and variant sample/censor minima,
+minimum verified score coverage among valid non-boundary development
+candidates, minimum attempted-signal retention versus baseline, a positive
+variant mean, strict mean improvement and the declared minimum total
+net-point improvement. Rank eligible variants by mean, then total, then
+less restrictive threshold. No qualifying threshold means baseline fallback.
+The frozen holdout evaluates only baseline and the selected policy;
+insufficient coverage/retention or deteriorating results are reported, not
+used to change the selection. The same example's holdout minimum is
+separate from the development minimum.
+
+```sh
+python v3/shadow_filter.py --config v3/automation.local.json --plan v3/shadow_filter.example.json --start START_EPOCH --cutoff CUTOFF_EPOCH --end END_EPOCH --cost-points REVIEWED_COST
+```
+
+Prespecify chronological UTC epoch bounds and the extra cost beyond spread.
+The window is at most 31 days and 2000 recorded candidates. The default
+3600s horizon and 5s quote continuity limit follow quality validation. The
+journal is opened read-only and a pinned transaction supplies all evidence.
+Use a recording backup if possible. Each policy independently filters
+before its chronological overlap embargo: rejecting a candidate may allow
+a later candidate that the baseline skipped. Duplicate recorded triggers,
+invalid candidates and boundary-crossing labels are excluded. The study
+does not reuse baseline-only labels to evaluate the filtered policy.
+Labels are cached only for attempted development policies and the two
+frozen holdout policies, with reset/gap/staleness censoring.
+
+The holdout difference table distinguishes profitable/losing completed
+baseline attempts rejected by the filter, baseline attempts displaced by
+overlap, and newly admitted attempts. Outcomes of rejected candidates that
+the baseline also skipped are intentionally not imputed. Means and totals
+use only completed quote simulations; censored paths are counted and
+never assigned P&L. Unpaired totals are not portfolio returns and cannot
+verify fills or prove profitable live trading. No runtime, paper or live
+entry rule is modified; old recordings without quality inputs can cause
+baseline fallback.
+
+The default report is `shadow-filter.json` in the automation work directory.
+Use a new `--out` for another study, or `--db BACKUP.sqlite --symbol XAUTUSD
+--out NEW_REPORT.json` instead of config mode. The API supports
+`--shadow-filter-report`. View Offline research → Signal threshold · shadow
+comparison. No existing report is overwritten.

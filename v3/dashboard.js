@@ -283,6 +283,23 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let shadowFilterBusy=false;
+function renderShadowFilter(r){
+    const loaded=r.status==="ready",e=obj(r.evaluation),sel=obj(e.selection),h=obj(e.holdout_comparison),s=obj(r.settings);
+    status("shadowFilterState",loaded?(h.deterioration_warning?"Holdout deterioration / insufficient evidence":"Saved research · not qualified"):label(r.status??"unavailable"),loaded?"warn":"");
+    text("shadowFilterContext",loaded?"Development "+stamp(s.start)+" – "+stamp(s.cutoff)+" · holdout through "+stamp(s.end)+" · extra cost "+fmt(s.cost_points)+" pts":"Generate shadow-filter.json; no live changes.");
+    facts("shadowFilterFacts",loaded?[["Frozen selection",sel.threshold==null?"Baseline":"Score ≥ "+fmt(sel.threshold,0)],["Selection reason",label(sel.reason)],["Holdout scored coverage",pct(e.holdout_baseline?.score_coverage)],["Holdout retention",pct(h.retention_fraction)],["Mean net Δ pts",fmt(h.delta?.mean_net_points)],["Total net Δ pts",fmt(h.delta?.total_net_points)],["Holdout evidence minimum",sample(h.evidence_minimum_met)],["Shared attempted opportunities",fmt(h.common_attempts,0)]]:[]);
+    rows("shadowFilterDevelopment",Object.entries(obj(e.development)).map(([k,m])=>{const d=obj(sel.diagnostics?.[k]);return [label(k),fmt(m.attempted,0),fmt(m.complete,0),fmt(m.censored,0),fmt(m.mean_net_points),fmt(m.total_net_points),k==="baseline"?"—":pct(d.retention_fraction),label(d.reason??"baseline")+(k===sel.selected?" · selected":"")]}));
+    const hold=loaded?[["Baseline",obj(e.holdout_baseline)],["Frozen "+label(sel.selected),obj(e.holdout_selected)]]:[];
+    rows("shadowFilterHoldout",hold.map(([k,m])=>[k,fmt(m.attempted,0),fmt(m.complete,0),fmt(m.censored,0),fmt(m.rejected_below_threshold,0),fmt(m.rejected_unscored,0),pct(m.observed_target_rate),fmt(m.mean_net_points),fmt(m.total_net_points)]));
+    const groups=loaded?[["Baseline signals rejected by filter",h.baseline_only_filter_rejections],["Baseline signals displaced by overlap",h.baseline_only_overlap_displaced],["Newly admitted by filter",h.newly_admitted]]:[];
+    rows("shadowFilterDifferences",groups.map(([k,m])=>[k,fmt(m.attempted,0),fmt(m.complete,0),fmt(m.censored,0),fmt(m.positive,0),fmt(m.negative,0),fmt(m.positive_points),fmt(m.negative_points)]));
+}
+async function refreshShadowFilter(){
+    if(shadowFilterBusy)return;shadowFilterBusy=true;
+    try{renderShadowFilter(await get("/shadow-filter"))}catch{renderShadowFilter({status:"unavailable"})}
+    finally{shadowFilterBusy=false}
+}
 let qualityValidationBusy=false,qualityValidationReport={};
 function renderQualityBuckets(){
     const part=obj(qualityValidationReport.summary?.[el("qualityPartition").value]);
@@ -474,7 +491,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -487,7 +504,7 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshOperations()});
 el("qualityPartition").addEventListener("change",renderQualityBuckets);
 el("qualityModel").addEventListener("change",renderQualityBuckets);
 el("feasibilitySize").addEventListener("change",renderFeasibilityGroups);

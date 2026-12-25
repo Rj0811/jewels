@@ -110,6 +110,18 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Signal threshold · shadow comparison</h2><span id="shadowFilterState" class="pill">Not configured</span></div>
+      <p id="shadowFilterContext" class="muted">Generate a saved offline score-threshold study.</p>
+      <dl id="shadowFilterFacts" class="facts"></dl>
+      <h3>Development grid</h3>
+      <div class="table-scroll"><table><thead><tr><th>Policy</th><th>Attempted</th><th>Complete</th><th>Censored</th><th>Mean net pts</th><th>Total net pts</th><th>Retention vs baseline</th><th>Selection status</th></tr></thead><tbody id="shadowFilterDevelopment"></tbody></table></div>
+      <h3>Frozen holdout comparison</h3>
+      <div class="table-scroll"><table><thead><tr><th>Policy</th><th>Attempted</th><th>Complete</th><th>Censored</th><th>Below threshold</th><th>Unscored rejected</th><th>Target rate</th><th>Mean net pts</th><th>Total net pts</th></tr></thead><tbody id="shadowFilterHoldout"></tbody></table></div>
+      <h3>Holdout opportunity differences</h3>
+      <div class="table-scroll"><table><thead><tr><th>Group</th><th>Attempted</th><th>Complete</th><th>Censored</th><th>Positive net</th><th>Negative net</th><th>Positive pts</th><th>Negative pts</th></tr></thead><tbody id="shadowFilterDifferences"></tbody></table></div>
+      <p class="small">Each policy has its own chronological embargo, with filtering before overlap checks. Only development can select a threshold; only baseline and frozen selection are evaluated on holdout. Missed profits and avoided losses refer to completed baseline opportunities rejected by the filter, not every rejected signal. Quote-based simulations are unpaired and do not verify fills or authorize trading.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Signal quality · historical bucket validation</h2><span id="qualityValidationState" class="pill">Not configured</span></div>
       <p id="qualityValidationContext" class="muted">Generate a saved quality validation report.</p>
       <dl id="qualityValidationFacts" class="facts"></dl>

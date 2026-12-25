@@ -1,0 +1,10 @@
+{
+  "thresholds": [40, 60, 80],
+  "min_train_complete": 30,
+  "min_holdout_complete": 20,
+  "max_censor_rate": 0.1,
+  "min_scored_fraction": 0.95,
+  "min_retention_fraction": 0.3,
+  "min_mean_improvement_points": 0.1,
+  "min_total_improvement_points": 0
+}
