@@ -283,6 +283,31 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let shadowWalkBusy=false,shadowWalkReport={};
+function renderShadowWalkDevelopment(){
+    const f=arr(shadowWalkReport.evaluation?.folds).find(x=>String(x.index)===el("shadowWalkFold").value);
+    rows("shadowWalkDevelopment",Object.entries(obj(f?.development)).map(([k,m])=>[label(k),fmt(m.attempted,0),fmt(m.complete,0),fmt(m.mean_net_points),fmt(m.total_net_points),label(f?.selection?.diagnostics?.[k]?.reason??"baseline")+(k===f?.selection?.selected?" · selected":"")]));
+}
+function renderShadowWalkGroups(){
+    const groups=obj(shadowWalkReport.evaluation?.summary?.holdout_groups?.[el("shadowWalkGroup").value]);
+    rows("shadowWalkGroups",Object.entries(groups).map(([k,m])=>[label(k),fmt(m.baseline?.complete,0),fmt(m.selected?.complete,0),pct(m.score_coverage),fmt(m.baseline?.mean_net_points),fmt(m.selected?.mean_net_points),fmt(m.mean_net_delta_points),fmt(m.total_net_delta_points)]));
+}
+function renderShadowWalk(r){
+    shadowWalkReport=r;const loaded=r.status==="ready",s=obj(r.settings),e=obj(r.evaluation),m=obj(e.summary),pooled=obj(m.pooled_holdout);
+    status("shadowWalkState",loaded?(m.all_folds_evidence_met?"All fold evidence minima met · research only":"Partial evidence · research only"):label(r.status??"unavailable"),loaded?"warn":"");
+    text("shadowWalkContext",loaded?stamp(s.start)+" – "+stamp(s.end)+" · train "+fmt(s.train_seconds/3600)+" h · holdout "+fmt(s.test_seconds/3600)+" h · extra cost "+fmt(s.cost_points)+" pts":"Generate shadow-walk-forward.json; no live changes.");
+    facts("shadowWalkFacts",loaded?[["Evidence / planned folds",fmt(m.evidence_folds,0)+" / "+fmt(m.planned_folds,0)],["Threshold evidence / selected folds",fmt(m.threshold_evidence_folds,0)+" / "+fmt(m.threshold_selected_folds,0)],["Threshold improvement / deterioration",fmt(m.threshold_improvement_folds,0)+" / "+fmt(m.threshold_deterioration_folds,0)],["Baseline fallbacks",fmt(m.baseline_fallback_folds,0)],["Selection changes",fmt(m.adjacent_selection_changes,0)],["Unchanged adjacent selections",pct(m.same_selection_fraction)],["Selections",Object.entries(obj(m.selection_counts)).map(([k,n])=>label(k)+": "+n).join(" · ")],["Pooled holdout mean Δ pts",fmt(pooled.mean_net_delta_points)],["Pooled holdout total Δ pts",fmt(pooled.total_net_delta_points)],["Mean fold Δ pts (all evidence folds)",fmt(m.mean_fold_delta_points)],["Unused tail candidates",fmt(m.unused_tail_candidates,0)]]:[]);
+    rows("shadowWalkFolds",arr(e.folds).map(f=>{const c=obj(f.holdout_comparison),d=obj(c.delta);return [fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),label(f.selection?.selected),fmt(f.holdout_baseline?.complete,0),fmt(f.holdout_selected?.complete,0),fmt(d.mean_net_points),fmt(d.total_net_points),sample(c.evidence_minimum_met),c.deterioration_warning?"Yes":"No"]}));
+    const old=el("shadowWalkFold").value;
+    el("shadowWalkFold").replaceChildren(...arr(e.folds).map(f=>{const opt=document.createElement("option");opt.value=String(f.index);opt.textContent="Fold "+f.index;return opt}));
+    if([...el("shadowWalkFold").options].some(o=>o.value===old))el("shadowWalkFold").value=old;
+    renderShadowWalkDevelopment();renderShadowWalkGroups();
+}
+async function refreshShadowWalk(){
+    if(shadowWalkBusy)return;shadowWalkBusy=true;
+    try{renderShadowWalk(await get("/shadow-walk-forward"))}catch{renderShadowWalk({status:"unavailable"})}
+    finally{shadowWalkBusy=false}
+}
 let forwardShadowBusy=false;
 function renderForwardShadow(r){
     const loaded=r.status==="ready"||r.status==="stale",s=obj(r.settings),m=obj(r.cumulative),d=obj(m.baseline_only_rejected);
@@ -508,7 +533,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -521,7 +546,9 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshForwardShadow();refreshOperations()});
+el("shadowWalkFold").addEventListener("change",renderShadowWalkDevelopment);
+el("shadowWalkGroup").addEventListener("change",renderShadowWalkGroups);
 el("qualityPartition").addEventListener("change",renderQualityBuckets);
 el("qualityModel").addEventListener("change",renderQualityBuckets);
 el("feasibilitySize").addEventListener("change",renderFeasibilityGroups);

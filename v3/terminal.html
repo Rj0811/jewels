@@ -110,6 +110,18 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Shadow threshold · rolling walk-forward</h2><span id="shadowWalkState" class="pill">Not configured</span></div>
+      <p id="shadowWalkContext" class="muted">Generate a saved rolling threshold study.</p>
+      <dl id="shadowWalkFacts" class="facts"></dl>
+      <h3>Frozen holdout folds</h3>
+      <div class="table-scroll"><table><thead><tr><th>Fold</th><th>Holdout UTC</th><th>Selection</th><th>Baseline complete</th><th>Selected complete</th><th>Mean net Δ pts</th><th>Total net Δ pts</th><th>Evidence</th><th>Warning</th></tr></thead><tbody id="shadowWalkFolds"></tbody></table></div>
+      <div class="panel-head"><h3>Development threshold grid</h3><label>Fold <select id="shadowWalkFold" aria-label="Rolling shadow fold"></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Policy</th><th>Attempted</th><th>Complete</th><th>Mean net pts</th><th>Total net pts</th><th>Selection reason</th></tr></thead><tbody id="shadowWalkDevelopment"></tbody></table></div>
+      <div class="panel-head"><h3>Pooled holdout attribution</h3><label>Group <select id="shadowWalkGroup"><option value="regime">Regime</option><option value="volatility">Volatility</option><option value="model">Strategy</option></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Group</th><th>Baseline complete</th><th>Selected complete</th><th>Score coverage</th><th>Baseline mean net</th><th>Selected mean net</th><th>Mean net Δ pts</th><th>Total net Δ pts</th></tr></thead><tbody id="shadowWalkGroups"></tbody></table></div>
+      <p class="small">Each threshold is selected from rolling development only. Holdouts are disjoint and boundary-purged; each policy has its own overlap embargo. Pooled differences use completed, not necessarily matching signals and are descriptive even if evidence gates fail. No final threshold is selected using holdout results.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Continuous forward shadow monitoring</h2><span id="forwardShadowState" class="pill">Not configured</span></div>
       <p id="forwardShadowContext" class="muted">Configure an optional prospective shadow campaign.</p>
       <dl id="forwardShadowFacts" class="facts"></dl>

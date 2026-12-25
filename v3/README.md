@@ -1755,3 +1755,51 @@ retains the evidence. Existing recording-backup jobs back up the recording
 and paper journals, not the new shadow ledger; preserve the shadow ledger
 separately if it is needed for campaign continuity. The results are
 quote-only research observations, not actual fills or portfolio returns.
+
+### Shadow threshold rolling walk-forward (offline)
+
+`shadow_walk_forward.py` extends the single-split shadow threshold study
+to 2–24 chronological full holdouts. Reuse a reviewed
+`shadow_filter.example.json`-style plan. Prespecify start/end UTC epoch
+bounds, development length, holdout length, and extra cost beyond spread
+before inspecting any results. For example, a 2-day development and 1-day
+holdout cadence (illustrative only):
+
+```sh
+python v3/shadow_walk_forward.py --config v3/automation.local.json --plan v3/shadow_filter.example.json --start START_EPOCH --end END_EPOCH --train-seconds 172800 --test-seconds 86400 --cost-points REVIEWED_COST
+```
+
+The development interval rolls by the holdout interval; earlier holdouts
+may enter later development only once their full label horizon is before
+the later cutoff. Every holdout is disjoint. Both partitions purge boundary-
+crossing labels, and each actual policy independently filters before its
+overlap embargo. Each fold freezes its development-selected threshold (or
+baseline fallback), and evaluates only that selection and baseline in the
+next holdout. Quote outcomes are cached lazily from one pinned read-only
+recording, never reconstructed from later market events, and reset/gap
+censoring follows the single-split study. Trailing incomplete windows are
+excluded and reported. Limits: 31 days, 2000 recorded candidates, 24 folds.
+The horizon defaults to 3600 seconds and max quote gap to 5 seconds.
+
+The saved report displays fold-level thresholds, development comparisons,
+holdout evidence, selection frequencies and changes, threshold-only
+improvement/deterioration counts, and pooled holdout results by model,
+directional regime and volatility. Group metrics attribute actual policy
+decisions (not separately embargoed group replays) and unscored regime
+labels remain unknown. Pooled means are completed-count weighted and totals
+descriptive; the two policies may attempt different candidates. Incomplete
+evidence is retained, not hidden; the mean of fold differences is available
+only if all fold evidence gates pass. `--min-evidence-folds` requires at least
+two sufficient folds and threshold-only sufficiency is reported separately
+from baseline fallback. These are evidence counts, not a qualification
+decision. Threshold selection frequencies are descriptive, not a
+post-holdout selection rule. No final threshold, probability, strategy
+change or live trading authorization is produced.
+
+The default saved output is `shadow-walk-forward.json` in the automation
+work directory. Choose a new `--out` for another study. Alternatively
+`--db BACKUP.sqlite --symbol XAUTUSD --out NEW_REPORT.json` replaces config
+mode. The dashboard accepts `--shadow-walk-forward-report` or uses the
+default work directory report. View Offline research → Shadow threshold ·
+rolling walk-forward. No automatic research runs or live/forward campaign
+changes are introduced by this feature.

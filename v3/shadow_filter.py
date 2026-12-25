@@ -141,7 +141,7 @@ def comparison(base,selected,base_decisions,selected_decisions,lookup,plan,candi
                 newly_admitted=results(a-b))
 
 
-def evaluate(candidates,s,plan,lookup):
+def evaluate(candidates,s,plan,lookup,*,with_decisions=False):
     dev=[c for c in candidates if c["observed_ts"]<s["cutoff"]]
     hold=[c for c in candidates if c["observed_ts"]>=s["cutoff"]]
     grid=policies(plan)
@@ -153,43 +153,87 @@ def evaluate(candidates,s,plan,lookup):
     changed=selection["selected"]!=BASELINE
     selected,sd=assess(hold,selection["threshold"],s["end"],plan["min_holdout_complete"],plan,lookup) if changed else (base,bd)
     comp=comparison(base,selected,bd,sd,lookup,plan,hold,changed)
-    return dict(development=development,selection=selection,holdout_baseline=base,holdout_selected=selected,
+    result=dict(development=development,selection=selection,holdout_baseline=base,holdout_selected=selected,
                 holdout_comparison=comp)
+    return (result,bd,sd) if with_decisions else result
+
+
+def load_candidates(db,symbol,s):
+    """Shared pinned-recording input for single and rolling shadow studies."""
+    candidates=[];seen=set();duplicates=0;last=0
+    prefix=db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
+    raw_candidates=db.execute("SELECT seq,observed_ts,payload FROM events WHERE symbol=? AND kind='candidate' "
+        "AND observed_ts>=? AND observed_ts<? ORDER BY seq LIMIT ?",(symbol,s["start"],s["end"],MAX_CANDIDATES+1)).fetchall()
+    if len(raw_candidates)>MAX_CANDIDATES:raise ValueError("candidate limit exceeded; narrow window")
+    for seq,t,raw in raw_candidates:
+        if not finite(t) or t<last:raise ValueError("candidate observation order invalid")
+        last=t;c=json.loads(raw)
+        if not isinstance(c,dict):c={}
+        valid=candidate_valid(c,t)
+        key=(c["model"],c["side"],c["trigger_ts"]) if valid else None
+        if valid and key in seen:duplicates+=1;continue
+        if valid:seen.add(key)
+        quality=recorded(db,symbol,seq,t,c) if valid else absent("invalid_candidate")
+        candidates.append(dict(seq=seq,observed_ts=t,label_available_ts=t+s["horizon"]+2*s["max_gap"],
+           candidate={k:c[k] for k in ("model","side","trigger_ts","observed_ts","entry_reference","stop_reference","target_reference")} if valid else None,quality=quality))
+    return candidates,prefix,duplicates
+
+
+def cached_lookup(db,symbol,s,cache):
+    def lookup(c):
+        seq=c["seq"]
+        if seq not in cache:
+            r=outcome(db,symbol,seq,c["candidate"],c["observed_ts"],c["label_available_ts"],s)
+            cache[seq]=dict(seq=seq,status=r["status"],net_points=r["net_points"],exit_ts=r["exit_ts"])
+        return cache[seq]
+    return lookup
 
 
 def run(path,symbol,settings,plan):
     p=validate_plan(plan);s=validate_settings(settings,p)
     if not isinstance(symbol,str) or not symbol.strip():raise ValueError("invalid symbol")
-    candidates=[];seen=set();duplicates=0;last=0;cache={}
+    cache={}
     with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
         db.execute("BEGIN")
         if db.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:raise ValueError("database integrity failed")
-        prefix=db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
-        raw_candidates=db.execute("SELECT seq,observed_ts,payload FROM events WHERE symbol=? AND kind='candidate' "
-            "AND observed_ts>=? AND observed_ts<? ORDER BY seq LIMIT ?",(symbol,s["start"],s["end"],MAX_CANDIDATES+1)).fetchall()
-        if len(raw_candidates)>MAX_CANDIDATES:raise ValueError("candidate limit exceeded; narrow window")
-        for seq,t,raw in raw_candidates:
-            if not finite(t) or t<last:raise ValueError("candidate observation order invalid")
-            last=t;c=json.loads(raw)
-            if not isinstance(c,dict):c={}
-            valid=candidate_valid(c,t)
-            key=(c["model"],c["side"],c["trigger_ts"]) if valid else None
-            if valid and key in seen:duplicates+=1;continue
-            if valid:seen.add(key)
-            quality=recorded(db,symbol,seq,t,c) if valid else absent("invalid_candidate")
-            candidates.append(dict(seq=seq,observed_ts=t,label_available_ts=t+s["horizon"]+2*s["max_gap"],
-               candidate={k:c[k] for k in ("model","side","trigger_ts","observed_ts","entry_reference","stop_reference","target_reference")} if valid else None,quality=quality))
-        def lookup(c):
-            seq=c["seq"]
-            if seq not in cache:
-                r=outcome(db,symbol,seq,c["candidate"],c["observed_ts"],c["label_available_ts"],s)
-                cache[seq]=dict(seq=seq,status=r["status"],net_points=r["net_points"],exit_ts=r["exit_ts"])
-            return cache[seq]
-        evaluation=evaluate(candidates,s,p,lookup)
+        candidates,prefix,duplicates=load_candidates(db,symbol,s)
+        evaluation=evaluate(candidates,s,p,cached_lookup(db,symbol,s,cache))
     return dict(schema_version=1,mode=MODE,symbol=symbol,score_version=VERSION,settings=s,plan=p,
                 through_seq=prefix,duplicate_records=duplicates,candidates=candidates,
                 labels=[cache[k] for k in sorted(cache)],evaluation=evaluation,execution_enabled=False,
                 live_probability=None,live_trading_ready=False,completeness_verified=False)
+
+
+def validate_evidence(r,s):
+    """Revalidate saved compact candidates and labels; no file access."""
+    if (r["score_version"]!=VERSION or r["completeness_verified"] is not False or
+        not count(r["through_seq"]) or not count(r["duplicate_records"]) or
+        len(r["candidates"])+r["duplicate_records"]>MAX_CANDIDATES or len(r["labels"])>MAX_CANDIDATES):raise ValueError
+    last_seq=0;last_t=0;seen=set();index={}
+    for c in r["candidates"]:
+        seq,t=c["seq"],c["observed_ts"];candidate=c["candidate"];q=c["quality"]
+        if (not count(seq) or not last_seq<seq<=r["through_seq"] or not finite(t) or t<last_t or
+            not s["start"]<=t<s["end"] or c["label_available_ts"]!=t+s["horizon"]+2*s["max_gap"]):raise ValueError
+        last_seq,last_t=seq,t;index[seq]=c
+        if candidate is None:
+            if q!=absent("invalid_candidate"):raise ValueError
+        else:
+            if not candidate_valid(candidate,t):raise ValueError
+            key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
+            if key in seen:raise ValueError
+            seen.add(key)
+            if q["status"]=="scored":
+                if verified(q,candidate)!=q or not 0<=q["score"]<=100:raise ValueError
+            elif not isinstance(q.get("reason"),str) or q!=absent(q["reason"]):raise ValueError
+    cache={}
+    for label in r["labels"]:
+        seq=label["seq"];c=index[seq];state=label["status"]
+        if not count(seq) or seq in cache or c["candidate"] is None or state not in EVALUATED:raise ValueError
+        if state in COMPLETE:
+            if not finite(label["net_points"]) or not finite(label["exit_ts"]) or not c["observed_ts"]<label["exit_ts"]<=c["label_available_ts"]:raise ValueError
+        elif label["net_points"] is not None or label["exit_ts"] is not None:raise ValueError
+        cache[seq]=label
+    return cache
 
 
 def read_report(path,symbol):
@@ -200,33 +244,7 @@ def read_report(path,symbol):
     try:
         r=read_object(path,max_bytes=MAX_BYTES);flag_contract(r,MODE,symbol)
         p=validate_plan(r["plan"]);s=validate_settings(r["settings"],p)
-        if (r["score_version"]!=VERSION or r["completeness_verified"] is not False or
-            not count(r["through_seq"]) or not count(r["duplicate_records"]) or
-            len(r["candidates"])+r["duplicate_records"]>MAX_CANDIDATES or len(r["labels"])>MAX_CANDIDATES):raise ValueError
-        last_seq=0;last_t=0;seen=set();index={}
-        for c in r["candidates"]:
-            seq,t=c["seq"],c["observed_ts"];candidate=c["candidate"];q=c["quality"]
-            if (not count(seq) or not last_seq<seq<=r["through_seq"] or not finite(t) or t<last_t or
-                not s["start"]<=t<s["end"] or c["label_available_ts"]!=t+s["horizon"]+2*s["max_gap"]):raise ValueError
-            last_seq,last_t=seq,t;index[seq]=c
-            if candidate is None:
-                if q!=absent("invalid_candidate"):raise ValueError
-            else:
-                if not candidate_valid(candidate,t):raise ValueError
-                key=(candidate["model"],candidate["side"],candidate["trigger_ts"])
-                if key in seen:raise ValueError
-                seen.add(key)
-                if q["status"]=="scored":
-                    if verified(q,candidate)!=q or not 0<=q["score"]<=100:raise ValueError
-                elif not isinstance(q.get("reason"),str) or q!=absent(q["reason"]):raise ValueError
-        cache={}
-        for label in r["labels"]:
-            seq=label["seq"];c=index[seq];state=label["status"]
-            if not count(seq) or seq in cache or c["candidate"] is None or state not in EVALUATED:raise ValueError
-            if state in COMPLETE:
-                if not finite(label["net_points"]) or not finite(label["exit_ts"]) or not c["observed_ts"]<label["exit_ts"]<=c["label_available_ts"]:raise ValueError
-            elif label["net_points"] is not None or label["exit_ts"] is not None:raise ValueError
-            cache[seq]=label
+        cache=validate_evidence(r,s)
         requested=set()
         def lookup(c):
             requested.add(c["seq"]);return cache[c["seq"]]
