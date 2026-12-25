@@ -1680,3 +1680,78 @@ Use a new `--out` for another study, or `--db BACKUP.sqlite --symbol XAUTUSD
 --out NEW_REPORT.json` instead of config mode. The API supports
 `--shadow-filter-report`. View Offline research → Signal threshold · shadow
 comparison. No existing report is overwritten.
+
+### Continuous prospective forward shadow monitoring (optional, research only)
+
+The supervisor can run an independent, read-only recording observer
+(`forward_shadow.py`). It does not turn on paper mode, contact the exchange
+or modify candidates. The configuration defaults to `"shadow": null`;
+enable only after reviewing a fixed score threshold and cost assumptions.
+For example, the following is an illustrative local config block, not a
+validated choice of threshold or costs:
+
+```json
+"shadow": {
+  "campaign": "research-01",
+  "threshold": 80,
+  "interval_seconds": 30,
+  "horizon": 3600,
+  "max_gap": 5,
+  "cost_points": 0
+}
+```
+
+Replace the example threshold and cost with reviewed research assumptions.
+The campaign starts at the source journal's currently committed sequence
+on its first successful check; existing candidates are deliberately not
+backfilled. The observer persists source cursor, anchor fingerprints, score
+inputs, independent baseline/filtered decisions, pending observations and
+resolved outcomes in `shadow-forward-RESEARCH-NAME.sqlite` in the existing
+automation work directory. It is a separate ledger, not the recording or
+paper database. Changing the evidence settings or recording source requires
+a new campaign name. Do not delete old ledgers to bypass the check. Changing
+the interval alone is operational and does not change campaign identity.
+A restarted observer catches up new records in bounded batches (256);
+the report displays backlog and source book recency. The ledger caps each
+campaign at 50,000 candidate observations. A truncated or changed source
+checkpoint fails closed. Checkpoints detect anchor changes, not complete
+market data integrity.
+
+Each policy applies its own fixed conservative overlap embargo; the
+filter rejects unavailable scores and scores below the reviewed threshold.
+A candidate may briefly await its immediately following same-receipt
+intelligence commit; after five seconds a missing score remains unavailable.
+A shared quote observation resolves once for any policy that attempted
+that candidate, without duplicate simulated P&L. Completed observations
+can resolve early; unfinished paths are pending until the full horizon plus
+quote gap allowance, when unresolved paths are censored. Reset, freshness,
+quote-gap and source timestamp checks reuse quality validation. No P&L is
+assigned to unresolved observations. A local read-only transaction pins
+each source batch and the ledger commit is atomic. A report publication
+failure can be recovered from the ledger on the next check.
+
+After reviewing the updated local config, restart the automation supervisor
+through the normal deployment flow. The optional `shadow` service runs
+independently of scheduled backup/research jobs. For a manual single
+observation pass (never concurrently with an active observer):
+
+```sh
+python v3/forward_shadow.py --config v3/automation.local.json
+```
+
+Use the existing work directory initialized by the supervisor. The writer
+lease prevents cooperating concurrent passes. The dashboard automatically
+reads `forward-shadow.json` and shows the campaign, source checkpoint,
+pending/completed/censored outcomes, baseline/filtered means and totals,
+missed positive and avoided negative baseline signals, newly admitted
+opportunities and recent IST signal days including a seven-day rolling
+summary, previous seven-day score/regime mix, and descriptive lower-mean
+flags comparing filtered versus baseline and the previous week. Flags require
+at least 20 completed observations per compared policy/window and at most
+10% pending-plus-censored attempts, and never change the threshold. Saved reports become stale; the dashboard never treats an absent
+report as zero performance. Standalone API accepts `--forward-shadow-report`.
+The report is provisional and refreshed atomically; the SQLite ledger
+retains the evidence. Existing recording-backup jobs back up the recording
+and paper journals, not the new shadow ledger; preserve the shadow ledger
+separately if it is needed for campaign continuity. The results are
+quote-only research observations, not actual fills or portfolio returns.

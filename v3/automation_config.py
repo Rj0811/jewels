@@ -27,7 +27,7 @@ def load(path):
         return candidate
     raw=p.read_bytes()
     data=obj(json.loads(raw),("symbol","work_dir","recording"),
-             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts"))
+             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts","shadow"))
     symbol=data["symbol"]
     if not isinstance(symbol,str) or not symbol.isascii() or not symbol.isalnum() or not 1<=len(symbol)<=32:
         raise ValueError("invalid symbol")
@@ -97,6 +97,10 @@ def load(path):
             raise ValueError("invalid research target/stop")
         if (research["target"]-cfg["cost_per_unit"]/cfg["point_value"])/(research["stop"]+cfg["cost_per_unit"]/cfg["point_value"])<2:
             raise ValueError("research target/stop violate native risk gate")
+    shadow=None
+    if data.get("shadow") is not None:
+        from forward_shadow import validate_config
+        shadow=validate_config(data["shadow"])
     port=data.get("dashboard_port")
     if port is not None and (type(port)!=int or not 1024<=port<=65535):
         raise ValueError("invalid dashboard port")
@@ -119,4 +123,4 @@ def load(path):
         if x and x not in (recording["db"],paper["db"] if paper else None):
             identity.update((x/"manifest.json" if x.is_dir() else x).read_bytes())
     return dict(configuration_id=identity.hexdigest(),symbol=symbol,work_dir=root,recording=recording,paper=paper,monitor=monitor,backup=backup,research=research,
-                dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)
+                shadow=shadow,dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)

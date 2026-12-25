@@ -7,7 +7,7 @@ import time
 
 DAYS=14
 MAX_BYTES=1024*1024
-SERVICES=("recording","paper","monitor","dashboard")
+SERVICES=("recording","paper","monitor","dashboard","shadow")
 
 
 def finite(v):

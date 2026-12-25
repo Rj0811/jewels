@@ -54,6 +54,8 @@ def services(c):
         if m.get("bundle"):
             cmd+=["--bundle",str(m["bundle"]),"--criteria",str(m["criteria"]),"--recording-db",str(c["recording"]["db"])]
         plans["monitor"]=cmd
+    if c.get("shadow"):
+        plans["shadow"]=command("forward_shadow.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
     if c["dashboard_port"]:
         cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"],"--production-dir",w,"--configuration-id",c["configuration_id"])
         cmd+=["--recording-db",str(c["recording"]["db"]),"--signal-cost-points",str(c["recording"]["cost_points"])]
@@ -179,7 +181,7 @@ def journal_available(path):
 def plan(c):
     return dict(mode="automation_plan",symbol=c["symbol"],services=services(c),paper_enabled=c["paper"] is not None,
                 jobs={k:c[k]["interval_seconds"] if c[k] else None for k in ("backup","research")},
-                daily_report=c["daily_report"],telegram=c["telegram"],execution_enabled=False,live_trading_ready=False)
+                daily_report=c["daily_report"],telegram=c["telegram"],shadow_enabled=c.get("shadow") is not None,execution_enabled=False,live_trading_ready=False)
 
 def supervise(c):
     root=c["work_dir"];root.mkdir(parents=True,exist_ok=True)

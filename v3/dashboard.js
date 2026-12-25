@@ -283,6 +283,23 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let forwardShadowBusy=false;
+function renderForwardShadow(r){
+    const loaded=r.status==="ready"||r.status==="stale",s=obj(r.settings),m=obj(r.cumulative),d=obj(m.baseline_only_rejected);
+    status("forwardShadowState",loaded?(r.status==="stale"?"Stale saved report":r.backlog?"Catching up":r.source_book_recent?"Observing · research only":"Source book not recent"):label(r.status??"unavailable"),loaded?"warn":"");
+    text("forwardShadowContext",loaded?"Campaign "+s.campaign+" · score ≥ "+fmt(s.threshold,0)+" · started "+stamp(r.started_at)+" · checked "+stamp(r.checked_at):"Configure the opt-in shadow monitor; no live or paper changes.");
+    facts("forwardShadowFacts",loaded?[["Recorded candidates",fmt(m.baseline?.candidates,0)],["Scored candidates",fmt(m.scored,0)],["Source checkpoint",fmt(r.through_seq,0)+" / "+fmt(r.source_head_seq,0)],["Recent book age",fmt(r.book_age_seconds,1)+" s"],["Common attempts",fmt(m.common_attempts,0)],["Missed positive / avoided negative",fmt(d.positive,0)+" / "+fmt(d.negative,0)],["Newly admitted attempts",fmt(m.newly_admitted?.attempted,0)],["Recent 7d mean score",fmt(r.last_7_ist_days?.mean_score,1)],["Previous 7d mean score",fmt(r.previous_7_ist_days?.mean_score,1)],["Filtered vs baseline (7d)",label(r.comparison?.filtered_vs_baseline?.status)],["Filtered vs previous 7d",label(r.comparison?.filtered_vs_previous_week?.status)]]:[]);
+    const windows=loaded?[["Campaign",m],["Last 7 IST days",obj(r.last_7_ist_days)],["Previous 7 IST days",obj(r.previous_7_ist_days)]]:[];
+    rows("forwardShadowSummary",windows.flatMap(([name,w])=>["baseline","filtered"].map(k=>{const x=obj(w[k]);return [name+" · "+label(k),fmt(x.attempted,0),fmt(x.pending,0),fmt(x.complete,0),fmt(x.censored,0),fmt((x.rejected_unscored??0)+(x.rejected_below_threshold??0),0),pct(x.observed_target_rate),fmt(x.mean_net_points),fmt(x.total_net_points)]})));
+    rows("forwardShadowDays",loaded?arr(r.days).map(day=>{const b=obj(day.summary?.baseline),f=obj(day.summary?.filtered),x=obj(day.summary?.baseline_only_rejected);return [day.day,fmt(b.complete,0)+" / "+fmt(b.pending,0),fmt(f.complete,0)+" / "+fmt(f.pending,0),fmt(b.total_net_points),fmt(f.total_net_points),fmt(x.positive,0)+" / "+fmt(x.negative,0)]}):[]);
+    rows("forwardShadowRegimes",loaded?[...new Set([...Object.keys(obj(r.last_7_ist_days?.regime_counts)),...Object.keys(obj(r.previous_7_ist_days?.regime_counts))])].sort().map(k=>[label(k),fmt(r.last_7_ist_days?.regime_counts?.[k]??0,0),fmt(r.previous_7_ist_days?.regime_counts?.[k]??0,0)]):[]);
+    rows("forwardShadowRecent",loaded?arr(r.recent).map(x=>[istStamp(x.observed_ts),label(x.model),x.side,fmt(x.score,1),label(x.baseline),label(x.filtered),label(x.outcome),fmt(x.net_points)]):[]);
+}
+async function refreshForwardShadow(){
+    if(forwardShadowBusy)return;forwardShadowBusy=true;
+    try{renderForwardShadow(await get("/forward-shadow"))}catch{renderForwardShadow({status:"unavailable"})}
+    finally{forwardShadowBusy=false}
+}
 let shadowFilterBusy=false;
 function renderShadowFilter(r){
     const loaded=r.status==="ready",e=obj(r.evaluation),sel=obj(e.selection),h=obj(e.holdout_comparison),s=obj(r.settings);
@@ -491,7 +508,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -504,7 +521,7 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshForwardShadow();refreshOperations()});
 el("qualityPartition").addEventListener("change",renderQualityBuckets);
 el("qualityModel").addEventListener("change",renderQualityBuckets);
 el("feasibilitySize").addEventListener("change",renderFeasibilityGroups);
@@ -515,6 +532,6 @@ el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
-setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshOperations()}},30000);
+setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);

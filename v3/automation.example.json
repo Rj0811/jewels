@@ -10,6 +10,7 @@
     "historical_bootstrap": false
   },
   "paper": null,
+  "shadow": null,
   "dashboard_port": 8765,
   "monitor": {
     "config": "monitor.example.json",

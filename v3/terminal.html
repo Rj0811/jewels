@@ -110,6 +110,20 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Continuous forward shadow monitoring</h2><span id="forwardShadowState" class="pill">Not configured</span></div>
+      <p id="forwardShadowContext" class="muted">Configure an optional prospective shadow campaign.</p>
+      <dl id="forwardShadowFacts" class="facts"></dl>
+      <h3>Prospective outcome comparison</h3>
+      <div class="table-scroll"><table><thead><tr><th>Window / policy</th><th>Attempted</th><th>Pending</th><th>Complete</th><th>Censored</th><th>Rejected</th><th>Target rate</th><th>Mean net pts</th><th>Total net pts</th></tr></thead><tbody id="forwardShadowSummary"></tbody></table></div>
+      <h3>Recent IST signal days</h3>
+      <div class="table-scroll"><table><thead><tr><th>IST date</th><th>Baseline complete / pending</th><th>Filtered complete / pending</th><th>Baseline net pts</th><th>Filtered net pts</th><th>Missed positive / avoided negative</th></tr></thead><tbody id="forwardShadowDays"></tbody></table></div>
+      <h3>Recorded signal regime mix</h3>
+      <div class="table-scroll"><table><thead><tr><th>Regime</th><th>Last 7 IST days</th><th>Previous 7 IST days</th></tr></thead><tbody id="forwardShadowRegimes"></tbody></table></div>
+      <h3>Recent recorded decisions</h3>
+      <div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Score</th><th>Baseline</th><th>Filtered</th><th>Outcome</th><th>Net pts</th></tr></thead><tbody id="forwardShadowRecent"></tbody></table></div>
+      <p class="small">Starts prospectively at a new campaign checkpoint. A fixed reviewed threshold is applied before each policy's independent overlap embargo. Pending or censored observations carry no P&amp;L; completed quote simulations do not verify fills, profitability or live readiness. Recent days are grouped by candidate receipt date, not exit date.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Signal threshold · shadow comparison</h2><span id="shadowFilterState" class="pill">Not configured</span></div>
       <p id="shadowFilterContext" class="muted">Generate a saved offline score-threshold study.</p>
       <dl id="shadowFilterFacts" class="facts"></dl>
