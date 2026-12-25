@@ -12,6 +12,7 @@
   "paper": null,
   "shadow": null,
   "dashboard_port": 8765,
+  "dashboard_auth": "local_only",
   "monitor": {
     "config": "monitor.example.json",
     "interval_seconds": 60
@@ -24,6 +25,7 @@
   "research_pipeline": null,
   "system_qualification": null,
   "paper_acceptance": null,
+  "recovery": null,
   "observability": {"interval_seconds": 30},
   "daily_report": true,
   "telegram": false,

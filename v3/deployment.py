@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing
 import json
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -128,6 +129,31 @@ def maintenance(c,quick_check=False,verify_backups=False):
                 volumes=volumes,source_mutation_performed=False,execution_enabled=False,live_trading_ready=False)
 
 
+def rollback_plan(repo,target):
+    """Inspect an exact local revision; no checkout, reset, stop or DB mutation."""
+    require=re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",target)
+    if not require:
+        raise ValueError("provide an exact full Git commit SHA")
+    def git(*args):
+        result=subprocess.run(["git","--no-optional-locks","-C",str(repo),*args],
+                              check=True,capture_output=True,text=True,timeout=15)
+        return result.stdout.strip()
+    current=git("rev-parse","HEAD")
+    resolved=git("rev-parse","--verify",target+"^{commit}")
+    if resolved!=target:
+        raise ValueError("target is not the exact commit")
+    git("cat-file","-e",target+":v3/deployment.py")
+    dirty=bool(git("status","--porcelain","--untracked-files=no"))
+    return dict(mode="deployment_rollback_plan",status="blocked_dirty_tracked_files" if dirty else "manual_review_required",
+                current_commit=current,target_commit=target,tracked_changes=dirty,
+                steps=["Verify backup and isolated recovery drill before maintenance",
+                       "Stop launcher using current configuration; confirm clean shutdown and no unresolved paper exposure",
+                       "Preserve local configuration separately; verify target configuration compatibility",
+                       "Deploy target revision in a separate checkout and validate there before switching services",
+                       "Run preflight and regression tests on target; start only after explicit review"],
+                rollback_performed=False,production_mutated=False,execution_enabled=False)
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
@@ -139,11 +165,16 @@ def main(argv=None):
             s.add_argument("--quick-check",action="store_true");s.add_argument("--verify-backups",action="store_true")
         if action=="validate":
             s.add_argument("--plan",required=True);s.add_argument("--out",required=True)
+    s=sub.add_parser("rollback-plan");s.add_argument("--repo",default=str(BASE.parent));s.add_argument("--commit",required=True)
     s=sub.add_parser("accept");s.add_argument("--out",required=True);s.add_argument("--fixture-seconds",type=int,default=180);s.add_argument("--browser",action="store_true")
     a=p.parse_args(argv)
     try:
         if a.action=="install":
             result=install(a.venv)
+        elif a.action=="rollback-plan":
+            result=rollback_plan(a.repo,a.commit)
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return int(result["tracked_changes"])
         elif a.action=="accept":
             from release_validation import run
             result=run(a.out,a.fixture_seconds,a.browser)
@@ -183,7 +214,7 @@ def main(argv=None):
                 return int(result["status"]!="evaluated")
         print(json.dumps(result,indent=2,allow_nan=False))
         return 0
-    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,subprocess.CalledProcessError) as exc:
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
         p.error(str(exc))
 
 

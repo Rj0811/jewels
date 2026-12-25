@@ -282,6 +282,11 @@
       <section class="panel"><div class="panel-head"><h2>Process supervision</h2><span id="launcherState" class="pill">Not configured</span></div><p id="launcherContext" class="muted"></p><div class="table-scroll"><table><thead><tr><th>Service</th><th>Saved state</th><th>Launches</th><th>Exit code</th></tr></thead><tbody id="productionServices"></tbody></table></div></section>
       <section class="panel"><h2>Production evidence checklist</h2><div class="table-scroll"><table><thead><tr><th>Check</th><th>Evidence</th></tr></thead><tbody id="productionChecklist"></tbody></table></div><p class="small">Saved process status is not proof of feed health or permission to execute.</p></section>
     </div>
+    <section class="panel"><div class="panel-head"><h2>Dashboard access and disaster recovery</h2><span id="recoveryState" class="pill">Not run</span></div>
+      <dl id="securityFacts" class="facts"></dl><dl id="recoveryFacts" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>Journal</th><th>Recovery status</th><th>Backup time (IST)</th><th>Events</th><th>Last observed (IST)</th><th>Isolated copy verified</th></tr></thead><tbody id="recoveryRows"></tbody></table></div>
+      <p class="small">Authentication mode reflects this dashboard process; remote TLS and identity-aware access are not verified. Restore drills never replace active journals. Separate role snapshots are not synchronized.</p>
+    </section>
     <section class="panel"><div class="panel-head"><h2>Operational incidents</h2><span id="incidentState" class="pill">Not run</span></div>
       <p id="incidentContext" class="muted"></p><dl id="incidentFacts" class="facts"></dl>
       <div class="table-scroll"><table><thead><tr><th>Category / check</th><th>Severity</th><th>State</th><th>Opened / last failed</th><th>Evidence / recovery action</th></tr></thead><tbody id="incidentRows"></tbody></table></div>

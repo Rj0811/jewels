@@ -61,6 +61,8 @@ def services(c):
     if c["dashboard_port"]:
         cmd=command("api.py","--db",db,"--symbol",c["symbol"],"--port",c["dashboard_port"],"--production-dir",w,"--configuration-id",c["configuration_id"])
         cmd+=["--recording-db",str(c["recording"]["db"]),"--signal-cost-points",str(c["recording"]["cost_points"])]
+        if c.get("dashboard_auth")=="basic":
+            cmd+=["--require-auth"]
         if c["monitor"]:
             cmd+=["--operations-report",str(w/"operations.json")]
             if c["monitor"].get("bundle"):
@@ -110,7 +112,11 @@ class Child:
         handler=RotatingFileHandler(root/"logs"/(self.name+".log"),maxBytes=5*1024*1024,backupCount=3,encoding="utf-8")
         logger.addHandler(handler)
         try:
-            env={k:v for k,v in os.environ.items() if k not in ("JEWELS_TELEGRAM_BOT_TOKEN","JEWELS_TELEGRAM_CHAT_ID")}
+            from dashboard_security import ENV_KEYS
+            excluded={"JEWELS_TELEGRAM_BOT_TOKEN","JEWELS_TELEGRAM_CHAT_ID"}
+            if self.name!="dashboard" or "--require-auth" not in self.cmd:
+                excluded.update(ENV_KEYS)
+            env={k:v for k,v in os.environ.items() if k not in excluded}
             flags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0
             self.process=subprocess.Popen(self.cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,
                                           cwd=str(BASE),env=env,creationflags=flags,start_new_session=os.name!="nt")
@@ -184,7 +190,7 @@ def journal_available(path):
 
 def plan(c):
     return dict(mode="automation_plan",symbol=c["symbol"],services=services(c),paper_enabled=c["paper"] is not None,
-                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification","paper_acceptance")},
+                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification","paper_acceptance","recovery")},
                 daily_report=c["daily_report"],telegram=c["telegram"],shadow_enabled=c.get("shadow") is not None,execution_enabled=False,live_trading_ready=False)
 
 def supervise(c):
@@ -239,12 +245,13 @@ def supervise(c):
                                       ("research",c["research"]["interval_seconds"] if c["research"] else None),
                                       ("research-pipeline",c["research_pipeline"]["interval_seconds"] if c.get("research_pipeline") else None),
                                       ("system-qualification",c["system_qualification"]["interval_seconds"] if c.get("system_qualification") else None),
-                                      ("paper-acceptance",c["paper_acceptance"]["interval_seconds"] if c.get("paper_acceptance") else None)):
+                                      ("paper-acceptance",c["paper_acceptance"]["interval_seconds"] if c.get("paper_acceptance") else None),
+                                      ("recovery",c["recovery"]["interval_seconds"] if c.get("recovery") else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:
                         continue
                     if name=="daily" and (root/"daily"/(report_day(time.time())+".json")).exists():
                         continue
-                    if name!="paper-acceptance" and not journal_available(c["recording"]["db"]):
+                    if name not in ("paper-acceptance","recovery") and not journal_available(c["recording"]["db"]):
                         continue
                     last_attempt[name]=now
                     job=Child("job-"+name,command("automation_jobs.py","--config",c["source"],"--expected-config-id",c["configuration_id"],name),0)

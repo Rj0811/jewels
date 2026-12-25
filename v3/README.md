@@ -2166,3 +2166,111 @@ All metrics remain research/operational evidence only; execution stays
 disabled. Daily paper continuity also treats a persisted halted heartbeat
 or halted shutdown as durable halt evidence even if a dedicated halt
 marker was unavailable.
+
+### Dashboard access protection
+
+The dashboard still binds only to `127.0.0.1`. **Local-only mode is not
+authentication**: a publicly forwarded loopback port can expose all reports
+and ledger data. Do not expose the existing unauthenticated dashboard
+through a public URL. For remote access prefer a private SSH forward or an
+identity-protected HTTPS reverse proxy/tunnel. Quick Tunnels are intended
+for development, not production (see the Cloudflare Quick Tunnels docs).
+
+Enable the optional application password by adding the following top-level
+field to the existing local automation configuration:
+
+```json
+"dashboard_auth": "basic"
+```
+
+In the environment which starts the launcher, set the username and a strong,
+random 24–256 character printable ASCII password. Never commit them or put
+them into JSON, URL query strings, CLI arguments, screenshots or chat.
+For PowerShell, a prompt avoids typing the secret into shell history:
+
+```powershell
+$env:JEWELS_DASHBOARD_USERNAME = "operator"
+$env:JEWELS_DASHBOARD_PASSWORD = ([System.Net.NetworkCredential]::new("", (Read-Host "Dashboard password" -AsSecureString))).Password
+```
+
+On Bash, use `export JEWELS_DASHBOARD_USERNAME=operator` and
+`read -rsp 'Dashboard password: ' JEWELS_DASHBOARD_PASSWORD; echo; export JEWELS_DASHBOARD_PASSWORD`.
+Use your host's restricted secret/service environment for an unattended
+launcher. Restart deliberately from that environment. The dashboard refuses
+to start in protected mode without valid environment credentials; other
+recording services can continue. The current default is `"local_only"`
+for backward compatibility; changing the configuration is required to
+enable auth. For a standalone API use `--require-auth`.
+
+All existing GET routes, including assets, health and reports, require the
+same Basic credential when enabled. Credentials are not passed to recorder,
+monitor, or job children, and request targets are omitted from access logs.
+Browser Basic authentication is not transport encryption, MFA, a complete
+rate limiter, or identity-aware access control. Keep the port private,
+enforce HTTPS for remote clients at the approved proxy, and apply edge
+access controls/rate limits. Do not expose the raw dashboard HTTP port to
+the internet. The status panel reports the actual application auth mode
+and does not claim that the tunnel, VM firewall, TLS or upstream identity
+policy has been verified.
+
+### Disaster recovery and isolated restores
+
+Existing backups now verify the event count and first/last sequence before
+publication. Run a full-integrity and exact-byte restore drill against the
+most recently named managed backup per configured journal:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/disaster_recovery.py --config v3/automation.local.json drill
+```
+
+This requires an initialized launcher work directory and backups. It
+validates identity, manifest/hash, full SQLite integrity and event bounds,
+copies into temporary storage under the work volume, verifies the copy and
+removes only its own temporary files. It does not open any production
+journal for writing, change a supervisor halt, or start a new feed.
+An invalid latest backup blocks the drill; it never silently falls back.
+Missing, empty, too-old or damaged backups cannot pass. A saved verification
+may expire; the dashboard and `/disaster-recovery` expose the status.
+
+To automate drills, opt in to a finite daily job (requires the existing
+backup configuration, and enough free space for a temporary full copy):
+
+```json
+"recovery": {"interval_seconds": 86400, "max_backup_age_seconds": 172800}
+```
+
+The default is disabled to avoid unrequested extra disk I/O; the backup
+age above is an operator-reviewable engineering threshold. The job returns
+nonzero on any blocked drill. Manual drills and scheduled drills share a
+writer lease. Backup age is not a guaranteed recovery point objective.
+Separate role backups may be taken at different times.
+
+Export a selected verified recording backup into a **new** directory
+outside the production work directory:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/disaster_recovery.py --config v3/automation.local.json restore --role recording --out recovered-recording
+```
+
+Optionally provide the exact managed `--backup-name` for a deliberate older
+snapshot. No existing directory or production journal is overwritten.
+The exported SQLite file and restore manifest are suitable for offline
+inspection only. Keep the original journals and verified backups; never
+silently start paper trading from a restored ledger or reset a durable
+halt. Promoting a restored recording requires explicit maintenance,
+review of actual data loss/gaps, and matching configuration.
+
+To inspect an exact code rollback revision without changing the checkout:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/deployment.py rollback-plan --commit FULL_COMMIT_SHA
+```
+
+The command verifies the local revision and tracked working-tree status
+and returns a manual rollback checklist. It performs no checkout, reset,
+process stop or database replacement. Before any rollback, confirm a clean
+shutdown, preserve the verified journal and local configuration, rehearse
+the target in an isolated checkout, and assess configuration/schema
+compatibility. The actual VM, backup media, off-host replication,
+credential storage, recovery timing and remote access policies require
+operator-side verification.

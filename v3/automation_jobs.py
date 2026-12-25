@@ -25,7 +25,10 @@ def backup_one(source,dest,symbol,retain,now=None):
     now=time.time() if now is None else now
     if type(retain)!=int or retain<1 or not Path(source).is_file():
         raise ValueError("invalid backup input or source unavailable")
-    dest=Path(dest).resolve()
+    dest=Path(dest)
+    if dest.is_symlink() or dest.parent.is_symlink():
+        raise ValueError("backup destination must not follow symbolic links")
+    dest=dest.resolve()
     if Path(source).resolve().is_relative_to(dest):
         raise ValueError("backup destination contains source")
     dest.mkdir(parents=True,exist_ok=True)
@@ -36,8 +39,8 @@ def backup_one(source,dest,symbol,retain,now=None):
         with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True)) as con:
             if con.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:
                 raise ValueError("backup integrity failed")
-            count=con.execute("SELECT COUNT(*) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
-            if count!=meta["event_count"]:
+            bounds=con.execute("SELECT COUNT(*),MIN(seq),MAX(seq) FROM events WHERE symbol=?",(symbol,)).fetchone()
+            if bounds!=(meta["event_count"],meta["first_seq"],meta["last_seq"]):
                 raise ValueError("backup count mismatch")
         if digest(db)!=meta["sha256"]:
             raise ValueError("backup hash mismatch")
@@ -137,7 +140,7 @@ def run_daily(c,now=None):
     return dict(status="written",output=str(out),execution_enabled=False)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline","system-qualification","paper-acceptance"))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline","system-qualification","paper-acceptance","recovery"))
     a=p.parse_args()
     try:
         c=load(a.config)
@@ -149,6 +152,9 @@ def main():
         elif a.job=="system-qualification":
             from system_qualification import run
             result=run(c)
+        elif a.job=="recovery":
+            from disaster_recovery import publish
+            result=publish(c)
         elif a.job=="paper-acceptance":
             from paper_acceptance import publish
             if not (c["work_dir"]/"launcher.json").is_file():
@@ -162,6 +168,8 @@ def main():
         if a.job=="signal-daily" and result.get("status")=="partial_error":
             raise SystemExit(1)
         if a.job in ("research-pipeline","paper-acceptance") and result.get("status")=="failed":
+            raise SystemExit(1)
+        if a.job=="recovery" and result.get("status")!="passed":
             raise SystemExit(1)
         if a.job=="research" and result.get("status")=="research_error":
             raise SystemExit(1)

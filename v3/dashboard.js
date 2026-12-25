@@ -618,13 +618,21 @@ function renderObservability(r){
     rows("incidentDays",arr(r.days).map(d=>[d.day,fmt(d.total_checks,0),fmt(d.health_score,1)+"%",fmt(d.unknown_checks,0),
         Object.entries(obj(d.services)).map(([k,s])=>label(k)+": "+s.running+"/"+(s.running+s.not_running+s.unknown)).join(" · ")]));
 }
+function renderRecovery(r,s){
+    status("recoveryState",label(r.status??"unavailable"),r.status==="passed"?"good":r.status==="not_run"?"":"warn");
+    facts("securityFacts",[["Dashboard authentication",label(s.authentication??"unavailable")],["Bind",label(s.bind??"unavailable")],["Remote transport verified","No"]]);
+    facts("recoveryFacts",[["Last drill (IST)",istStamp(r.checked_at)],["Drill duration (s)",fmt(r.wall_seconds,2)],["Production journal changed","No"]]);
+    rows("recoveryRows",Object.entries(obj(r.roles)).map(([k,x])=>[label(k),label(x.status),istStamp(x.backup_created_at),
+        fmt(x.event_count,0),istStamp(x.last_observed),x.restored_copy_verified?"Yes":"No"]));
+}
 async function refreshProduction(){
     if(productionBusy)return;productionBusy=true;el("reloadProduction").disabled=true;
     try{
-        const [p,o]=await Promise.allSettled([get("/production"),get("/observability")]);
+        const [p,o,r,s]=await Promise.allSettled([get("/production"),get("/observability"),get("/disaster-recovery"),get("/security-status")]);
         renderProduction(p.status==="fulfilled"?p.value:{status:"unavailable"});
         renderObservability(o.status==="fulfilled"?o.value:{status:"unavailable"});
-    }catch{renderProduction({status:"unavailable"});renderObservability({status:"unavailable"})}
+        renderRecovery(r.status==="fulfilled"?r.value:{status:"unavailable"},s.status==="fulfilled"?s.value:{});
+    }catch{renderProduction({status:"unavailable"});renderObservability({status:"unavailable"});renderRecovery({status:"unavailable"},{})}
     finally{productionBusy=false;el("reloadProduction").disabled=false}
 }
 const istDate=v=>new Date(v+19800000).toISOString().slice(0,10);

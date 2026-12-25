@@ -61,6 +61,16 @@ def check(c):
             add(role.title()+" journal","pass","Existing event schema readable; full integrity not checked")
         except (OSError,sqlite3.Error):
             add(role.title()+" journal","blocked","Cannot read expected event schema")
+    if c.get("dashboard_port"):
+        if c.get("dashboard_auth")=="basic":
+            from dashboard_security import credentials
+            try:
+                credentials()
+                add("Dashboard access","pass","Authentication credential format present; HTTPS/private tunnel still required for remote use")
+            except ValueError:
+                add("Dashboard access","waiting","Protected dashboard will refuse to start without valid environment credentials; recording can continue")
+        else:
+            add("Dashboard access","unverified","Unauthenticated loopback only; do not forward to a public tunnel")
     if c["telegram"]:
         # Inspect only presence/format, never publish secret values or attempt delivery.
         from automation import telegram_credentials
