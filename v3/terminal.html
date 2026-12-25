@@ -110,6 +110,14 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Transaction cost and execution feasibility</h2><span id="feasibilityState" class="pill">Not configured</span></div>
+      <p id="feasibilityContext" class="muted">Generate a saved offline feasibility study.</p>
+      <div class="table-scroll"><table><thead><tr><th>Size (book units)</th><th>Signals</th><th>Entry filled</th><th>Completed</th><th>Entry depth fails</th><th>Exit depth fails</th><th>Mid gross pts</th><th>Spread pts</th><th>Depth slip pts</th><th>Fee pts</th><th>Net pts</th><th>Stress fee net pts</th><th>Paired Δ vs smallest</th></tr></thead><tbody id="feasibilityRows"></tbody></table></div>
+      <div class="panel-head"><h2>Cost breakdown by group</h2><label>Size <select id="feasibilitySize" aria-label="Feasibility size"></select></label><label>Group <select id="feasibilityGroup"><option value="models">Strategy</option><option value="regimes">Regime</option><option value="volatility">Volatility</option></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Group</th><th>Complete / total</th><th>Sample minimum</th><th>Mean fill gross</th><th>Mean taker fees</th><th>Mean taker net</th><th>Maker-fee-only net</th></tr></thead><tbody id="feasibilityGroups"></tbody></table></div>
+      <p class="small">Means use fully filled, resolved signals only. Paired differences use shared complete signals; unfilled or censored signals do not receive P&amp;L. Maker-fee-only is a fee counterfactual, not a limit order simulation. Independent overlapping opportunities; no live execution or verified liquidity.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Regime-specific parameter optimization</h2><span id="regimeOptState" class="pill">Not configured</span></div>
       <p id="regimeOptContext" class="muted">Generate a saved offline regime optimization report.</p>
       <dl id="regimeOptFacts" class="facts"></dl>

@@ -280,6 +280,26 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let feasibilityBusy=false,feasibilityReport={};
+function renderFeasibilityGroups(){
+    const size=arr(feasibilityReport.summary).find(x=>String(x.quantity)===el("feasibilitySize").value);
+    rows("feasibilityGroups",Object.entries(obj(size?.[el("feasibilityGroup").value])).map(([k,m])=>[label(k),fmt(m.complete,0)+" / "+fmt(m.total,0),sample(m.sample_minimum_met),fmt(m.mean_gross_fill_points),fmt(m.mean_taker_fee_points),fmt(m.mean_net_points),fmt(m.mean_maker_fee_only_net_points)]));
+}
+function renderFeasibility(r){
+    feasibilityReport=r;const ready=r.status==="ready",p=obj(r.settings?.plan);
+    status("feasibilityState",ready?(arr(r.summary).some(x=>x.overall?.sample_minimum_met)?"Sample minimum met":"Insufficient evidence"):label(r.status??"unavailable"),ready?"warn":"");
+    text("feasibilityContext",ready?stamp(r.settings.start)+" – "+stamp(r.settings.end)+" · taker "+fmt(p.taker_rate*100,5)+"% · stress "+fmt(p.stress_taker_rate*100,5)+"%"+" · snapshot only":"Generate execution-feasibility.json; no live changes.");
+    rows("feasibilityRows",arr(r.summary).map(x=>{const m=obj(x.overall),c=obj(m.statuses),pair=obj(x.paired_to_smallest);return [fmt(x.quantity),fmt(m.total,0),fmt(m.entry_filled,0),fmt(m.complete,0),fmt(c.entry_unfilled,0),fmt(c.exit_unfilled,0),fmt(m.mean_mid_gross_points),fmt(m.mean_spread_points),fmt(m.mean_depth_slippage_points),fmt(m.mean_taker_fee_points),fmt(m.mean_net_points),fmt(m.mean_stress_fee_net_points),fmt(pair.mean_net_delta_points)+" ("+fmt(pair.count,0)+")"]}));
+    const old=el("feasibilitySize").value;
+    el("feasibilitySize").replaceChildren(...arr(r.summary).map(x=>{const o=document.createElement("option");o.value=String(x.quantity);o.textContent=String(x.quantity);return o}));
+    if([...el("feasibilitySize").options].some(o=>o.value===old))el("feasibilitySize").value=old;
+    renderFeasibilityGroups();
+}
+async function refreshFeasibility(){
+    if(feasibilityBusy)return;feasibilityBusy=true;
+    try{renderFeasibility(await get("/execution-feasibility"))}catch{renderFeasibility({status:"unavailable"})}
+    finally{feasibilityBusy=false}
+}
 let regimeOptBusy=false,regimeOptReport={};
 function renderRegimeOptFold(){
     const f=arr(regimeOptReport.folds).find(x=>String(x.index)===el("regimeOptFold").value);
@@ -430,7 +450,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -443,7 +463,9 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshOperations()});
+el("feasibilitySize").addEventListener("change",renderFeasibilityGroups);
+el("feasibilityGroup").addEventListener("change",renderFeasibilityGroups);
 el("regimeOptFold").addEventListener("change",renderRegimeOptFold);
 el("sensitivityFold").addEventListener("change",renderSensitivityFold);
 el("regimePolicy").addEventListener("change",renderRegimes);

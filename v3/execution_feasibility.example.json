@@ -1,0 +1,12 @@
+{
+  "quantities": [1, 2, 5],
+  "maker_rate": null,
+  "taker_rate": null,
+  "stress_taker_rate": null,
+  "verified_linear_quote_settlement": false,
+  "verified_book_quantity_units": false,
+  "horizon_seconds": 3600,
+  "max_gap_seconds": 5,
+  "entry_latency_seconds": 0.25,
+  "min_complete": 30
+}

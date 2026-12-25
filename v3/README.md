@@ -1529,3 +1529,51 @@ trigger are replayed; a later appearance of a trigger first seen while that
 variant was not routed is not reconstructed. Missing context uses baseline.
 Holdout results compare the same window but not necessarily the same trades,
 and no live or paper trading parameters are modified.
+
+### Transaction cost and execution feasibility (offline)
+
+This independent study analyzes persisted recording-journal candidates, even
+when paper mode is disabled. It tests up to eight explicitly selected sizes
+in displayed book quantity units. Copy `execution_feasibility.example.json`
+to a local plan and supply verified decimal maker/taker fee rates (e.g. a
+hypothetical 0.05% is 0.0005), a stress taker fee at least as high as taker,
+and reviewed sizes. Confirm the product is linear and quote-settled and
+the order-book quantities are expressed in the same contract units. Only then
+set both verification flags to true. The example intentionally fails
+validation until these assumptions are supplied; it is not an exchange quote.
+
+```sh
+python v3/execution_feasibility.py --config v3/automation.local.json --plan v3/execution_feasibility.local.json --start START_EPOCH --end END_EPOCH
+```
+
+Choose an offline UTC epoch window up to 31 days (at most 1000 candidates;
+narrow the window if exceeded). Alternatively use `--db BACKUP.sqlite
+--symbol XAUTUSD --out NEW_REPORT.json`. The CLI pins a read-only SQLite
+transaction, checks database integrity, and never overwrites a report.
+The default report is `execution-feasibility.json` in the automation work
+directory. View Offline research → Transaction cost and execution feasibility,
+or use the standalone dashboard `--execution-feasibility-report` option.
+
+For every signal, the first valid post-receipt and latency book fixes the
+best-quote benchmark. Targets/stops are distance-rebased to that quote;
+the first subsequent book crossing a threshold or reaching the horizon is
+the common exit snapshot across sizes. Both sides walk displayed depth.
+Incomplete entry or exit depth is explicitly unfilled; resets, gaps, stale
+or unordered books and missing depth censor the path. No P&L is assigned
+to an unresolved simulation. The window end is exclusive. Context labels
+come only from a matching adjacent same-receipt intelligence record.
+
+For completed simulations: mid-to-mid gross minus spread and depth slippage
+equals snapshot fill gross; subtract price-proportional taker fees on both
+legs to obtain net points. Costs are per price unit for a verified linear
+quote-settled contract; no funding, taxes, rebates or other charges modeled.
+The maker-fee-only calculation changes rates on the *same taker fills*;
+it is not an estimate of passive order fills. The stress rate is a fee-only
+sensitivity, not an order-book stress test. Mean outcome metrics condition
+on complete simulations; the paired difference against the smallest size
+uses only common completed signals. Independent candidates may overlap and
+reuse displayed liquidity; results are not a portfolio equity curve.
+Snapshots cannot verify actual execution, queue priority, latency beyond
+the entry assumption, exit latency, fill availability, or market completeness.
+Do not infer live readiness from results. No runtime or execution
+configuration is changed.

@@ -28,7 +28,7 @@ def read_events(path,symbol,kind=None,limit=100):
     return [dict(seq=s,kind=k,exchange_ts=t,observed_ts=o,payload=json.loads(p))
             for s,k,t,o,p in reversed(rows)]
 
-def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None,recording_db=None,signal_cost_points=0,sensitivity_path=None,regime_optimization_path=None):
+def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path=None,qualification_manifest_sha=None,stress_path=None,optimization_path=None,operations_path=None,production_dir=None,configuration_id=None,recording_db=None,signal_cost_points=0,sensitivity_path=None,regime_optimization_path=None,execution_feasibility_path=None):
     report_paths=dict(report_paths or {})
     signal_db=recording_db or path
     class Handler(BaseHTTPRequestHandler):
@@ -84,6 +84,10 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 elif url.path=="/parameter-sensitivity":
                     from parameter_sensitivity import read_report
                     configured=sensitivity_path or (Path(production_dir)/"parameter-sensitivity.json" if production_dir else None)
+                    self.reply(200,read_report(configured,symbol))
+                elif url.path=="/execution-feasibility":
+                    from execution_feasibility import read_report
+                    configured=execution_feasibility_path or (Path(production_dir)/"execution-feasibility.json" if production_dir else None)
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/regime-optimization":
                     from regime_optimization import read_report
@@ -148,6 +152,7 @@ def main():
     p.add_argument("--production-dir",help="Optional configured automation work directory (read-only)")
     p.add_argument("--configuration-id",help="Expected automation configuration identity")
     p.add_argument("--operations-report",help="Optional saved forward operations monitor report")
+    p.add_argument("--execution-feasibility-report",help="Optional saved transaction-cost and depth feasibility report")
     p.add_argument("--regime-optimization-report",help="Optional saved regime-routed parameter research report")
     p.add_argument("--sensitivity-report",help="Optional saved entry-parameter sensitivity report")
     p.add_argument("--optimization-report",help="Optional saved exit walk-forward report")
@@ -174,7 +179,7 @@ def main():
             qualification_manifest_sha=digest(Path(a.report_dir)/"manifest.json")
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             p.error(str(exc))
-    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id,a.recording_db,a.signal_cost_points,a.sensitivity_report,a.regime_optimization_report)) as server:
+    with ThreadingHTTPServer(("127.0.0.1",a.port),handler(a.db,a.symbol,paths,a.readiness_report,a.qualification_report,qualification_manifest_sha,a.stress_report,a.optimization_report,a.operations_report,a.production_dir,a.configuration_id,a.recording_db,a.signal_cost_points,a.sensitivity_report,a.regime_optimization_report,a.execution_feasibility_report)) as server:
         server.serve_forever()
 if __name__=="__main__":
     main()
