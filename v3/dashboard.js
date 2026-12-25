@@ -280,6 +280,27 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let sensitivityBusy=false,sensitivityReport={};
+function renderSensitivityFold(){
+    const f=arr(sensitivityReport.folds).find(x=>String(x.index)===el("sensitivityFold").value),plan=obj(sensitivityReport.settings?.plan),variants={baseline:plan.baseline,...obj(plan.variants)};
+    rows("sensitivityVariants",Object.entries(obj(f?.development)).map(([k,v])=>{const p=obj(variants[k]),m=obj(v.metrics);return [label(k),fmt(p.target)+" / "+fmt(p.stop),pct(p.min_delta_fraction),pct(p.min_depth_imbalance),fmt(p.min_stack_count,0),fmt(p.max_event_age,0),fmt(m.complete,0)+" / "+fmt(m.censored,0),fmt(m.mean_net_points),label(v.status)]}),"No development comparison");
+}
+function renderSensitivity(r){
+    sensitivityReport=r;const loaded=r.status==="ready",s=obj(r.summary),p=obj(r.settings?.plan);
+    status("sensitivityState",loaded?(s.all_paired_evaluated?"Paired holdouts available":"Partial evidence"):label(r.status??"unavailable"),loaded?(s.all_paired_evaluated?"good":"warn"):"");
+    text("sensitivityContext",loaded?"Prespecified replay · outcome cost "+fmt(p.outcome_cost_points)+" pts · selection cost "+fmt(p.selection_cost_points)+" pts":"Generate a saved parameter-sensitivity.json report; no live changes.");
+    facts("sensitivityFacts",loaded?[["Paired / planned folds",fmt(s.paired_folds,0)+" / "+fmt(s.planned_folds,0)],["Variant selections",fmt(s.variants_selected,0)],["Incomplete-training fallbacks",fmt(s.baseline_fallbacks,0)],["No selection",fmt(s.no_selection_folds,0)],["Mean fold holdout Δ points (all folds)",fmt(s.mean_fold_holdout_delta_points)],["Deterioration warnings",fmt(s.deterioration_warnings,0)]]:[]);
+    rows("sensitivityFolds",arr(r.folds).map(f=>[fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),label(f.selection?.selected??"none"),arr(f.selection?.near_best).map(label).join(", ")||"—",fmt(f.holdout_selected?.metrics?.complete,0),fmt(f.holdout_baseline?.metrics?.complete,0),fmt(f.holdout_delta?.mean_net_points),f.deterioration_warning?"Yes":f.holdout_delta?"No":"Insufficient"]));
+    const old=el("sensitivityFold").value;
+    el("sensitivityFold").replaceChildren(...arr(r.folds).map(f=>{const o=document.createElement("option");o.value=String(f.index);o.textContent="Fold "+f.index;return o}));
+    if([...el("sensitivityFold").options].some(o=>o.value===old))el("sensitivityFold").value=old;
+    renderSensitivityFold();
+}
+async function refreshSensitivity(){
+    if(sensitivityBusy)return;sensitivityBusy=true;
+    try{renderSensitivity(await get("/parameter-sensitivity"))}catch{renderSensitivity({status:"unavailable"})}
+    finally{sensitivityBusy=false}
+}
 let optimizationBusy=false;
 function renderOptimization(r){
     const loaded=r.status==="ready",s=obj(r.summary);
@@ -385,7 +406,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -398,7 +419,8 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshOperations()});
+el("sensitivityFold").addEventListener("change",renderSensitivityFold);
 el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);

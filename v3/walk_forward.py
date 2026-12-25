@@ -140,15 +140,8 @@ def _evaluate_window(segments,start,end,*,horizon,max_gap,cost_points,embargo,mi
     return summary,rows,opportunities,observations
 
 
-def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_points,
-                      horizon=3600,max_gap=5,min_samples=100,calibrate=False,
-                      calibration_max_censor_rate=.10,calibration_min_folds=3):
-    """Evaluate a fixed policy. Inputs contain deduplicated candidates and quotes
-    from causal replay; separate segments must never be joined for outcomes.
-    """
-    count,embargo=_settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
-    if calibrate:
-        calibration.check_settings(min_samples,calibration_max_censor_rate,calibration_min_folds)
+def _prepare_segments(segments):
+    """Validate and index causal segments for repeated chronological windows."""
     segments=list(segments)
     prepared=[]
     tracked=bool(segments) and all("regime_observations" in s for s in segments)
@@ -179,6 +172,19 @@ def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_point
     prepared.sort(key=lambda s:s["first_observed"])
     if any(a["last_observed"]>b["first_observed"] for a,b in zip(prepared,prepared[1:])):
         raise ValueError("overlapping segments")
+    return prepared,tracked
+
+
+def evaluate_segments(segments,*,start,end,train_seconds,test_seconds,cost_points,
+                      horizon=3600,max_gap=5,min_samples=100,calibrate=False,
+                      calibration_max_censor_rate=.10,calibration_min_folds=3):
+    """Evaluate a fixed policy. Inputs contain deduplicated candidates and quotes
+    from causal replay; separate segments must never be joined for outcomes.
+    """
+    count,embargo=_settings(start,end,train_seconds,test_seconds,horizon,max_gap,cost_points,min_samples)
+    if calibrate:
+        calibration.check_settings(min_samples,calibration_max_censor_rate,calibration_min_folds)
+    prepared,tracked=_prepare_segments(segments)
     folds=[]
     pooled=[]
     forecasts=[]

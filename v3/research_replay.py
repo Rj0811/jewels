@@ -19,8 +19,10 @@ def replay(path,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=Fa
         return replay_connection(db,symbol,tick,cadence=cadence,cutoff=cutoff,
                                  cost_points=cost_points,segments=segments)
 
-def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None):
+def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,segments=False,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None,parameter_variants=None):
     """Generate causal candidates using the caller's pinned read transaction."""
+    if parameter_variants is not None and comparisons:
+        raise ValueError("parameter study and ablation must be separate")
     if rejection_tracking and not comparisons:
         raise ValueError("rejection tracking requires offline comparisons")
     if not math.isfinite(tick) or tick<=0:
@@ -35,7 +37,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
     if not segments:
         if not quality["basic_quality_check"]:
             return dict(eligible=False,audit=quality,execution_enabled=False)
-        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings)
+        return _replay_range(db,symbol,tick,quality,0,None,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings,parameter_variants=parameter_variants)
 
     # Reset boundaries are explicit journal events, never inferred from gaps.
     # Do not waive any other integrity failure, even between segments.
@@ -54,7 +56,7 @@ def replay_connection(db,symbol,tick,*,cadence=5,cutoff=None,cost_points=None,se
         q=audit_connection(db,symbol,start_seq=start,end_seq=end-1,segment=True)
         segment=dict(start_seq=start,end_seq=end-1,eligible=False,audit=q,execution_enabled=False)
         if q["basic_quality_check"]:
-            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings))
+            segment.update(_replay_range(db,symbol,tick,q,start,end-1,cadence,cutoff,cost_points,comparisons=comparisons,regime_tracking=regime_tracking,rejection_tracking=rejection_tracking,strategy_settings=strategy_settings,parameter_variants=parameter_variants))
         result["segments"].append(segment)
     result["eligible"]=any(s["eligible"] for s in result["segments"])
     result["eligible_segments"]=sum(s["eligible"] for s in result["segments"])
@@ -69,7 +71,7 @@ def _events(db,symbol,start,end):
         yield dict(seq=seq,symbol=symbol,kind=kind,exchange_ts=ets,observed_ts=ots,
                    source_id=sid,payload=json.loads(raw),schema_version=version)
 
-def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None):
+def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,comparisons=False,regime_tracking=False,rejection_tracking=False,strategy_settings=None,parameter_variants=None):
     evaluation_events=[]
     pipeline=Pipeline(symbol,tick,**(strategy_settings or {}))
     reasons=Counter()
@@ -89,6 +91,9 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
         from research_policies import ABLATIONS
         rejection_observations=[]
         missed={name:[] for name in ABLATIONS}
+    if parameter_variants is not None:
+        parameter_candidates={name:[] for name in parameter_variants}
+        parameter_seen={name:set() for name in parameter_variants}
     for event in _events(db,symbol,start,end):
         if event["kind"] not in ("trade","book","quote","bar","feed_reset"):
             continue
@@ -106,7 +111,8 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
         if last is not None and now-last<cadence:
             continue
         last=now
-        snapshot=pipeline.research_snapshot() if comparisons else pipeline.snapshot()
+        snapshot=(pipeline.parameter_snapshot(parameter_variants) if parameter_variants is not None
+                  else pipeline.research_snapshot() if comparisons else pipeline.snapshot())
         snapshots+=1
         # On offline tracked snapshots, closed candles can establish a regime
         # even when the trade profile is still warming up. Never create a signal.
@@ -123,6 +129,14 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
                 readiness[key]+=int(value)
         for reason in snapshot.get("reasons",[]) or [snapshot.get("reason","unspecified")]:
             reasons[str(reason)]+=1
+        if parameter_variants is not None:
+            for name,c in snapshot.get("parameter_candidates",{}).items():
+                if c is None:
+                    continue
+                key=(c["model"],c["side"],c["trigger_ts"])
+                if key not in parameter_seen[name]:
+                    parameter_seen[name].add(key)
+                    parameter_candidates[name].append(dict(c,regime_context=dict(context)))
         candidate=snapshot.get("candidate")
         if rejection_tracking:
             alt_candidates=snapshot.get("comparison_candidates",{})
@@ -164,6 +178,8 @@ def _replay_range(db,symbol,tick,quality,start,end,cadence,cutoff,cost_points,*,
     if rejection_tracking:
         report["rejection_observations"]=rejection_observations
         report["missed_candidates"]=missed
+    if parameter_variants is not None:
+        report["parameter_candidates"]=parameter_candidates
     if cutoff is not None:
         report['evaluation']=validate(evaluation_events,cutoff=cutoff,cost_points=cost_points)
     return report

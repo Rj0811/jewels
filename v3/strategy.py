@@ -13,7 +13,7 @@ def evaluate(*, now, quote, regime, structure, flow, evidence, auction,
 def _evaluate(*, now, quote, regime, structure, flow, evidence, auction,
               liquidity, previous_regime=None, alignment="unknown",
               target=10.0, stop=5.0, max_spread=1.0, max_event_age=300, cost_points=0.0,
-              omit=None):
+              omit=None, min_delta_fraction=.2, min_depth_imbalance=0, min_stack_count=1):
     out={"decision":"WAIT","candidate":None,"probability":None,"reasons":[]}
     def wait(reason):
         out["reasons"].append(reason)
@@ -22,6 +22,9 @@ def _evaluate(*, now, quote, regime, structure, flow, evidence, auction,
         raise ValueError("invalid configuration")
     if not math.isfinite(cost_points) or cost_points<0:
         raise ValueError("invalid cost")
+    if (not all(math.isfinite(v) and 0<=v<=1 for v in (min_delta_fraction,min_depth_imbalance))
+            or type(min_stack_count)!=int or min_stack_count<1):
+        raise ValueError("invalid research confirmation thresholds")
     try:
         bid,ask,ts=(quote[k] for k in ("bid","ask","ts"))
         if not all(math.isfinite(x) for x in (now,bid,ask,ts)) or not 0<bid<=ask or not 0<=now-ts<=5 or ask-bid>max_spread:
@@ -42,10 +45,10 @@ def _evaluate(*, now, quote, regime, structure, flow, evidence, auction,
         depth=liquidity["imbalance"]
         if delta is None or depth is None or not all(math.isfinite(x) for x in (delta,depth)):
             return wait("order flow or depth disagreement")
-        if (omit!="no_orderflow_confirmation" and sign*delta<.2) or (omit!="no_liquidity_confirmation" and sign*depth<0):
+        if (omit!="no_orderflow_confirmation" and sign*delta<min_delta_fraction) or (omit!="no_liquidity_confirmation" and sign*depth<min_depth_imbalance):
             return wait("order flow or depth disagreement")
         stacks=flow["buy_stacks" if sign==1 else "sell_stacks"]
-        if omit!="no_orderflow_confirmation" and not stacks:
+        if omit!="no_orderflow_confirmation" and (not stacks or (min_stack_count>1 and len(stacks)<min_stack_count)):
             return wait("no stacked imbalance")
         events=[e for e in structure["events"] if 0<=now-e["ts"]<=max_event_age]
         breaks=[e for e in events if e["kind"] in ("BOS","MSS_candidate","initial_break")]

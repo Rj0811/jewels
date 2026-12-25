@@ -1,0 +1,81 @@
+{
+  "baseline": {
+    "target": 10,
+    "stop": 4,
+    "min_delta_fraction": 0.2,
+    "min_depth_imbalance": 0,
+    "min_stack_count": 1,
+    "max_event_age": 300
+  },
+  "variants": {
+    "target_12": {
+      "target": 12,
+      "stop": 4,
+      "min_delta_fraction": 0.2,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 1,
+      "max_event_age": 300
+    },
+    "stop_3_5": {
+      "target": 10,
+      "stop": 3.5,
+      "min_delta_fraction": 0.2,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 1,
+      "max_event_age": 300
+    },
+    "delta_10pct": {
+      "target": 10,
+      "stop": 4,
+      "min_delta_fraction": 0.1,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 1,
+      "max_event_age": 300
+    },
+    "delta_30pct": {
+      "target": 10,
+      "stop": 4,
+      "min_delta_fraction": 0.3,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 1,
+      "max_event_age": 300
+    },
+    "depth_10pct": {
+      "target": 10,
+      "stop": 4,
+      "min_delta_fraction": 0.2,
+      "min_depth_imbalance": 0.1,
+      "min_stack_count": 1,
+      "max_event_age": 300
+    },
+    "two_stacks": {
+      "target": 10,
+      "stop": 4,
+      "min_delta_fraction": 0.2,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 2,
+      "max_event_age": 300
+    },
+    "break_age_180s": {
+      "target": 10,
+      "stop": 4,
+      "min_delta_fraction": 0.2,
+      "min_depth_imbalance": 0,
+      "min_stack_count": 1,
+      "max_event_age": 180
+    }
+  },
+  "selection_cost_points": 0,
+  "outcome_cost_points": 0,
+  "train_seconds": 86400,
+  "test_seconds": 43200,
+  "horizon": 3600,
+  "max_gap": 5,
+  "cadence": 5,
+  "min_train_complete": 30,
+  "min_test_complete": 10,
+  "max_censor_rate": 0.1,
+  "min_span_fraction": 0.95,
+  "min_improvement_points": 0.1,
+  "near_best_points": 0.2
+}

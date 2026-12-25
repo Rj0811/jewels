@@ -1447,3 +1447,54 @@ to display saved diagnostics; the live recording service does not run
 ablation analysis. Computation may be expensive on long journals, so run on
 a recording backup or during a scheduled offline research pass. Existing
 execution and qualification gates are unchanged.
+
+### Prespecified strategy parameter sensitivity (offline)
+
+The standalone `parameter_sensitivity.py` study compares up to 12 explicitly
+declared parameter variants to a baseline. It calculates shared causal market
+features once per sampling snapshot, deduplicates triggers independently per
+variant and reset segment, and retains the existing freshness, readiness,
+structure/auction, stacked-imbalance and net reward/risk gates. The only
+research knobs are target and stop distances, directional delta/depth minimums,
+number of stacked-imbalance groups (at least one), and aligned-break age
+(at most 300 seconds). The public runtime selector and automation config
+do not expose these knobs.
+
+Copy and review `parameter_sensitivity.example.json`. It is an illustrative
+10/4 baseline with one-factor variants and explicit cost, sample, censor,
+span, development and holdout criteria, **not** an optimized recommendation.
+Use a prespecified UTC epoch analysis window of at most 31 days (1–24 complete
+holdouts), with enough data and a selection cost matching the recording
+configuration. The baseline must match the native recording settings when
+using the automation config. The outcome cost is a distinct modeled expense.
+
+From the repository root (substitute real UTC epoch seconds):
+
+```sh
+python v3/parameter_sensitivity.py --config v3/automation.local.json --plan v3/parameter_sensitivity.example.json --start START_EPOCH --end END_EPOCH
+```
+
+Run on a backup when possible, using `--db RECORDING_BACKUP.sqlite --symbol
+XAUTUSD --tick VERIFIED_TICK --out NEW_REPORT.json` instead of `--config`.
+Replay audits the entire input journal and may be expensive for long
+recordings. Only observed reset boundaries are used; other global audit
+issues block research. No replay runs in the dashboard server.
+
+The default config-mode output is the existing automation work directory's
+`parameter-sensitivity.json`; it is never overwritten. For another study,
+choose a new `--out` file. The supervised dashboard automatically reads the
+default report; a standalone API can read a different file via
+`--sensitivity-report NEW_REPORT.json`. View **Offline research →
+Entry-parameter sensitivity** after refreshing the updated dashboard.
+
+The comparison ranks only development mean net points among variants meeting
+the specified minimum completion count and maximum censor rate. A positive
+variant score and minimum improvement are required to move from baseline;
+incomplete development comparisons fall back to an eligible baseline, and
+an unavailable baseline means no selection. Only baseline and the frozen
+selection are evaluated in each holdout. Quote outcome paths exclude
+boundary-crossing and overlapping opportunities and cannot cross resets.
+Missing/partial folds are explicit; observed span does not establish complete
+market coverage. Holdout differences are unpaired descriptive estimates,
+not portfolio returns or proof of a trading edge. The study does not change
+live settings, schedule trading, or grant execution qualification.

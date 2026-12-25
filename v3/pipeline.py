@@ -87,7 +87,14 @@ class Pipeline:
         """Offline alternatives; never consumed by the runtime's snapshot method."""
         return self._snapshot(comparisons=True)
 
-    def _snapshot(self,*,comparisons=False):
+    def parameter_snapshot(self,variants):
+        """Offline-only shared feature calculation; no runtime variant knobs."""
+        allowed={"target","stop","cost_points","min_delta_fraction","min_depth_imbalance","min_stack_count","max_event_age"}
+        if not isinstance(variants,dict) or not variants or any(set(settings)-allowed for settings in variants.values()):
+            raise ValueError("invalid offline parameter keys")
+        return self._snapshot(parameter_variants=variants)
+
+    def _snapshot(self,*,comparisons=False,parameter_variants=None):
         now=self.now
         base=self.engine.snapshot(now)
         result={"symbol":self.symbol,"observed_ts":now,"market":base,
@@ -127,6 +134,15 @@ class Pipeline:
         if comparisons:
             from research_policies import compare
             result["comparison_candidates"]=compare(higher_structure=higher,regime_bar_ts=self.last_regime_bar,**args)
+        if parameter_variants is not None:
+            from strategy import _evaluate
+            parameter_candidates={}
+            for name,settings in parameter_variants.items():
+                alt=_evaluate(**dict(args,**settings))["candidate"]
+                if alt is not None:
+                    alt["observed_ts"]=now
+                parameter_candidates[name]=alt
+            result["parameter_candidates"]=parameter_candidates
         if decision["candidate"]:
             decision["candidate"]["observed_ts"]=now
         result["readiness"].update(regime_ready=r["regime"]!="unknown",structure_ready=bool(s.get("ready")),higher_structure_ready=bool(higher.get("ready")),evidence_ready=bool(e.get("ready")),liquidity_fresh=bool(l.get("fresh")))
