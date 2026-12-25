@@ -283,6 +283,21 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let paperReviewBusy=false;
+async function refreshPaperReview(){
+    if(paperReviewBusy)return;paperReviewBusy=true;
+    try{
+        const r=await get("/paper-execution-review"), m=obj(r.metrics), c=obj(r.counts);
+        status("paperReviewState",label(r.status),r.status==="manual_review_eligible"?"good":"warn");
+        facts("paperReviewFacts",[["Supervisor",label(r.supervisor?.status??"not supervised")],["Simulated entries",fmt(c.paper_entry??0,0)],
+            ["Closed simulations",fmt(c.paper_exit??0,0)],["Partial exit events",fmt(c.paper_partial_exit??0,0)],
+            ["Open quantity",fmt(m.open_quantity,4)],["Reconciled net",fmt(m.realized_net_account_units,4)],
+            ["Maximum quote age (s)",fmt(m.maximum_quote_age_seconds,3)],["Maximum entry wait (s)",fmt(m.max_simulated_entry_wait_seconds,3)],
+            ["Maximum exit wait (s)",fmt(m.max_simulated_exit_wait_seconds,3)],["Maximum snapshot slippage",fmt(m.max_snapshot_slippage_points,4)]]);
+        rows("paperReviewIssues",[...arr(r.issues).map(x=>[x,"Blocked"]),...Object.entries(obj(r.missing_evidence)).map(([k,v])=>[label(k),v])]);
+    }catch{status("paperReviewState","Unavailable","warn");facts("paperReviewFacts",[]);rows("paperReviewIssues",[])}
+    finally{paperReviewBusy=false}
+}
 let systemQualBusy=false,systemQualReport={};
 function renderSystemQualGates(){
     const stage=obj(systemQualReport.stages?.[el("systemQualStage").value]);
@@ -631,7 +646,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -644,7 +659,7 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()});
 el("systemQualStage").addEventListener("change",renderSystemQualGates);
 el("portfolioScenario").addEventListener("change",renderPortfolioDetails);
 el("allocationFold").addEventListener("change",renderAllocationFold);
@@ -661,6 +676,6 @@ el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
-setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshForwardShadow();refreshOperations()}},30000);
+setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);

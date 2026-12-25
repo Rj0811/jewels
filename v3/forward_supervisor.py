@@ -91,6 +91,9 @@ class ForwardSupervisor:
             event_calendar_id=self.settings.get("event_calendar_id"),
             **{k:self.settings[k] for k in ("tick","target","stop","entry_latency_seconds","max_book_gap")})
         self._write("paper_session_start",now,configuration_id=self.config_id,experiment_id=comparable,
+                    execution_model=dict(spec=self.paper.spec,initial=self.paper.initial,
+                        tick=self.settings["tick"],entry_latency_seconds=self.settings["entry_latency_seconds"],
+                        exit_latency_seconds=self.paper.exit_latency_seconds),
                     max_book_gap=self.max_gap,daily_objective_points=self.paper.limits.daily_profit_points,prior_session=self.prior["session_id"] if self.prior else None,
                     prior_session_unclosed=bool(self.prior and not self.prior_ended),
                     recovered_open_position=bool(self.paper.position))

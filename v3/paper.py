@@ -180,6 +180,9 @@ class Paper:
                quantity=decision["quantity"],ts=now,point_value=self.spec["point_value"],
                cost_per_unit=spec["cost_per_unit"],linear_fee_rate=self.linear_fee_rate,slippage_points=self.slippage_points)
         p.update(self._entry_extras(p))
+        if "entry_queued_ts" in candidate and "entry_ready_ts" in candidate:
+            p.update(entry_queued_ts=candidate["entry_queued_ts"],entry_ready_ts=candidate["entry_ready_ts"],
+                     candidate_observed_ts=candidate["observed_ts"])
         self.j.append(self.symbol,"paper_entry",quote["ts"],p,observed_ts=now,source_id=ident)
         self.position=p
         self.used.add(ident)

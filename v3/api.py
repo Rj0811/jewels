@@ -85,6 +85,9 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                     from parameter_sensitivity import read_report
                     configured=sensitivity_path or (Path(production_dir)/"parameter-sensitivity.json" if production_dir else None)
                     self.reply(200,read_report(configured,symbol))
+                elif url.path=="/paper-execution-review":
+                    from paper_execution_review import review
+                    self.reply(200,review(path,symbol))
                 elif url.path=="/system-qualification":
                     from system_qualification import evaluate
                     if system_qualification_config is None:

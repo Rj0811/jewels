@@ -2012,3 +2012,39 @@ means eligible for **manual paper review only**, never paper readiness or
 execution authorization. The dashboard reevaluates on each refresh and
 can revert from pass to disqualified or waiting. No historical pass is
 latched, and the saved evaluation is a snapshot, not authority.
+
+### Paper execution reconciliation (read-only)
+
+The research dashboard includes a **Paper execution reconciliation** panel
+and GET `/paper-execution-review`. When the existing launcher is in research-only
+mode, the recording journal has no supervised paper evidence and the panel
+waits. If paper mode has already been separately configured and approved, the
+dashboard uses that existing journal; this feature does not enable it.
+
+Run the same check on an existing journal without starting services:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/paper_execution_review.py --db PATH_TO_PAPER_JOURNAL.sqlite --symbol XAUTUSD
+```
+
+The reviewer reads one SQLite snapshot, verifies source book matching,
+recomputes snapshot fills, checks configured tick and quantity step, verifies
+entry and exit latency assumptions, reconciles partial exit leg quantities,
+recalculates realized costs and P&L, and compares recovered positions against
+the supervisor's recorded state. New sessions include the modeled contract
+assumptions and new entries include queue/ready timestamps. Old journals without
+those fields cannot satisfy the evidence check; no historical fields are
+invented. The configured point value and size constraints remain operator
+assumptions, not independent exchange contract certification.
+
+Blocking issues include inconsistent fills, risk approvals, exit triggers,
+quantity or P&L, interrupted exposure, halted supervision and stale heartbeats.
+Unresolved positions, missing timing evidence, fewer than 20 closed simulations
+or no partial exit example remain insufficient. These deliberately conservative
+minimums are engineering review criteria, not profitability or statistical
+significance thresholds. A manual review result never authorizes orders.
+Quote age and simulated queue/exit wait are not network latency; snapshot
+slippage excludes queue position, hidden depth, exchange acknowledgement and
+actual fill uncertainty. Account equity is realized only, not mark-to-market.
+The result does not establish feed completeness, actual exchange reconciliation,
+or live execution readiness.

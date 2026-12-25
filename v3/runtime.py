@@ -355,7 +355,7 @@ class Runtime:
                                     self.emit("candidate",candidate["trigger_ts"],candidate,now)
                                     self.recorded_candidates.add(ident)
                                 if calendar_risk["entry_allowed"] and self.paper and not self.paper.position and self.pending_entry is None and ident not in self.paper.used and self.last_book is not None and 0<=now-self.last_book_receipt<=5 and (self.supervisor is None or self.supervisor.can_queue(ident,now)):
-                                    self.pending_entry=(dict(candidate),now+self.entry_latency_seconds)
+                                    self.pending_entry=(dict(candidate,entry_queued_ts=now,entry_ready_ts=now+self.entry_latency_seconds),now+self.entry_latency_seconds)
                                     snapshot["risk"]={"allowed":False,"reason":"pending simulated entry latency"}
                             if self.paper:
                                 snapshot["paper_position"]=self.paper.position
