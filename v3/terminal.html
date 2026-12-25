@@ -110,6 +110,20 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Portfolio risk · scenario simulation</h2><span id="portfolioState" class="pill">Not configured</span></div>
+      <p id="portfolioContext" class="muted">Generate a saved portfolio risk study.</p>
+      <div class="table-scroll"><table><thead><tr><th>Scenario</th><th>Complete / censored</th><th>Final equity</th><th>Return</th><th>Closed drawdown</th><th>Mean R</th><th>Evidence</th><th>Halt</th></tr></thead><tbody id="portfolioScenarios"></tbody></table></div>
+      <div class="panel-head"><h3>Scenario details</h3><label>Scenario <select id="portfolioScenario" aria-label="Portfolio scenario"></select></label></div>
+      <dl id="portfolioFacts" class="facts"></dl>
+      <h3>Known realized equity · settlement sequence</h3><canvas id="portfolioCurve" width="900" height="220" role="img" aria-label="Simulated known realized equity curve"></canvas>
+      <h3>IST candidate days</h3>
+      <div class="table-scroll"><table><thead><tr><th>Date IST</th><th>Start known equity</th><th>Admitted</th><th>Complete</th><th>Censored</th><th>Realized net units</th><th>Last known equity</th></tr></thead><tbody id="portfolioDays"></tbody></table></div>
+      <h3>Decision counts</h3><dl id="portfolioDecisions" class="facts"></dl>
+      <h3>Strategy attribution</h3>
+      <div class="table-scroll"><table><thead><tr><th>Model</th><th>Admitted</th><th>Complete</th><th>Censored</th><th>Realized net units</th></tr></thead><tbody id="portfolioModels"></tbody></table></div>
+      <p class="small">Fixed hypothetical scenarios, not optimized settings. Linear reference-price risk and notional estimates; one shared slot until the outcome deadline, no cross-IST-day exposure. A censored outcome halts that scenario, leaving final equity unknown. Closed-equity drawdown excludes intratrade mark-to-market and estimated limits can be exceeded by observed gaps. No execution, capital verification or fill simulation.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Strategy allocation · rolling research</h2><span id="allocationState" class="pill">Not configured</span></div>
       <p id="allocationContext" class="muted">Generate a saved strategy allocation study.</p>
       <dl id="allocationFacts" class="facts"></dl>

@@ -283,6 +283,36 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let portfolioBusy=false,portfolioReport={};
+function renderPortfolioDetails(){
+    const name=el("portfolioScenario").value,v=obj(portfolioReport.evaluation?.scenarios?.[name]),m=obj(v.metrics),l=obj(portfolioReport.plan?.scenarios?.[name]);
+    facts("portfolioFacts",Object.keys(m).length?[["Initial / last known equity",fmt(m.initial_equity)+" / "+fmt(m.last_known_equity)],["Risk / daily / drawdown budget",pct(l.risk_fraction)+" / "+pct(l.daily_loss_fraction)+" / "+pct(l.drawdown_fraction)],["Reference notional cap",pct(l.max_notional_fraction)],["Realized net units",fmt(m.realized_net_units)],["Closed drawdown units",fmt(m.max_closed_drawdown_units)],["Return / closed drawdown",fmt(m.return_to_closed_drawdown)],["Profit factor",fmt(m.profit_factor)],["Max daily losing streak",fmt(m.max_daily_loss_streak,0)],["Risk / daily / drawdown overruns",fmt(m.risk_overruns,0)+" / "+fmt(m.daily_loss_overruns,0)+" / "+fmt(m.drawdown_overruns,0)],["Outcome chain resolved",m.outcome_chain_resolved?"Yes":"No"],["Halted",m.halt_reason?label(m.halt_reason)+" · "+stamp(m.halt_ts):"No"]]:[]);
+    rows("portfolioDays",arr(v.days).map(d=>[d.day,fmt(d.start_known_equity),fmt(d.admitted,0),fmt(d.complete,0),fmt(d.censored,0),fmt(d.net_units),fmt(d.last_known_equity)]));
+    facts("portfolioDecisions",Object.entries(obj(m.decision_counts)).map(([k,n])=>[label(k),fmt(n,0)]));
+    rows("portfolioModels",Object.entries(obj(v.models)).map(([k,n])=>[label(k),fmt(n.admitted,0),fmt(n.complete,0),fmt(n.censored,0),fmt(n.realized_net_units)]));
+    const vals=arr(v.equity_curve).filter(a=>finite(a.equity)).map(a=>a.equity);
+    if(vals.length<2){emptyCanvas("portfolioCurve","No completed simulated outcomes");return}
+    const c=el("portfolioCurve"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+    const lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.05,Math.abs(hi)*.0001,.001);
+    const {left,right,bottom,y}=axes(c,x,lo-pad,hi+pad);x.strokeStyle=palette.green;x.lineWidth=2;x.beginPath();
+    vals.forEach((v,i)=>{const a=left+i*(right-left)/(vals.length-1);if(i)x.lineTo(a,y(v));else x.moveTo(a,y(v))});x.stroke();x.lineWidth=1;
+    x.fillStyle=palette.muted;x.fillText("Initial",left,bottom+18);x.fillText("Last known settlement",Math.max(left,right-145),bottom+18);
+}
+function renderPortfolio(r){
+    portfolioReport=r;const loaded=r.status==="ready",s=obj(r.settings),scenarios=obj(r.evaluation?.scenarios),names=Object.keys(scenarios);
+    status("portfolioState",loaded?"Saved simulation · research only":label(r.status??"unavailable"),loaded?"warn":"");
+    text("portfolioContext",loaded?stamp(s.start)+" – "+stamp(s.end)+" · extra cost "+fmt(s.cost_points)+" pts · hypothetical account units":"Generate portfolio-risk.json; no live changes.");
+    rows("portfolioScenarios",Object.entries(scenarios).map(([k,v])=>{const m=obj(v.metrics);return [label(k),fmt(m.complete,0)+" / "+fmt(m.censored,0),fmt(m.final_equity),pct(m.return_fraction),pct(m.max_closed_drawdown_fraction),fmt(m.mean_realized_r),sample(m.evidence_minimum_met),m.halt_reason?label(m.halt_reason):"No"]}));
+    const old=el("portfolioScenario").value;
+    el("portfolioScenario").replaceChildren(...names.map(k=>{const opt=document.createElement("option");opt.value=k;opt.textContent=label(k);return opt}));
+    if(names.includes(old))el("portfolioScenario").value=old;
+    renderPortfolioDetails();
+}
+async function refreshPortfolio(){
+    if(portfolioBusy)return;portfolioBusy=true;
+    try{renderPortfolio(await get("/portfolio-risk"))}catch{renderPortfolio({status:"unavailable"})}
+    finally{portfolioBusy=false}
+}
 let allocationBusy=false,allocationReport={};
 function renderAllocationFold(){
     const f=arr(allocationReport.evaluation?.folds).find(x=>String(x.index)===el("allocationFold").value);
@@ -561,7 +591,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -574,7 +604,8 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshForwardShadow();refreshOperations()});
+el("portfolioScenario").addEventListener("change",renderPortfolioDetails);
 el("allocationFold").addEventListener("change",renderAllocationFold);
 el("allocationGroup").addEventListener("change",renderAllocationGroups);
 el("shadowWalkFold").addEventListener("change",renderShadowWalkDevelopment);

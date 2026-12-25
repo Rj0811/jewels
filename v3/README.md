@@ -1847,3 +1847,48 @@ existing file. Dashboard: Offline research → Strategy allocation · rolling
 research, or GET `/strategy-allocation` (optional API
 `--strategy-allocation-report`). The reader recomputes report metrics from
 compact evidence, not independent verification of the original recording.
+
+### Portfolio risk simulation (fixed offline scenarios)
+
+`portfolio_risk.py` uses recorded candidates and reset/gap-aware quote labels
+to compare fixed hypothetical account-risk scenarios. Review and copy
+`portfolio_risk.example.json` before looking at outcomes. The example account
+units, linear point value, quantity steps, limits and rules are synthetic;
+they are **not** Delta contract specifications or live recommendations.
+No scenario is ranked, optimized or promoted. An optional common `rules`
+allowlist uses the same model/regime semantics as strategy allocation.
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/portfolio_risk.py --config v3/automation.local.json --plan v3/portfolio_risk.example.json --start START_EPOCH --end END_EPOCH --cost-points REVIEWED_COST
+```
+
+Use explicit UTC epoch bounds (at most 31 days and 2,000 candidates) and
+reviewed per-unit round-trip extra cost in price points. Each scenario begins
+with its own initial equity. Position size floors the minimum of risk budget,
+remaining IST-day loss budget, remaining peak-to-closed-equity drawdown budget,
+reference notional cap and maximum quantity to the declared quantity step.
+Risk per unit uses reference stop distance plus extra cost, times linear point
+value; notional is reference price times point value times quantity. These are
+reference estimates, not a margin or liquidity model. Gaps and stop overshoots
+can exceed estimated limits and are counted separately.
+
+One exposure is reserved globally per scenario until the full outcome deadline,
+including after an early simulated exit; only then is its realized net applied
+to equity and loss limits. No new exposure crosses IST midnight or study end.
+Daily loss and streak locks reset only on the next IST candidate day
+(the peak-to-closed-equity drawdown halt is permanent). Zero or positive net
+resets the consecutive loss count. Daily loss is relative to day-start equity;
+profits do not expand the sizing budget. A censored attempt permanently halts
+the scenario, with null final equity/return rather than an assumed loss or win.
+The known realized curve and drawdown remain prefix-only, not worst-case
+mark-to-market. No candidate days are not represented as verified flat days.
+All results are unpaired, descriptive and conditional on recorded opportunities;
+there is no holdout selection, no capital verification, no actual fills,
+margin, liquidation, or live trading authorization.
+
+Default output: `portfolio-risk.json` in the configured work directory
+(`--db` requires explicit `--out`); no overwrite. Dashboard: Offline research →
+Portfolio risk · scenario simulation; GET `/portfolio-risk` or optional API
+`--portfolio-risk-report`. Reader recomputes results from stored compact
+evidence, not original database verification. Per-candidate decisions remain
+in the saved report.
