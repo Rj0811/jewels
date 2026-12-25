@@ -85,17 +85,29 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                     from parameter_sensitivity import read_report
                     configured=sensitivity_path or (Path(production_dir)/"parameter-sensitivity.json" if production_dir else None)
                     self.reply(200,read_report(configured,symbol))
+                elif url.path=="/research-pipeline":
+                    from research_pipeline import read_status
+                    self.reply(200,read_status(production_dir,symbol,configuration_id))
                 elif url.path=="/portfolio-risk":
                     from portfolio_risk import read_report
                     configured=portfolio_risk_path or (Path(production_dir)/"portfolio-risk.json" if production_dir else None)
+                    if not portfolio_risk_path:
+                        from research_pipeline import report_path
+                        configured=report_path(production_dir,symbol,configuration_id,"portfolio-risk") or configured
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/strategy-allocation":
                     from strategy_allocation import read_report
                     configured=strategy_allocation_path or (Path(production_dir)/"strategy-allocation.json" if production_dir else None)
+                    if not strategy_allocation_path:
+                        from research_pipeline import report_path
+                        configured=report_path(production_dir,symbol,configuration_id,"strategy-allocation") or configured
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/shadow-walk-forward":
                     from shadow_walk_forward import read_report
                     configured=shadow_walk_forward_path or (Path(production_dir)/"shadow-walk-forward.json" if production_dir else None)
+                    if not shadow_walk_forward_path:
+                        from research_pipeline import report_path
+                        configured=report_path(production_dir,symbol,configuration_id,"shadow-walk-forward") or configured
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/forward-shadow":
                     from forward_shadow import read_report
@@ -104,10 +116,16 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 elif url.path=="/shadow-filter":
                     from shadow_filter import read_report
                     configured=shadow_filter_path or (Path(production_dir)/"shadow-filter.json" if production_dir else None)
+                    if not shadow_filter_path:
+                        from research_pipeline import report_path
+                        configured=report_path(production_dir,symbol,configuration_id,"shadow-filter") or configured
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/quality-validation":
                     from quality_validation import read_report
                     configured=quality_validation_path or (Path(production_dir)/"quality-validation.json" if production_dir else None)
+                    if not quality_validation_path:
+                        from research_pipeline import report_path
+                        configured=report_path(production_dir,symbol,configuration_id,"quality-validation") or configured
                     self.reply(200,read_report(configured,symbol))
                 elif url.path=="/execution-feasibility":
                     from execution_feasibility import read_report

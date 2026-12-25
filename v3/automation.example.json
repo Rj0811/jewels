@@ -21,6 +21,7 @@
     "retain": 7
   },
   "research": null,
+  "research_pipeline": null,
   "daily_report": true,
   "telegram": false,
   "max_service_restarts": 3

@@ -137,17 +137,23 @@ def run_daily(c,now=None):
     return dict(status="written",output=str(out),execution_enabled=False)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily"))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline"))
     a=p.parse_args()
     try:
         c=load(a.config)
         if a.expected_config_id and c["configuration_id"]!=a.expected_config_id:
             raise ValueError("configuration changed after launcher start; restart explicitly")
-        result={"backup":run_backup,"research":run_research,"daily":run_daily,"signal-daily":run_signal_daily}[a.job](c)
+        if a.job=="research-pipeline":
+            from research_pipeline import run
+            result=run(c)
+        else:
+            result={"backup":run_backup,"research":run_research,"daily":run_daily,"signal-daily":run_signal_daily}[a.job](c)
         print(json.dumps(result,allow_nan=False))
         if a.job=="backup" and any(v.get("status")=="backup_error" for v in result.values()):
             raise SystemExit(1)
         if a.job=="signal-daily" and result.get("status")=="partial_error":
+            raise SystemExit(1)
+        if a.job=="research-pipeline" and result.get("status")=="failed":
             raise SystemExit(1)
         if a.job=="research" and result.get("status")=="research_error":
             raise SystemExit(1)

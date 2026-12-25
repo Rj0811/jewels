@@ -180,7 +180,7 @@ def journal_available(path):
 
 def plan(c):
     return dict(mode="automation_plan",symbol=c["symbol"],services=services(c),paper_enabled=c["paper"] is not None,
-                jobs={k:c[k]["interval_seconds"] if c[k] else None for k in ("backup","research")},
+                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline")},
                 daily_report=c["daily_report"],telegram=c["telegram"],shadow_enabled=c.get("shadow") is not None,execution_enabled=False,live_trading_ready=False)
 
 def supervise(c):
@@ -232,7 +232,8 @@ def supervise(c):
                 for name,interval in (("daily",3600 if c["daily_report"] else None),
                                       ("signal-daily",3600 if c["daily_report"] else None),
                                       ("backup",c["backup"]["interval_seconds"] if c["backup"] else None),
-                                      ("research",c["research"]["interval_seconds"] if c["research"] else None)):
+                                      ("research",c["research"]["interval_seconds"] if c["research"] else None),
+                                      ("research-pipeline",c["research_pipeline"]["interval_seconds"] if c.get("research_pipeline") else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:
                         continue
                     if name=="daily" and (root/"daily"/(report_day(time.time())+".json")).exists():

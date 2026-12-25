@@ -283,6 +283,25 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let pipelineBusy=false;
+function renderPipeline(r){
+    const pre=obj(r.preflight),latest=obj(r.latest),reports=obj(latest.reports),valid=Object.keys(latest).length>0;
+    const st=label(r.status??"unavailable"),fresh=label(r.freshness??"missing");
+    status("pipelineState",st+(r.retry_exhausted?" · retry limit":"")+(valid?" · "+fresh:""),r.status==="complete"&&r.freshness==="current"?"good":r.status==="not_configured"?"":"warn");
+    text("pipelineContext",finite(r.end)?stamp(r.start)+" – "+stamp(r.end)+" · "+label(r.stage)+" · latest "+fresh:"Configure research_pipeline in automation; no live changes.");
+    facts("pipelineFacts",finite(r.end)?[["Last update",stamp(r.checked_at)],["Attempt / maximum",fmt(r.attempt,0)+" / "+fmt(r.max_attempts,0)],["Reason",label(r.reason)],["Books / observed span",fmt(pre.book_observations,0)+" / "+pct(pre.book_span_fraction)],["Valid / scored candidates",fmt(pre.valid_candidates,0)+" / "+fmt(pre.scored_candidates,0)],["Latest publication",valid?stamp(latest.completed_at):"—"],["Published source prefix",fmt(latest.snapshot?.through_seq,0)],["Freshness",fresh]]:[]);
+    rows("pipelineStudies",Object.entries(reports).flatMap(([k,v])=>{
+        const m=obj(v.summary);
+        const children=Object.entries(obj(m.scenarios)).map(([n,a])=>["Portfolio · "+label(n),sample(a.evidence),fmt(a.complete,0),"Interval return",pct(a.return_fraction)]);
+        return [[label(k),sample(m.evidence),fmt(m.complete,0),label(m.metric_name),fmt(m.metric)],...children];
+    }));
+    rows("pipelineHistory",arr(r.history).map(h=>{const m=obj(h.reports);return [stamp(h.end),stamp(h.completed_at),fmt(h.snapshot?.through_seq,0),fmt(m["quality-validation"]?.summary?.metric),fmt(m["shadow-filter"]?.summary?.metric),fmt(m["shadow-walk-forward"]?.summary?.metric),fmt(m["strategy-allocation"]?.summary?.metric),Object.values(m).filter(v=>v.summary?.evidence===true).length+" / "+Object.keys(m).length]}));
+}
+async function refreshPipeline(){
+    if(pipelineBusy)return;pipelineBusy=true;
+    try{renderPipeline(await get("/research-pipeline"))}catch{renderPipeline({status:"unavailable"})}
+    finally{pipelineBusy=false}
+}
 let portfolioBusy=false,portfolioReport={};
 function renderPortfolioDetails(){
     const name=el("portfolioScenario").value,v=obj(portfolioReport.evaluation?.scenarios?.[name]),m=obj(v.metrics),l=obj(portfolioReport.plan?.scenarios?.[name]);
@@ -591,7 +610,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -604,7 +623,7 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshForwardShadow();refreshOperations()});
 el("portfolioScenario").addEventListener("change",renderPortfolioDetails);
 el("allocationFold").addEventListener("change",renderAllocationFold);
 el("allocationGroup").addEventListener("change",renderAllocationGroups);

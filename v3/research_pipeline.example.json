@@ -1,0 +1,103 @@
+{
+  "interval_seconds": 3600,
+  "window_step_seconds": 86400,
+  "lookback_seconds": 604800,
+  "lag_seconds": 7200,
+  "train_seconds": 259200,
+  "test_seconds": 86400,
+  "horizon": 3600,
+  "max_gap": 5,
+  "cost_points": 0.5,
+  "min_valid_candidates": 60,
+  "min_scored_candidates": 30,
+  "min_book_span_fraction": 0.9,
+  "min_evidence_folds": 2,
+  "max_attempts": 3,
+  "max_snapshot_bytes": 2147483648,
+  "plans": {
+    "shadow-filter": {
+      "thresholds": [
+        40,
+        60,
+        80
+      ],
+      "min_train_complete": 30,
+      "min_holdout_complete": 20,
+      "max_censor_rate": 0.1,
+      "min_scored_fraction": 0.95,
+      "min_retention_fraction": 0.3,
+      "min_mean_improvement_points": 0.1,
+      "min_total_improvement_points": 0
+    },
+    "strategy-allocation": {
+      "allocations": {
+        "trend_only": {
+          "trend_pullback_candidate": null
+        },
+        "sweep_only": {
+          "sweep_reversal": null
+        },
+        "breakout_only": {
+          "breakout_expansion_candidate": null
+        },
+        "trend_and_sweep": {
+          "trend_pullback_candidate": null,
+          "sweep_reversal": null
+        },
+        "regime_specific": {
+          "trend_pullback_candidate": [
+            "bearish_trend",
+            "bullish_trend"
+          ],
+          "sweep_reversal": [
+            "balanced",
+            "choppy"
+          ],
+          "breakout_expansion_candidate": [
+            "bearish_trend",
+            "bullish_trend",
+            "transition"
+          ]
+        }
+      },
+      "min_train_complete": 30,
+      "min_holdout_complete": 10,
+      "max_censor_rate": 0.1,
+      "min_retention_fraction": 0.4,
+      "min_mean_improvement_points": 0.1,
+      "min_total_improvement_points": 0,
+      "correlation_bucket_seconds": 3600
+    },
+    "portfolio-risk": {
+      "initial_equity": 10000,
+      "point_value": 1,
+      "quantity_step": 1,
+      "min_quantity": 1,
+      "max_quantity": 100,
+      "rules": null,
+      "min_complete": 30,
+      "scenarios": {
+        "example_a": {
+          "risk_fraction": 0.005,
+          "daily_loss_fraction": 0.02,
+          "drawdown_fraction": 0.1,
+          "max_notional_fraction": 1,
+          "max_trades_per_day": 5,
+          "max_consecutive_losses_per_day": 3
+        },
+        "example_b": {
+          "risk_fraction": 0.0025,
+          "daily_loss_fraction": 0.01,
+          "drawdown_fraction": 0.05,
+          "max_notional_fraction": 0.5,
+          "max_trades_per_day": 3,
+          "max_consecutive_losses_per_day": 2
+        }
+      }
+    },
+    "quality-validation": {
+      "min_complete": 30,
+      "max_censor_rate": 0.1
+    }
+  }
+}

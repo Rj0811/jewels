@@ -110,6 +110,16 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Automated research · evidence status</h2><span id="pipelineState" class="pill">Not configured</span></div>
+      <p id="pipelineContext" class="muted">Enable an explicit candidate research pipeline in automation configuration.</p>
+      <dl id="pipelineFacts" class="facts"></dl>
+      <h3>Latest published studies</h3>
+      <div class="table-scroll"><table><thead><tr><th>Study</th><th>Evidence minimum</th><th>Completed</th><th>Metric</th><th>Value</th></tr></thead><tbody id="pipelineStudies"></tbody></table></div>
+      <h3>Published windows · descriptive history</h3>
+      <div class="table-scroll"><table><thead><tr><th>Window end UTC</th><th>Published UTC</th><th>Verified source prefix</th><th>Quality mean pts</th><th>Shadow mean pts</th><th>Rolling shadow mean pts</th><th>Allocation mean pts</th><th>Evidence studies</th></tr></thead><tbody id="pipelineHistory"></tbody></table></div>
+      <p class="small">Scheduled studies use one pinned recording copy, predeclared plans and independent study gates. A waiting or failed batch leaves the previous publication unchanged. Research evidence is not qualification for live execution; rolling windows may overlap and are not additive. Explicit manual report paths override managed reports.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Portfolio risk · scenario simulation</h2><span id="portfolioState" class="pill">Not configured</span></div>
       <p id="portfolioContext" class="muted">Generate a saved portfolio risk study.</p>
       <div class="table-scroll"><table><thead><tr><th>Scenario</th><th>Complete / censored</th><th>Final equity</th><th>Return</th><th>Closed drawdown</th><th>Mean R</th><th>Evidence</th><th>Halt</th></tr></thead><tbody id="portfolioScenarios"></tbody></table></div>

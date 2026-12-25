@@ -1892,3 +1892,64 @@ Portfolio risk · scenario simulation; GET `/portfolio-risk` or optional API
 `--portfolio-risk-report`. Reader recomputes results from stored compact
 evidence, not original database verification. Per-candidate decisions remain
 in the saved report.
+
+### Automated candidate research pipeline (opt-in)
+
+The existing supervisor can schedule five candidate-based studies together:
+quality validation, shadow threshold comparison, rolling shadow threshold,
+rolling strategy allocation, and portfolio risk. Other replay, stress and
+execution-feasibility reports retain their existing manual/configured workflows.
+The new job is **disabled by default**. To enable it, copy the JSON object in
+`research_pipeline.example.json` into the top-level `"research_pipeline"`
+field of your `automation.local.json` (replace null). Review every setting,
+especially cost, data minimums, portfolio hypothetical account assumptions,
+contract point value and quantity constraints. The example is not a live risk
+configuration. The entire inline plan participates in launcher configuration
+identity; restart deliberately after changes.
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/automation.py --config v3/automation.local.json --plan
+```
+
+The example checks hourly for a lagged completed UTC-day boundary, studying
+seven days with a three-day initial development window and daily holdouts.
+The job preflights observed book span (not continuity), candidate counts,
+unique valid and verified scored candidate counts and bounded snapshot size.
+It waits without copying until those minima are met. A preflight block (e.g.
+candidate or disk size cap) is retried at the next scheduled interval. It
+uses one pinned SQLite read transaction and one transient standalone copy,
+verified by integrity, source sequence prefix and digest. All five studies
+use that copy and frozen settings, never the live ledger. Censored observations
+and each study's own evidence minima still apply; report presence does not
+mean evidence sufficient.
+
+One finite job runs at a time alongside the existing supervisor's other
+jobs, with no paper/live changes. Failures retry on subsequent scheduled
+checks up to `max_attempts` per window; incomplete or failed batches never
+replace the latest complete publication. The next fixed window resets the
+retry budget. A completed window is not recomputed unless its published files
+fail integrity. Temporary snapshots are removed on normal completion/failure;
+an abrupt process kill can leave a .pending directory for operator inspection.
+The snapshot limit is explicit; storage remains an operational consideration.
+
+Reports are stored immutably under `<work_dir>/candidate-research/run-…`,
+with a manifest, hashes and fixed paths. Status contains up to 30 recent
+successful entries for the current configuration identity. Older archived
+directories are not automatically deleted. A new configuration identity
+does not use the previous identity's managed reports. Existing root-level
+manual reports are untouched and remain the fallback if no valid managed
+report is available. Explicit API report paths override managed reporting.
+
+After the launcher has initialized its work directory, a one-shot manual
+check is available (the same writer lease prevents concurrent runs):
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/automation_jobs.py --config v3/automation.local.json research-pipeline
+```
+
+Dashboard: Offline research → Automated research · evidence status; API
+`GET /research-pipeline`. The panel shows the current attempt, wait/failure
+reason, freshness of the latest successful batch, separate evidence checks
+and descriptive window history. Overlapping windows must not be summed.
+No aggregate trading qualification, signal changes, or execution authority
+is granted.
