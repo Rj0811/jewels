@@ -669,6 +669,21 @@ function renderStructure(r){
     rows("structureRows",arr(r.signals).map(a=>[istStamp(a.recorded_ts),label(a.model),a.side,a.zone?.kind??"—",a.raid?a.raid.scope+" "+a.raid.kind:"—",fmt(a.entry_reference),fmt(a.stop_reference),fmt(a.target_reference),fmt(a.estimated_net_rr),label(a.status)+(a.reason?" · "+label(a.reason):""),fmt(a.net_points),fmt(a.mfe)+" / "+fmt(a.mae)]));
     rows("structureReasons",Object.entries(obj(r.rejection_reasons)).map(([k,n])=>[label(k),fmt(n,0)]));
 }
+let opportunityReport={},opportunityBusy=false;
+function renderOpportunity(){
+    const r=opportunityReport,p=obj(r.partitions?.[el("opportunityPartition").value]),cov=obj(r.coverage),a=obj(p.absent_at_decision);
+    text("opportunityStatus",r.status==="evaluated"?r.start_date+" → "+r.end_date_exclusive+" (exclusive IST) · cutoff "+r.cutoff_date+" · "+fmt(r.cost_points)+" extra cost pts · "+fmt(p.displayed_rows,0)+" of "+fmt(p.interesting_rows,0)+" relevant rows":r.status==="no_recorded_decisions"?"No recorded decision snapshots in the review window.":"Saved opportunity review: "+label(r.status??"unavailable"));
+    facts("opportunityFacts",r.status==="evaluated"?[["Decision snapshots",fmt(cov.intelligence_snapshots,0)],["Closed-bar scans",fmt(cov.closed_bar_scans,0)],["Feed resets",fmt(cov.resets??0,0)],["Original candidates",fmt(p.original?.total,0)],["Discovery candidates",fmt(p.discovery?.total,0)],["Absent at decision",fmt(a.total,0)],["Net-positive absent observations",fmt(a.profitable,0)],["Completed absent observations",fmt(a.complete,0)]]:[]);
+    const grouped=o=>Object.entries(obj(o)).map(([k,m])=>[label(k),fmt(m.total,0),fmt(m.complete,0),fmt(m.profitable,0),fmt(m.losses,0),fmt(m.mean_net_points),sample(m.sample_minimum_met)]);
+    rows("opportunityPolicies",grouped(p.policy_comparison));rows("opportunityComparisons",grouped(p.comparison));rows("opportunityLater",grouped(p.later_match_review));rows("opportunityReasons",grouped(p.original_rejection_reasons));
+    rows("opportunityLosses",Object.entries(obj(p.loss_groups)).flatMap(([src,g])=>Object.entries(obj(g)).filter(([k])=>k!=="loss_paths").flatMap(([k,vs])=>Object.entries(obj(vs)).map(([v,m])=>[label(src),label(k),label(v),fmt(m.complete,0),fmt(m.losses,0),pct(m.loss_fraction),fmt(m.mean_net_points)]))));
+    rows("opportunityRows",arr(p.rows).map(x=>[istStamp(x.recorded_ts),label(x.source),label(x.candidate?.model),x.candidate?.side,[label(x.comparison),label(x.later_match),label(x.loss_path)].filter(v=>v!=="—").join(" · "),label(x.status),fmt(x.net_points),fmt(x.mfe)+" / "+fmt(x.mae)]));
+}
+async function refreshOpportunity(){
+    if(opportunityBusy)return;opportunityBusy=true;el("reloadOpportunity").disabled=true;
+    try{opportunityReport=await get("/opportunity-review")}catch{opportunityReport={status:"unavailable"}}
+    finally{renderOpportunity();opportunityBusy=false;el("reloadOpportunity").disabled=false}
+}
 async function refreshSignals(){
     if(signalsBusy)return;
     const day=el("signalDate").value,cost=el("signalCost").valueAsNumber;
@@ -712,11 +727,13 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
 el("reloadSignals").addEventListener("click",refreshSignals);
+el("reloadOpportunity").addEventListener("click",refreshOpportunity);
+el("opportunityPartition").addEventListener("change",renderOpportunity);
 el("reloadTrends").addEventListener("click",refreshTrends);
 el("trendDays").addEventListener("change",refreshTrends);
 el("marketTab").addEventListener("click",()=>selectView("market"));

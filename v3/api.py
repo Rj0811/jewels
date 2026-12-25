@@ -98,6 +98,9 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 if url.path=="/dashboard":
                     tick=float(q["tick"][0]) if "tick" in q else None
                     self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/opportunity-review":
+                    from opportunity_review import read_report
+                    self.reply(200,read_report(production_dir,symbol))
                 elif url.path=="/structure-discovery":
                     from structure_analytics import analyze
                     self.reply(200,analyze(signal_db,symbol,q.get("date",[None])[0],

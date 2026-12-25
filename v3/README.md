@@ -2384,3 +2384,69 @@ old journals are unchanged. This is a fixed-rule discovery baseline, not
 proof of a profitable strategy or automatic identification of every
 missed trade. Validate data completeness, then compare chronological
 development and holdout samples before altering any active model.
+
+### Historical opportunity and loss review
+
+Run the offline review against the existing recording journal (no migration,
+no paper or live permissions). The three dates are IST midnight boundaries:
+start inclusive, chronological cutoff, end exclusive. Choose already
+completed dates, up to 14 days per run.
+
+From the repository root, with your existing automation configuration:
+
+```powershell
+python v3/opportunity_review.py --config v3/automation.local.json --start-date 2026-12-23 --cutoff-date 2026-12-24 --end-date 2026-12-25
+```
+
+Or run directly against an authorized recording DB with its actual tick
+and estimated extra round-trip cost:
+
+```bash
+python v3/opportunity_review.py --db /path/to/recording.sqlite --symbol XAUTUSD --tick 0.01 --cost-points 0 --start-date 2026-12-23 --cutoff-date 2026-12-24 --end-date 2026-12-25 --output /path/to/automation-work/opportunity-review.json
+```
+
+The configuration form automatically writes `opportunity-review.json` to the
+configured automation work directory. This is an atomic, separate JSON report;
+the SQLite recording is opened read-only in one pinned transaction. The
+dashboard endpoint `/opportunity-review` reads the saved report only.
+Open **Signals → Historical opportunities and loss review**, choose
+Development or Holdout, and reload the saved review. HTTP requests never
+run the historical calculation. A new date window requires a new CLI run.
+
+- Rebuilds the same discovery rules from closed candles acquired before each
+  recorded intelligence decision, using the most recent already received
+  book/quote, bounded warm-up and reset boundaries. No historical intelligence
+  means no decision-based replay, not zero missed trades.
+- Classifies discovery observations as same-side at decision, same-side
+  recorded within the preceding 5 minutes, opposite-side at decision,
+  no original candidate at decision, or unknown. Only known absence (no candidate at decision, no recent same-side
+  recorded candidate) is counted as an absent setup. Later original decisions
+  never change that classification. A separate retrospective five-minute
+  annotation shows later same-side records or a truncated matching window. This does not prove the entire price move
+  was missed or that an order would have filled.
+- Replays original recorded candidates using their existing distance-rebased
+  outcomes, and discovery candidates using their absolute structural levels.
+  Positive/negative outcomes are after configured extra cost. Both use
+  subsequent quotes, 60-minute horizon, five-second gap/reset censorship.
+- Shows original recorded rejection reasons for absent discovery setups and
+  loss group denominators by model, side, regime, volatility, structure bias
+  and zone. Loss path labels distinguish stops before/after a favorable 1R,
+  negative timeouts and costs eroding nonnegative gross outcomes. These are
+  descriptive observations, not established causal explanations; original
+  rejection reasons are not proof that relaxing a filter would recover a
+  trade. Use the separate ablation diagnostics for isolated filter studies.
+- Displays fixed, overlapping discovery rule subsets: all, raid reversals,
+  estimated net reward/risk at least 3, and aligned 5m/15m. The same subsets
+  are evaluated separately in development and holdout; no automatic
+  selection or promotion. Candidates within the final 3610 seconds of either
+  partition are purged before evaluating outcomes, even if an early target
+  would be visible. A descriptive 30-complete-observation flag is not a
+  statistical qualification. Overlapping hypotheses are not portfolio returns.
+- Dashboard displays up to 100 relevant rows per partition; the full
+  observation rows remain in the saved report. Absence of a saved report
+  does not indicate a failed strategy.
+
+Keep the recording service running. The report may be CPU/SQLite-read
+intensive on a large journal; run on a copy or during lower load if desired.
+No live probability, completeness certification, fill verification or
+execution authority is introduced.
