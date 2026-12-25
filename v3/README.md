@@ -1803,3 +1803,47 @@ mode. The dashboard accepts `--shadow-walk-forward-report` or uses the
 default work directory report. View Offline research → Shadow threshold ·
 rolling walk-forward. No automatic research runs or live/forward campaign
 changes are introduced by this feature.
+
+### Strategy allocation research (offline, rolling)
+
+`strategy_allocation.py` compares prespecified model combinations and optional
+model-specific regime allowlists against the unfiltered recorded-candidate
+baseline. Copy and review `strategy_allocation.example.json` before viewing
+outcomes; model rules with `null` permit any regime (including unavailable
+regime evidence), while explicit lists require verified causal regime evidence.
+The example is a research hypothesis, not a recommended live allocation.
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/strategy_allocation.py --config v3/automation.local.json --plan v3/strategy_allocation.example.json --start START_EPOCH --end END_EPOCH --train-seconds 172800 --test-seconds 86400 --cost-points REVIEWED_COST
+```
+
+Use UTC epoch seconds and an explicit reviewed extra round-trip cost in price
+points; require 2–24 complete holdouts, at most 31 days and 2,000 candidate
+records. A single shared exposure slot per policy admits the first eligible
+candidate in recorded sequence order and reserves the full label horizon plus
+gap buffer, even if its outcome is censored or closes earlier. Separate blocked
+same-model, cross-model same-side and opposite-direction counts refer to signals
+that passed the policy gate but overlapped that slot. No simultaneous positions,
+capital weights, leverage, position sizing or execution is simulated.
+
+Select by development-only minimum outcomes, censor and retention gates, positive
+mean improvement and total improvement versus baseline. Freeze the selected
+allocation (or baseline fallback) before holdout replay. Exact development ties
+are broken by allocation name after mean and total net points. Earlier holdouts may
+enter subsequent development once their entire label horizon fits; boundary
+purging excludes unavailable labels. Standalone model comparison and Pearson
+correlation run on development only, pairing buckets with completed outcomes
+on both sides, dropping any bucket with a censored attempt and partial final
+buckets. At least three paired buckets and nonconstant totals are required.
+Correlation is descriptive and not used to select allocations.
+
+Pooled holdout attribution uses actual combined-policy decisions rather than
+independently adding overlapping model simulations. Differences are unpaired
+completed price-point totals, not account returns, and may be incomplete.
+Feed interruptions censor quote outcomes; execution and completeness remain
+unverified. The default report is `strategy-allocation.json` in the configured
+work directory; `--db` requires explicit `--out`. The report never overwrites an
+existing file. Dashboard: Offline research → Strategy allocation · rolling
+research, or GET `/strategy-allocation` (optional API
+`--strategy-allocation-report`). The reader recomputes report metrics from
+compact evidence, not independent verification of the original recording.

@@ -1,0 +1,20 @@
+{
+  "allocations": {
+    "trend_only": {"trend_pullback_candidate": null},
+    "sweep_only": {"sweep_reversal": null},
+    "breakout_only": {"breakout_expansion_candidate": null},
+    "trend_and_sweep": {"trend_pullback_candidate": null, "sweep_reversal": null},
+    "regime_specific": {
+      "trend_pullback_candidate": ["bearish_trend", "bullish_trend"],
+      "sweep_reversal": ["balanced", "choppy"],
+      "breakout_expansion_candidate": ["bearish_trend", "bullish_trend", "transition"]
+    }
+  },
+  "min_train_complete": 30,
+  "min_holdout_complete": 10,
+  "max_censor_rate": 0.1,
+  "min_retention_fraction": 0.4,
+  "min_mean_improvement_points": 0.1,
+  "min_total_improvement_points": 0,
+  "correlation_bucket_seconds": 3600
+}

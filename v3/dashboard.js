@@ -283,6 +283,34 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let allocationBusy=false,allocationReport={};
+function renderAllocationFold(){
+    const f=arr(allocationReport.evaluation?.folds).find(x=>String(x.index)===el("allocationFold").value);
+    rows("allocationGrid",Object.entries(obj(f?.development)).map(([k,m])=>[label(k),fmt(m.complete,0),fmt(m.mean_net_points),fmt(m.total_net_points),fmt(m.blocked_opposite,0),fmt(m.blocked_same_model+m.blocked_cross_model,0),label(f?.development_diagnostics?.[k]?.reason??"baseline")+(k===f?.selected?" · selected":"")]));
+    rows("allocationStandalone",Object.entries(obj(f?.development_standalone)).map(([k,m])=>[label(k),fmt(m.attempted,0),fmt(m.complete,0),fmt(m.censored,0),fmt(m.mean_net_points),fmt(m.total_net_points),sample(m.evidence_minimum_met)]));
+    rows("allocationCorr",arr(f?.development_correlations).map(c=>[label(c.model_a),label(c.model_b),fmt(c.paired_buckets,0),fmt(c.pearson)]));
+}
+function renderAllocationGroups(){
+    const groups=obj(allocationReport.evaluation?.summary?.holdout_groups?.[el("allocationGroup").value]);
+    rows("allocationGroups",Object.entries(groups).map(([k,m])=>[label(k),fmt(m.baseline?.complete,0),fmt(m.selected?.complete,0),fmt(m.baseline?.total_net_points),fmt(m.selected?.total_net_points),fmt(m.selected?.blocked_opposite,0),fmt(m.selected?.blocked_same_model+m.selected?.blocked_cross_model,0)]));
+}
+function renderAllocation(r){
+    allocationReport=r;
+    const loaded=r.status==="ready",s=obj(r.settings),e=obj(r.evaluation),m=obj(e.summary),b=obj(m.pooled_holdout?.baseline),a=obj(m.pooled_holdout?.selected);
+    status("allocationState",loaded?(m.minimum_allocation_evidence_folds_met?"Allocation evidence minimum met · research only":"Insufficient allocation evidence · research only"):label(r.status??"unavailable"),loaded?"warn":"");
+    text("allocationContext",loaded?stamp(s.start)+" – "+stamp(s.end)+" · train "+fmt(s.train_seconds/3600)+" h · holdout "+fmt(s.test_seconds/3600)+" h · extra cost "+fmt(s.cost_points)+" pts":"Generate strategy-allocation.json; no live changes.");
+    facts("allocationFacts",loaded?[["Evidence / planned folds",fmt(m.evidence_folds,0)+" / "+fmt(m.planned_folds,0)],["Allocation evidence / selected folds",fmt(m.allocation_evidence_folds,0)+" / "+fmt(m.selected_allocation_folds,0)],["Deterioration warnings",fmt(m.deterioration_folds,0)],["Selections",Object.entries(obj(m.selection_counts)).map(([k,n])=>label(k)+": "+n).join(" · ")],["Pooled baseline / selected completed net pts",fmt(b.total_net_points)+" / "+fmt(a.total_net_points)],["Baseline / selected opposite blocked",fmt(b.blocked_opposite,0)+" / "+fmt(a.blocked_opposite,0)],["Selected same-side cross-model blocked",fmt(a.blocked_cross_model,0)],["Unused tail candidates",fmt(m.unused_tail_candidates,0)]]:[]);
+    rows("allocationFolds",arr(e.folds).map(f=>[fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),label(f.selected),fmt(f.holdout_baseline?.complete,0),fmt(f.holdout_selected?.complete,0),fmt(f.holdout_comparison?.mean_delta_points),fmt(f.holdout_comparison?.total_delta_points),sample(f.holdout_comparison?.evidence_minimum_met),f.holdout_comparison?.deterioration_warning?"Yes":"No"]));
+    const old=el("allocationFold").value;
+    el("allocationFold").replaceChildren(...arr(e.folds).map(f=>{const opt=document.createElement("option");opt.value=String(f.index);opt.textContent="Fold "+f.index;return opt}));
+    if([...el("allocationFold").options].some(o=>o.value===old))el("allocationFold").value=old;
+    renderAllocationFold();renderAllocationGroups();
+}
+async function refreshAllocation(){
+    if(allocationBusy)return;allocationBusy=true;
+    try{renderAllocation(await get("/strategy-allocation"))}catch{renderAllocation({status:"unavailable"})}
+    finally{allocationBusy=false}
+}
 let shadowWalkBusy=false,shadowWalkReport={};
 function renderShadowWalkDevelopment(){
     const f=arr(shadowWalkReport.evaluation?.folds).find(x=>String(x.index)===el("shadowWalkFold").value);
@@ -533,7 +561,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -546,7 +574,9 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshForwardShadow();refreshOperations()});
+el("allocationFold").addEventListener("change",renderAllocationFold);
+el("allocationGroup").addEventListener("change",renderAllocationGroups);
 el("shadowWalkFold").addEventListener("change",renderShadowWalkDevelopment);
 el("shadowWalkGroup").addEventListener("change",renderShadowWalkGroups);
 el("qualityPartition").addEventListener("change",renderQualityBuckets);
