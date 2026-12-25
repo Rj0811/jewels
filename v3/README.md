@@ -1498,3 +1498,34 @@ Missing/partial folds are explicit; observed span does not establish complete
 market coverage. Holdout differences are unpaired descriptive estimates,
 not portfolio returns or proof of a trading edge. The study does not change
 live settings, schedule trading, or grant execution qualification.
+
+### Regime-specific parameter optimization (offline)
+
+Prespecify one grouping dimension (`direction`, `volatility`, or
+`combined`) and reuse a reviewed parameter-sensitivity plan. Each fold
+evaluates candidate groups in development only; a variant must satisfy all
+the same sample, censor, improvement and baseline-comparison requirements.
+Unknown groups, groups with no candidates, and incomplete comparisons use
+the unchanged baseline. The baseline fallback is not evidence of an edge.
+
+```sh
+python v3/regime_optimization.py --config v3/automation.local.json --plan v3/parameter_sensitivity.example.json --dimension direction --start START_EPOCH --end END_EPOCH
+```
+
+Choose UTC epoch bounds before looking at outcomes. The config-mode report is
+`regime-optimization.json` in the automation work directory; choose a new
+`--out` for each subsequent study. The standalone dashboard can use
+`--regime-optimization-report NEW_REPORT.json`. View **Offline research →
+Regime-specific parameter optimization**. Run offline on a recording backup
+when possible, as for parameter sensitivity.
+
+The frozen mapping routes candidates by contemporaneous closed-bar context.
+All routed candidates are merged chronologically for a single holdout
+assessment, with reset boundaries, duplicate-trigger exclusion per segment,
+boundary purging and one global overlap embargo across groups and models.
+Development groups are assessed separately, so their scores do not represent
+combined portfolio returns. Only first observed candidates per variant and
+trigger are replayed; a later appearance of a trigger first seen while that
+variant was not routed is not reconstructed. Missing context uses baseline.
+Holdout results compare the same window but not necessarily the same trades,
+and no live or paper trading parameters are modified.

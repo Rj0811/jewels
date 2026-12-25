@@ -132,9 +132,8 @@ def summarize(folds):
                                                  if pairs and len(pairs)==len(folds) else None))
 
 
-def evaluate(segments,plan,start,end,progress=None):
-    policies=parse_plan(plan)
-    folds=fold_plan(start,end,plan)
+def prepare_policies(segments,policies):
+    segments=list(segments)
     prepared={}
     for name in policies:
         # Quotes are identical for all policies. Validate/index that potentially
@@ -148,6 +147,13 @@ def evaluate(segments,plan,start,end,progress=None):
                     raise ValueError("variant segment misalignment")
                 candidate_segment["quotes"]=quote_segment["quotes"]
                 candidate_segment["quote_times"]=quote_segment["quote_times"]
+    return prepared
+
+
+def evaluate(segments,plan,start,end,progress=None):
+    policies=parse_plan(plan)
+    folds=fold_plan(start,end,plan)
+    prepared=prepare_policies(segments,policies)
     results=[]
     notify=progress or (lambda m:None)
     for f in folds:
@@ -167,9 +173,8 @@ def evaluate(segments,plan,start,end,progress=None):
     return results
 
 
-def run(path,symbol,tick,plan,*,start,end,progress=None):
+def load_segments(path,symbol,tick,plan):
     policies=parse_plan(plan)
-    fold_plan(start,end,plan)
     if not isinstance(symbol,str) or not symbol.strip() or not finite(tick) or tick<=0:
         raise ValueError("invalid symbol or tick")
     variants={k:dict(v,cost_points=plan["selection_cost_points"]) for k,v in policies.items()}
@@ -186,6 +191,12 @@ def run(path,symbol,tick,plan,*,start,end,progress=None):
                     parameters=s["parameter_candidates"],quotes=[_quote(e,plan["max_gap"]) for e in
                     _events(db,symbol,s["start_seq"],s["end_seq"]) if e["kind"] in ("book","quote")]))
         prefix=db.execute("SELECT MAX(seq) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
+    return replay,segments,prefix
+
+
+def run(path,symbol,tick,plan,*,start,end,progress=None):
+    fold_plan(start,end,plan)
+    replay,segments,prefix=load_segments(path,symbol,tick,plan)
     # Only the pinned, in-memory replay and quote paths are used below.
     folds=evaluate(segments,plan,start,end,progress) if replay["eligible"] else []
     return dict(schema_version=1,mode=MODE,symbol=symbol,tick=tick,start=start,end=end,plan=plan,
@@ -262,14 +273,17 @@ def read_report(path,symbol):
         return unavailable
 
 
-def main():
-    p=argparse.ArgumentParser(description=__doc__)
+def main(*,regime_study=False):
+    p=argparse.ArgumentParser(description="Offline regime-specific parameter optimization" if regime_study else __doc__)
     src=p.add_mutually_exclusive_group(required=True)
     src.add_argument("--db");src.add_argument("--config",help="Reviewed automation config")
     p.add_argument("--symbol",default="XAUTUSD");p.add_argument("--tick",type=float)
     p.add_argument("--plan",required=True);p.add_argument("--out")
     p.add_argument("--start",required=True,type=float);p.add_argument("--end",required=True,type=float)
+    if regime_study:
+        p.add_argument("--dimension",required=True,choices=("direction","volatility","combined"))
     a=p.parse_args()
+    name="regime-optimization.json" if regime_study else "parameter-sensitivity.json"
     try:
         plan=json.loads(Path(a.plan).read_text())
         if a.config:
@@ -281,7 +295,7 @@ def main():
                            min_stack_count=1,max_event_age=300) or plan["selection_cost_points"]!=r["cost_points"]):
                 raise ValueError("plan baseline/selection cost must match recording configuration")
             path,symbol,tick=r["db"],c["symbol"],r["tick"]
-            out=Path(a.out) if a.out else c["work_dir"]/"parameter-sensitivity.json"
+            out=Path(a.out) if a.out else c["work_dir"]/name
         else:
             if a.tick is None or not a.out:
                 raise ValueError("--db requires --tick and --out")
@@ -290,8 +304,13 @@ def main():
             raise ValueError("output already exists; choose a new report path")
         if not out.parent.is_dir():
             raise ValueError("report parent directory must exist")
-        report=run(path,symbol,tick,plan,start=a.start,end=a.end,progress=lambda m:print(m,file=sys.stderr,flush=True))
-        raw=json.dumps(report,indent=2,allow_nan=False)+"\n"
+        options=dict(start=a.start,end=a.end,progress=lambda m:print(m,file=sys.stderr,flush=True))
+        if regime_study:
+            from regime_optimization import run as regime_run
+            report=regime_run(path,symbol,tick,plan,dimension=a.dimension,**options)
+        else:
+            report=run(path,symbol,tick,plan,**options)
+        raw=json.dumps(report,indent=None if regime_study else 2,allow_nan=False)+"\n"
         # Publish fully written data without replacing a concurrently created report.
         with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=out.parent,prefix=".parameter-",delete=False) as f:
             temp=Path(f.name)

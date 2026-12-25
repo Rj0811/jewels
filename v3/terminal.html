@@ -110,6 +110,15 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Regime-specific parameter optimization</h2><span id="regimeOptState" class="pill">Not configured</span></div>
+      <p id="regimeOptContext" class="muted">Generate a saved offline regime optimization report.</p>
+      <dl id="regimeOptFacts" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>Fold</th><th>Holdout UTC</th><th>Non-baseline groups</th><th>Routed complete</th><th>Baseline complete</th><th>Holdout Δ mean pts</th><th>Warning</th></tr></thead><tbody id="regimeOptFolds"></tbody></table></div>
+      <div class="panel-head"><h2>Frozen routing by fold</h2><label>Fold <select id="regimeOptFold" aria-label="Regime optimization fold"></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Regime group</th><th>Frozen variant</th><th>Selection reason</th><th>Baseline development complete</th><th>Selected development complete</th><th>Development mean net pts (selected)</th></tr></thead><tbody id="regimeOptGroups"></tbody></table></div>
+      <p class="small">Unknown or insufficiently sampled groups route to baseline. A single chronological embargo governs the combined holdout. Unpaired simulated outcome differences are not proof of an edge or live trading authorization.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Exit-policy walk-forward</h2><span id="optimizationState" class="pill">Not configured</span></div>
       <p id="optimizationContext" class="muted">Configure a saved exit optimization report.</p>
       <dl id="optimizationFacts" class="facts"></dl>

@@ -18,12 +18,12 @@ def count(v):
     return type(v) is int and 0<=v<2**53
 
 
-def read_object(path):
+def read_object(path,*,max_bytes=MAX_BYTES):
     if path.is_symlink() or not path.is_file():
         raise ValueError("not a regular report")
     with path.open("rb") as f:
-        raw=f.read(MAX_BYTES+1)
-    if len(raw)>MAX_BYTES:
+        raw=f.read(max_bytes+1)
+    if len(raw)>max_bytes:
         raise ValueError("report too large")
     r=json.loads(raw)
     if not isinstance(r,dict):
