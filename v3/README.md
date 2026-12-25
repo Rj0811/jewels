@@ -1953,3 +1953,62 @@ reason, freshness of the latest successful batch, separate evidence checks
 and descriptive window history. Overlapping windows must not be summed.
 No aggregate trading qualification, signal changes, or execution authority
 is granted.
+
+### Unified system research qualification (opt-in, no trading authority)
+
+This is a separate qualification layer over the five automated candidate
+research studies and a **new, prospective** score-filter shadow campaign.
+The legacy bundle/paper qualification remains unchanged. It never starts
+paper, changes signal settings, or enables exchange execution.
+
+1. Generate a successful candidate-research batch with the updated pipeline.
+   Review its immutable `candidate-research/run-…/manifest.json` and individual
+   reports. The new manifest includes the recording-contract identity and
+   pinned source-event fingerprint. Older batches without these fields are
+   insufficient and must be regenerated in a new window (do not edit them).
+2. Copy `system_qualification.example.json` into the top-level
+   `system_qualification` field of `automation.local.json`. Replace the
+   placeholder run ID and SHA-256 with the exact reviewed archive and hash:
+
+   ```powershell
+   (Get-FileHash "PATH_TO_REVIEWED_MANIFEST.json" -Algorithm SHA256).Hash.ToLower()
+   ```
+
+   Review all example thresholds and named portfolio scenario before the
+   prospective campaign. Set a **new** unique `shadow.campaign`, with
+   `shadow.threshold` equal to the archived development-selected nonbaseline
+   threshold and matching horizon, max_gap and cost_points. The qualification
+   criteria and reference are bound to the campaign identity; editing them
+   requires a new campaign. Reusing an existing campaign cannot silently attach
+   new criteria to its prior results. Restart the launcher deliberately.
+3. Inspect the current research-only result without starting any service:
+
+   ```powershell
+   .\.jewels-venv\Scripts\python.exe v3/system_qualification.py --config v3/automation.local.json
+   ```
+
+The supervisor also saves periodic current evaluations to
+`system-qualification.json`. The configured dashboard GET
+`/system-qualification` recomputes against verified inputs rather than
+trusting a historical pass from the saved file. It checks archive digest,
+manifests, five report readers, fixed window and source checkpoint; the
+archive must be completed before the new campaign starts with a compatible
+sequence prefix. A stale forward report, backlog, stale source quote, policy
+mismatch, adverse performance or excessive drift blocks manual review.
+Minimum completed counts and missing inputs are explicit insufficient gates.
+The historical target fraction uses all attempts as the denominator, not
+a statistical confidence bound. Forward includes pending and censored in
+the unresolved fraction and conservative target denominator. The last seven
+IST receipt days and preceding seven are descriptive, not independent
+samples. Per-model results attribute the fixed global embargo's actual
+attempts rather than independently replaying overlapping signals. Reports
+from older shadow versions without model totals cannot satisfy model gates.
+
+Rolling threshold, allocation and a predeclared portfolio scenario are
+separate corroborating evidence checks; forward comparison is only for the
+fixed archived threshold. The package does not establish statistical
+significance, fill feasibility or mark-to-market risk. Passing all criteria
+means eligible for **manual paper review only**, never paper readiness or
+execution authorization. The dashboard reevaluates on each refresh and
+can revert from pass to disqualified or waiting. No historical pass is
+latched, and the saved evaluation is a snapshot, not authority.

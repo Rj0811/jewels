@@ -283,6 +283,27 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let systemQualBusy=false,systemQualReport={};
+function renderSystemQualGates(){
+    const stage=obj(systemQualReport.stages?.[el("systemQualStage").value]);
+    const val=v=>typeof v==="boolean"?(v?"Yes":"No"):fmt(v,4);
+    rows("systemQualGates",arr(stage.gates).map(g=>[g.criterion,val(g.actual),g.operator,val(g.threshold),label(g.status)]));
+}
+function renderSystemQual(r){
+    systemQualReport=r;const stages=obj(r.stages),names=Object.keys(stages),ref=obj(r.reference),f=obj(r.forward);
+    status("systemQualState",label(r.status??"unavailable"),r.status==="manual_paper_review_eligible"?"good":r.status==="not_configured"?"":"warn");
+    text("systemQualContext",finite(r.checked_at)?"Checked "+stamp(r.checked_at)+" · research only":"Configure system_qualification and a new shadow campaign.");
+    facts("systemQualFacts",finite(r.checked_at)?[["Frozen reference",ref.run_id??"—"],["Reference end",stamp(ref.end)],["Reference threshold",fmt(ref.threshold,0)],["Prospective campaign",f.campaign??"—"],["Forward start",stamp(f.started_at)],["Forward threshold",fmt(f.threshold,0)],["Manual paper review eligible",r.paper_review_eligible?"Yes":"No"],["Paper/live trading authority","Disabled"]]:[]);
+    rows("systemQualStages",Object.entries(stages).map(([k,v])=>[label(k),label(v.status),...["pass","fail","insufficient"].map(s=>fmt(arr(v.gates).filter(g=>g.status===s).length,0))]));
+    const old=el("systemQualStage").value;el("systemQualStage").replaceChildren(...names.map(k=>{const opt=document.createElement("option");opt.value=k;opt.textContent=label(k);return opt}));
+    if(names.includes(old))el("systemQualStage").value=old;
+    renderSystemQualGates();
+}
+async function refreshSystemQual(){
+    if(systemQualBusy)return;systemQualBusy=true;
+    try{renderSystemQual(await get("/system-qualification"))}catch{renderSystemQual({status:"unavailable"})}
+    finally{systemQualBusy=false}
+}
 let pipelineBusy=false;
 function renderPipeline(r){
     const pre=obj(r.preflight),latest=obj(r.latest),reports=obj(latest.reports),valid=Object.keys(latest).length>0;
@@ -610,7 +631,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshForwardShadow();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -623,7 +644,8 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshForwardShadow();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshForwardShadow();refreshOperations()});
+el("systemQualStage").addEventListener("change",renderSystemQualGates);
 el("portfolioScenario").addEventListener("change",renderPortfolioDetails);
 el("allocationFold").addEventListener("change",renderAllocationFold);
 el("allocationGroup").addEventListener("change",renderAllocationGroups);
@@ -639,6 +661,6 @@ el("regimePolicy").addEventListener("change",renderRegimes);
 el("regimeDimension").addEventListener("change",renderRegimes);
 el("tick").addEventListener("change",refreshMarket);
 refreshMarket();setInterval(refreshMarket,3000);
-setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshForwardShadow();refreshOperations()}},30000);
+setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);

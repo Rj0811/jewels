@@ -17,7 +17,7 @@ from production_status import count,finite,flag_contract,read_object
 from quality_validation import COMPLETE,outcome
 from research_runner import write_json
 from signal_analytics import IST
-from signal_quality import VERSION,REGIMES,absent,recorded
+from signal_quality import VERSION,REGIMES,MODELS,absent,recorded
 
 MODE="forward_shadow_monitor"
 BATCH=256
@@ -56,6 +56,9 @@ def campaign_identity(c):
     source=c["recording"]
     contract=dict(source=str(Path(source["db"]).resolve()),symbol=c["symbol"],score_version=VERSION,
                   recording={k:source[k] for k in ("tick","target","stop","cost_points")},policy=policy)
+    if c.get("system_qualification"):
+        q=c["system_qualification"]
+        contract["qualification"]={k:v for k,v in q.items() if k!="interval_seconds"}
     return hashlib.sha256(dump(contract).encode()).hexdigest()
 
 
@@ -187,6 +190,13 @@ def summary(rows):
                 newly_admitted=detail([r for r in rows if r["filtered"]=="attempted" and r["baseline"]!="attempted"]))
 
 
+def model_groups(rows):
+    groups=defaultdict(list)
+    for r in rows:
+        groups[r["model"] if r["model"] in MODELS else "unknown"].append(r)
+    return {k:summary(v) for k,v in sorted(groups.items())}
+
+
 def comparison(recent,previous):
     """Fixed descriptive monitoring gates, not statistical significance or authorization."""
     def compare(a,b):
@@ -224,7 +234,7 @@ def report(source,ledger,c,meta,head,now,backlog):
                 started_at=meta["started_at"],start_seq=meta["start_seq"],through_seq=meta["cursor"],source_head_seq=head,
                 backlog=backlog,book_age_seconds=book_age,source_book_recent=bool(fresh),
                 duplicate_records=meta["duplicates"],pre_start_records=meta["pre_start_records"],
-                cumulative=summary(rows),last_7_ist_days=recent,previous_7_ist_days=previous,comparison=comparison(recent,previous),
+                cumulative=summary(rows),model_groups=model_groups(rows),last_7_ist_days=recent,previous_7_ist_days=previous,comparison=comparison(recent,previous),
                 days=[dict(day=day.isoformat(),summary=summary(rs)) for day,rs in sorted(days.items(),reverse=True)],
                 recent=list(reversed(rows[-50:])),execution_enabled=False,live_probability=None,
                 live_trading_ready=False,completeness_verified=False)
@@ -332,6 +342,18 @@ def read_report(path,symbol,*,configuration_id=None,now=None):
             (r["source_book_recent"] and (r["book_age_seconds"] is None or not 0<=r["book_age_seconds"]<=cfg["max_gap"]))):
             raise ValueError("invalid shadow report contract")
         for s in (r["cumulative"],r["last_7_ist_days"],r["previous_7_ist_days"]):validate_summary(s)
+        if "model_groups" in r:
+            groups=r["model_groups"]
+            if not isinstance(groups,dict) or set(groups)-MODELS-{"unknown"}:raise ValueError("invalid model groups")
+            for g in groups.values():validate_summary(g)
+            for k in POLICIES:
+                total=r["cumulative"][k]
+                for f in ("candidates","attempted","skipped_overlap","invalid","rejected_unscored","rejected_below_threshold",
+                          "pending","censored","complete","targets","stops","timeouts","positive_net"):
+                    if sum(g[k][f] for g in groups.values())!=total[f]:raise ValueError("model count mismatch")
+                if not math.isclose(math.fsum(g[k]["total_net_points"] or 0 for g in groups.values()),
+                                    total["total_net_points"] or 0,rel_tol=1e-9,abs_tol=1e-8):
+                    raise ValueError("model points mismatch")
         if comparison(r["last_7_ist_days"],r["previous_7_ist_days"])!=r["comparison"]:raise ValueError("comparison mismatch")
         if len(r["days"])>14 or len(r["recent"])>50 or r["cumulative"]["baseline"]["candidates"]>MAX_ROWS:
             raise ValueError("invalid report bounds")

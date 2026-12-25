@@ -110,6 +110,15 @@
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">
+      <div class="panel-head"><h2>System qualification · prospective evidence</h2><span id="systemQualState" class="pill">Not configured</span></div>
+      <p id="systemQualContext" class="muted">Pin a reviewed historical archive and a new forward shadow campaign.</p>
+      <dl id="systemQualFacts" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>Stage</th><th>Evidence status</th><th>Passed</th><th>Failed</th><th>Insufficient</th></tr></thead><tbody id="systemQualStages"></tbody></table></div>
+      <div class="panel-head"><h3>Qualification criteria</h3><label>Stage <select id="systemQualStage" aria-label="Qualification stage"></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Criterion</th><th>Observed</th><th>Operator</th><th>Required</th><th>Status</th></tr></thead><tbody id="systemQualGates"></tbody></table></div>
+      <p class="small">A fixed threshold is compared against its pre-campaign historical holdout and recent prospective observations. Broader allocation and portfolio evidence is corroborative, not forward validation of those policies. Any failed gate disqualifies research; missing outcomes only permit waiting. Passing means manual paper review may be considered, never permission to start paper or live orders.</p>
+    </section>
+    <section class="panel monitor-panel">
       <div class="panel-head"><h2>Automated research · evidence status</h2><span id="pipelineState" class="pill">Not configured</span></div>
       <p id="pipelineContext" class="muted">Enable an explicit candidate research pipeline in automation configuration.</p>
       <dl id="pipelineFacts" class="facts"></dl>

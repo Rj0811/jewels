@@ -1,5 +1,7 @@
 """Opt-in scheduled offline candidate research from one bounded pinned SQLite copy."""
 from contextlib import closing
+import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -100,6 +102,13 @@ def preflight(db, symbol, c, common):
     return dict(result,status="ready",reason=None)
 
 
+def source_identity(c):
+    r=c["recording"]
+    contract=dict(symbol=c["symbol"],db=str(Path(r["db"]).resolve()),
+                  settings={k:r.get(k) for k in ("tick","target","stop","cost_points","historical_bootstrap")})
+    return hashlib.sha256(json.dumps(contract,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
+
 def make_snapshot(source, dest, symbol, c, common):
     """Preflight and backup use the same read transaction. Waiting does not copy the DB."""
     with closing(sqlite3.connect(Path(source).resolve().as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
@@ -115,9 +124,11 @@ def make_snapshot(source, dest, symbol, c, common):
             if out.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:
                 raise ValueError("pinned backup integrity failed")
             prefix=out.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
+            from forward_shadow import fingerprint
+            checkpoint=fingerprint(out,symbol,prefix)
             if prefix!=pre["through_seq"]:
                 raise ValueError("pinned prefix mismatch")
-    return pre,dict(sha256=digest(dest),through_seq=prefix,bytes=dest.stat().st_size)
+    return pre,dict(sha256=digest(dest),through_seq=prefix,bytes=dest.stat().st_size,checkpoint=checkpoint)
 
 
 def study(kind, db, symbol, c, common, split, rolling):
@@ -299,7 +310,7 @@ def run(c,now=None):
                 db.unlink()
                 run_id="run-"+uuid.uuid4().hex
                 entry=dict(run_id=run_id,start=start,end=end,completed_at=max(now,time.time()) if realtime else now,
-                           snapshot=snap,reports=reports)
+                           snapshot=snap,reports=reports,source_identity=source_identity(c))
                 valid_entry(entry)
                 write_json(pending/"manifest.json",dict(schema_version=1,mode=MODE,symbol=symbol,configuration_id=ident,
                             entry=entry,execution_enabled=False,live_probability=None,live_trading_ready=False))

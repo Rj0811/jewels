@@ -22,6 +22,7 @@
   },
   "research": null,
   "research_pipeline": null,
+  "system_qualification": null,
   "daily_report": true,
   "telegram": false,
   "max_service_restarts": 3

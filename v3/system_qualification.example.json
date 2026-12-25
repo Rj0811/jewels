@@ -1,0 +1,27 @@
+{
+  "reference_run_id": "run-REPLACE_WITH_REVIEWED_ARCHIVE_ID",
+  "reference_manifest_sha256": "REPLACE_WITH_REVIEWED_MANIFEST_SHA256",
+  "interval_seconds": 900,
+  "criteria": {
+    "portfolio_scenario": "example_a",
+    "required_models": ["breakout_expansion_candidate", "sweep_reversal", "trend_pullback_candidate"],
+    "min_historical_complete": 30,
+    "min_forward_complete": 30,
+    "min_model_complete": 10,
+    "min_recent_complete": 20,
+    "min_evidence_folds": 2,
+    "min_forward_seconds": 1209600,
+    "max_reference_age_seconds": 7776000,
+    "max_censor_fraction": 0.1,
+    "min_target_rate_lower": 0.3,
+    "min_mean_net_points": 0.1,
+    "min_forward_delta_points": 0,
+    "max_mean_drop_points": 1,
+    "max_target_drop": 0.1,
+    "max_unresolved_increase": 0.05,
+    "min_portfolio_return_fraction": 0,
+    "max_portfolio_drawdown_fraction": 0.1,
+    "max_portfolio_risk_overruns": 0,
+    "max_deterioration_folds": 0
+  }
+}

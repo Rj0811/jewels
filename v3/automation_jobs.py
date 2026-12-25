@@ -137,7 +137,7 @@ def run_daily(c,now=None):
     return dict(status="written",output=str(out),execution_enabled=False)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline"))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--config",required=True);p.add_argument("--expected-config-id");p.add_argument("job",choices=("backup","research","daily","signal-daily","research-pipeline","system-qualification"))
     a=p.parse_args()
     try:
         c=load(a.config)
@@ -145,6 +145,9 @@ def main():
             raise ValueError("configuration changed after launcher start; restart explicitly")
         if a.job=="research-pipeline":
             from research_pipeline import run
+            result=run(c)
+        elif a.job=="system-qualification":
+            from system_qualification import run
             result=run(c)
         else:
             result={"backup":run_backup,"research":run_research,"daily":run_daily,"signal-daily":run_signal_daily}[a.job](c)
