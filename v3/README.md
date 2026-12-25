@@ -1577,3 +1577,54 @@ Snapshots cannot verify actual execution, queue priority, latency beyond
 the entry assumption, exit latency, fill availability, or market completeness.
 Do not infer live readiness from results. No runtime or execution
 configuration is changed.
+
+### Adaptive signal-quality evidence scoring (research only)
+
+New intelligence snapshots include `signal_quality`, a versioned 0–100
+evidence score with a compact, reproducible input record. It is **not a
+probability**, not a risk score, and never affects candidate creation,
+paper entry or live execution. It adapts to candidate direction and model
+context using fixed, prespecified weights:
+
+| Evidence | Maximum points |
+|---|---:|
+| Model-specific regime fit | 15 |
+| Closed, fresh 1m/5m/15m/1h directional alignment | 20 |
+| Directional normalized order-flow delta | 20 |
+| Aligned minus opposing stack groups (saturates at three) | 10 |
+| Directional displayed depth imbalance | 15 |
+| Spread relative to reference stop distance | 10 |
+| Break-trigger recency (decays over 300 seconds) | 10 |
+
+The full readiness checks plus closed, fresh 1m/5m structures are required.
+Missing 15m/1h evidence earns no points rather than rescaling the score.
+Spread-to-stop is a friction proxy, not a fill/fee model. No weights are
+learned, and no threshold is authorized. Current fresh intelligence shows
+the breakdown in the Market view; recorded signals display scores only
+when a matching same-receipt intelligence record can be verified.
+Legacy records lacking these inputs remain explicitly unscored.
+
+To validate historical score buckets, choose chronological development and
+holdout bounds *before* inspecting outcomes. Use explicit extra cost points
+beyond spread; supply the actual reviewed assumption rather than copying an
+unverified rate:
+
+```sh
+python v3/quality_validation.py --config v3/automation.local.json --start START_EPOCH --cutoff CUTOFF_EPOCH --end END_EPOCH --cost-points REVIEWED_COST
+```
+
+Max window: 31 days, 2000 candidate records. The horizon defaults to 3600 s,
+maximum quote gap to 5 s, minimum completed per bucket to 30 and maximum
+censor rate to 10%. The pinned read-only study freezes a sequence prefix,
+deduplicates recorded model/side/trigger keys, excludes boundary-crossing
+labels and globally embargoes overlapping opportunities (including unscored
+ones), and censors quote paths at feed resets, invalid or stale observations.
+Quotes do not verify fills. No score fit, threshold selection or probability
+calibration is performed. Compare development and untouched holdout buckets
+separately in Offline research → Signal quality · historical bucket
+validation; small or censored samples are not qualified evidence.
+The default output is `quality-validation.json` in the automation work
+directory; use a fresh `--out` on later runs, or use `--db BACKUP.sqlite
+--symbol XAUTUSD --out NEW_REPORT.json`. The standalone dashboard accepts
+`--quality-validation-report`. The VM needs the updated recorder to collect
+new score inputs; existing data is not rewritten.

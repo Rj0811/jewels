@@ -11,6 +11,7 @@ from statistics import mean
 import time
 
 from statistics_engine import replay
+from signal_quality import recorded
 
 IST = timezone(timedelta(hours=5, minutes=30))
 HORIZON = 3600
@@ -179,6 +180,7 @@ def analyze(path, symbol, day=None, *, cost_points=0.0, now=None):
                     raise ValueError("invalid candidate")
                 row["risk_points"] = abs(p["stop_reference"]-p["entry_reference"])
                 row.update(_outcome(db,symbol,seq,ts,p,now,cost_points))
+                row["signal_quality"]=recorded(db,symbol,seq,ts,p)
                 context = contexts.get((key,ts), {})
                 row["context"] = {k:context[k] for k in
                                   ("regime","volatility","structure_bias","delta_60s","depth_imbalance",

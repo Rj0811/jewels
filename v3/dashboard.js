@@ -130,6 +130,9 @@ function renderMarket(d){
     el("readiness").replaceChildren(...Object.entries(obj(f.readiness)).filter(([,v])=>typeof v==="boolean").map(([k,v])=>{
         const s=document.createElement("span");s.className="pill "+(v?"good":"warn");s.textContent=label(k)+": "+(v?"ready":"wait");return s;
     }));
+    const q=obj(ai.signal_quality),qw={regime_fit:15,timeframe_alignment:20,orderflow_delta:20,stacked_imbalance:10,depth_alignment:15,spread_to_stop:10,trigger_recency:10};
+    text("qualityHeadline",q.status==="scored"?fmt(q.score,1)+" / 100 · evidence only, not probability":q.reason?label(q.reason):"No fresh scored candidate.");
+    facts("qualityComponents",q.status==="scored"?Object.entries(qw).map(([k,w])=>[label(k),fmt(q.components?.[k],1)+" / "+w]):[]);
     const cand=d.candidate?.payload,risk=d.risk?.payload;
     facts("candidateFacts",cand?[["Last recorded candidate",label(cand.model)],["Side (research)",cand.side],
         ["Recorded UTC",stamp(d.candidate.observed_ts)],["Entry reference",fmt(cand.entry_reference,4)],
@@ -280,6 +283,27 @@ async function refreshStress(){
     try{renderStress(await get("/stress"))}catch{renderStress({status:"unavailable"})}
     finally{stressBusy=false}
 }
+let qualityValidationBusy=false,qualityValidationReport={};
+function renderQualityBuckets(){
+    const part=obj(qualityValidationReport.summary?.[el("qualityPartition").value]);
+    const model=el("qualityModel"),old=model.value;
+    model.replaceChildren(...["",...Object.keys(obj(part.models))].map(k=>{const opt=document.createElement("option");opt.value=k;opt.textContent=k?label(k):"All models";return opt}));
+    if([...model.options].some(o=>o.value===old))model.value=old;
+    const buckets=model.value?obj(part.models?.[model.value]):obj(part.buckets);
+    rows("qualityBuckets",Object.entries(buckets).map(([k,m])=>[k,fmt(m.candidates,0),fmt(m.attempted,0),fmt(m.complete,0),fmt(m.censored,0),fmt(m.purged_boundary,0)+" / "+fmt(m.skipped_overlap,0),pct(m.observed_target_rate),fmt(m.mean_net_points),sample(m.evidence_minimum_met)]));
+}
+function renderQualityValidation(r){
+    qualityValidationReport=r;const loaded=r.status==="ready",d=obj(r.summary?.development),h=obj(r.summary?.holdout),s=obj(r.settings);
+    status("qualityValidationState",loaded?"Saved research · not qualified":label(r.status??"unavailable"),loaded?"warn":"");
+    text("qualityValidationContext",loaded?"Fixed "+r.score_version+" · development "+stamp(s.start)+" – "+stamp(s.cutoff)+" · holdout through "+stamp(s.end)+" · extra cost "+fmt(s.cost_points)+" pts":"Generate quality-validation.json; no live changes.");
+    facts("qualityValidationFacts",loaded?[["Development scored / candidates",fmt(d.scored_candidates,0)+" / "+fmt(d.overall?.candidates,0)],["Holdout scored / candidates",fmt(h.scored_candidates,0)+" / "+fmt(h.overall?.candidates,0)],["Holdout complete",fmt(h.overall?.complete,0)],["Holdout censored",fmt(h.overall?.censored,0)],["Holdout mean net pts",fmt(h.overall?.mean_net_points)]]:[]);
+    renderQualityBuckets();
+}
+async function refreshQualityValidation(){
+    if(qualityValidationBusy)return;qualityValidationBusy=true;
+    try{renderQualityValidation(await get("/quality-validation"))}catch{renderQualityValidation({status:"unavailable"})}
+    finally{qualityValidationBusy=false}
+}
 let feasibilityBusy=false,feasibilityReport={};
 function renderFeasibilityGroups(){
     const size=arr(feasibilityReport.summary).find(x=>String(x.quantity)===el("feasibilitySize").value);
@@ -406,7 +430,7 @@ function renderSignals(r){
     const s=obj(r.summary);
     text("signalStatus",r.date? r.date+" IST · evaluated "+stamp(r.as_of)+" · extra cost "+fmt(r.cost_points)+" pts · completeness unverified":"Signal analytics unavailable. No outcomes displayed.");
     facts("signalSummary",r.date?[["Recorded candidates",fmt(s.total,0)],["BUY / SELL",fmt(s.buys,0)+" / "+fmt(s.sells,0)],["Complete",fmt(s.complete,0)],["Target / stop / timeout",[s.targets,s.stops,s.timeouts].map(v=>fmt(v,0)).join(" / ")],["Censored / pending / invalid",[s.censored,s.pending,s.invalid].map(v=>fmt(v,0)).join(" / ")],["Observed target rate",pct(s.observed_target_rate)],["Mean gross pts",fmt(s.mean_gross_points)],["Mean net pts",fmt(s.mean_net_points)],["Mean net R",fmt(s.mean_realized_r)],["Mean MFE / MAE",fmt(s.mean_mfe)+" / "+fmt(s.mean_mae)]]:[]);
-    rows("signalRows",arr(r.signals).map(a=>[istStamp(a.recorded_ts),label(a.model),a.side,label(a.context?.regime??"unknown"),fmt(a.entry_reference),fmt(a.stop_reference),fmt(a.target_reference),fmt(a.entry),label(a.status)+(a.reason?" · "+label(a.reason):""),fmt(a.net_points),fmt(a.mfe),fmt(a.mae),fmt(a.elapsed_seconds,1),istStamp(a.issue_ts),fmt(a.gap_seconds,2)]));
+    rows("signalRows",arr(r.signals).map(a=>[istStamp(a.recorded_ts),label(a.model),a.side,label(a.context?.regime??"unknown"),a.signal_quality?.status==="scored"?fmt(a.signal_quality.score,1):"Unscored",fmt(a.entry_reference),fmt(a.stop_reference),fmt(a.target_reference),fmt(a.entry),label(a.status)+(a.reason?" · "+label(a.reason):""),fmt(a.net_points),fmt(a.mfe),fmt(a.mae),fmt(a.elapsed_seconds,1),istStamp(a.issue_ts),fmt(a.gap_seconds,2)]));
     const grouping=v=>Object.entries(obj(v)).map(([k,a])=>[label(k),fmt(a.total,0),fmt(a.complete,0),fmt(a.censored,0),pct(a.observed_target_rate),fmt(a.mean_net_points)]);
     rows("signalModels",grouping(r.models));rows("signalRegimes",grouping(r.regimes));
     facts("signalSnapshots",r.date?[["Decision snapshots",fmt(r.snapshots,0)],["With candidate",fmt(r.candidate_snapshots,0)],["Without candidate",fmt(r.rejected_snapshots,0)],["Duplicate candidate records",fmt(r.duplicate_records,0)]]:[]);
@@ -450,7 +474,7 @@ function selectView(view){
     for(const [id,on] of [["marketTab",view==="market"],["signalsTab",view==="signals"],["researchTab",researchView],["productionTab",view==="production"]]){
         el(id).classList.toggle("active",on);el(id).setAttribute("aria-selected",String(on));
     }
-    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshOperations()}
+    if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshOperations()}
     if(view==="production")refreshProduction();
     if(view==="signals"){refreshSignals();refreshTrends()}
 }
@@ -463,7 +487,9 @@ el("marketTab").addEventListener("click",()=>selectView("market"));
 el("researchTab").addEventListener("click",()=>selectView("research"));
 el("productionTab").addEventListener("click",()=>selectView("production"));
 el("reloadProduction").addEventListener("click",refreshProduction);
-el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshOperations()});
+el("reloadReports").addEventListener("click",()=>{refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshOperations()});
+el("qualityPartition").addEventListener("change",renderQualityBuckets);
+el("qualityModel").addEventListener("change",renderQualityBuckets);
 el("feasibilitySize").addEventListener("change",renderFeasibilityGroups);
 el("feasibilityGroup").addEventListener("change",renderFeasibilityGroups);
 el("regimeOptFold").addEventListener("change",renderRegimeOptFold);

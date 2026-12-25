@@ -28,7 +28,7 @@
       <section class="panel chart-panel"><div class="panel-head"><h2>1-minute candles</h2><label class="tick-label">Verified tick <input id="tick" type="number" min="0" step="any" placeholder="Tick size"></label></div>
         <canvas id="chart" width="960" height="340" aria-label="Recorded candlestick chart"></canvas>
         <div class="panel-foot"><span id="price">No closed candles</span><span id="overlayStatus">Overlays require tick size</span></div></section>
-      <section class="panel"><h2>Market evidence</h2><dl class="facts" id="facts"></dl><div id="readiness" class="chips"></div><h3>Research card</h3><p id="ai" class="muted">Waiting for fresh intelligence.</p><dl class="facts" id="candidateFacts"></dl><p id="risk" class="muted"></p></section>
+      <section class="panel"><h2>Market evidence</h2><dl class="facts" id="facts"></dl><div id="readiness" class="chips"></div><h3>Research card</h3><p id="ai" class="muted">Waiting for fresh intelligence.</p><dl class="facts" id="candidateFacts"></dl><h3>Current candidate evidence score</h3><p id="qualityHeadline" class="muted">No fresh scored candidate.</p><dl class="facts" id="qualityComponents"></dl><p id="risk" class="muted"></p></section>
     </div>
     <div class="grid equal">
       <section class="panel"><div class="panel-head"><h2>Displayed order book</h2><span id="bookStatus" class="muted">—</span></div><div class="table-scroll"><table><thead><tr><th>Bid</th><th>Bid size</th><th>Ask</th><th>Ask size</th></tr></thead><tbody id="dom"></tbody></table></div></section>
@@ -62,7 +62,7 @@
       <p id="signalStatus" class="muted">Select a date.</p><dl id="signalSummary" class="facts"></dl>
       <p class="small">First subsequent quote entry; target/stop distances rebased from that entry. 60-minute horizon after entry; gaps over 5 seconds or resets censor outcomes. Spread included; zero extra cost excludes fees and slippage. Overlapping outcomes are not a portfolio or independent statistical sample.</p>
     </section>
-    <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
+    <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Evidence score / 100</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
     <div class="grid equal">
       <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>
       <section class="panel"><h2>By recorded regime</h2><div class="table-scroll"><table><thead><tr><th>Regime</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalRegimes"></tbody></table></div></section>
@@ -108,6 +108,14 @@
       <div class="panel-head"><h2>Development sensitivity by fold</h2><label>Fold <select id="sensitivityFold" aria-label="Sensitivity fold"></select></label></div>
       <div class="table-scroll"><table><thead><tr><th>Variant</th><th>Target / stop</th><th>Delta min</th><th>Depth min</th><th>Stack groups</th><th>Break age s</th><th>Complete / censored</th><th>Mean net pts</th><th>Status</th></tr></thead><tbody id="sensitivityVariants"></tbody></table></div>
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
+    </section>
+    <section class="panel monitor-panel">
+      <div class="panel-head"><h2>Signal quality · historical bucket validation</h2><span id="qualityValidationState" class="pill">Not configured</span></div>
+      <p id="qualityValidationContext" class="muted">Generate a saved quality validation report.</p>
+      <dl id="qualityValidationFacts" class="facts"></dl>
+      <div class="panel-head"><h2>Score bucket outcomes</h2><label>Partition <select id="qualityPartition"><option value="holdout">Holdout</option><option value="development">Development</option></select></label><label>Model <select id="qualityModel" aria-label="Quality model"><option value="">All models</option></select></label></div>
+      <div class="table-scroll"><table><thead><tr><th>Evidence score</th><th>Candidates</th><th>Attempted</th><th>Complete</th><th>Censored</th><th>Purged / overlap</th><th>Observed target rate</th><th>Mean net pts</th><th>Evidence minimum</th></tr></thead><tbody id="qualityBuckets"></tbody></table></div>
+      <p class="small">The fixed evidence score is not a success probability. No score thresholds or weights are fitted here. Holdout labels remain separate, missing historical inputs are unscored, and overlapping opportunities and boundary-crossing labels are excluded. Quote replay does not verify fills.</p>
     </section>
     <section class="panel monitor-panel">
       <div class="panel-head"><h2>Transaction cost and execution feasibility</h2><span id="feasibilityState" class="pill">Not configured</span></div>

@@ -2,6 +2,7 @@
 import json
 import os
 import urllib.request
+from signal_quality import capture
 
 def explain(snapshot):
     candidate=snapshot.get("candidate")
@@ -11,7 +12,7 @@ def explain(snapshot):
     evidence=snapshot.get("evidence",{})
     liquidity=snapshot.get("liquidity",{})
     reasons=snapshot.get("reasons") or [snapshot.get("reason","No validated setup")]
-    return {"decision":"WAIT","candidate":candidate,
+    return {"decision":"WAIT","candidate":candidate,"signal_quality":capture(snapshot),
             "probability":None,"reasons":reasons,
             "facts":{"quote_fresh":market.get("quote_fresh",False),
                      "regime":regime.get("regime","unknown"),
