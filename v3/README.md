@@ -2580,3 +2580,63 @@ restart a failed test. The API reads the saved state only. Open
 The watcher reads the recording database in pinned read-only transactions
 and writes an atomic separate research state under a local writer lease.
 No active trading logic, configuration or journal schema changes.
+
+### Research strategy governance and rollback
+
+After a prospective adaptive shadow campaign finishes with
+`eligible_for_manual_research_review`, inspect its final evidence before
+explicitly approving a **research designation**, not a trading strategy:
+
+```powershell
+python v3/adaptive_shadow.py --config v3/automation.local.json --update
+python v3/strategy_governance.py --config v3/automation.local.json --approve CAMPAIGN_ID --reason "Reviewed completed prospective evidence"
+python v3/strategy_governance.py --config v3/automation.local.json --watch
+```
+
+Replace `CAMPAIGN_ID` with the full ID from the completed campaign report.
+Run the watcher separately on the recorder host; it is not started by the
+deployment supervisor in this version. Read the status or run one check with:
+
+```powershell
+python v3/strategy_governance.py --config v3/automation.local.json --status
+python v3/strategy_governance.py --config v3/automation.local.json --monitor
+```
+
+**Signals → Research strategy governance** shows the current designation,
+effective research rule, watcher freshness, monitoring metrics, suspension
+reasons and audit history. The read-only endpoint is `/strategy-governance`.
+
+- Approval requires the specified completed passing campaign, matching source
+  settings and checkpoint fingerprints, evidence no more than seven days
+  past its fixed end, a fresh recorded quote and an explicit review reason.
+  The same campaign cannot be approved again in the local registry.
+- Approval freezes the rule, assigns a version ID and begins a new,
+  non-overlapping 14-day monitoring window at the current journal head.
+  Passing a complete window archives its evidence and starts a fresh window.
+- Monitoring updates every 60 seconds in watch mode. If a watcher check is
+  more than 180 seconds old, the displayed effective research rule falls
+  back to the unfiltered baseline, even before a suspension can be recorded.
+- Source/settings failures, quotes older than 15 minutes, scans older than
+  30 minutes, or a failed completed monitoring window cause suspension.
+  Early statistical suspension uses mature observations only: at least 30
+  observations for the unresolved/retention checks, and at least 30 completed
+  observations in both arms across at least three days for negative stressed
+  expectancy, negative paired improvement or drawdown deterioration.
+  Thresholds are fixed by the research plan; they are not calibrated live
+  risk limits.
+- Suspension cannot automatically reactivate. To clear the designation, use
+  the exact version ID shown in status and supply an explicit reason:
+
+```powershell
+python v3/strategy_governance.py --config v3/automation.local.json --rollback VERSION_ID --reason "Review completed; return to baseline"
+```
+
+The local `strategy-governance.json` stores hash-linked transition history,
+archived shadow evidence and the current monitoring checkpoint. Keep it
+with the research backups; do not delete it to bypass approval history.
+Its archive is bounded (128 transitions, 64 MiB); if a bound is reached,
+review and retain the history rather than bypassing the limit. Hashes
+detect ordinary corruption but are not signatures or proof of full source
+integrity. No changes are made to the recording database, active strategy,
+paper queue, live order permissions, or deployment configuration. No live
+probability or verified market-data completeness is claimed.

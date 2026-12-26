@@ -320,6 +320,43 @@ def ingest_event(s,seq,kind,ets,ts,p,now):
     s["rows"].append(row)
 
 
+def advance_in_connection(db,c,s,*,now=None):
+    """Advance a validated shadow in the caller's pinned read transaction.
+    No file writes or changes to the recording. Shared by governance.
+    """
+    validate_state(s,c["symbol"])
+    ensure_settings(s,c)
+    if s["finalized"]:
+        raise ValueError("cannot advance finalized campaign")
+    contract=s["contract"]
+    head,head_ts=head_at(db,c["symbol"])
+    now=source_now(now,head_ts)
+    if now<s["checked_at"] or head<s["cursor"]:
+        raise ValueError("campaign clock or source head regressed")
+    for seq,fp in ((contract["start_seq"],contract["start_fingerprint"]),(s["cursor"],s["cursor_fingerprint"])):
+        if fingerprint(db,c["symbol"],seq)!=fp:
+            raise ValueError("source checkpoint changed")
+    # Journal snapshot is pinned; each update consumes the complete prefix.
+    for seq,kind,ets,ts,raw in db.execute(
+        "SELECT seq,kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=? "
+        "AND seq>? AND seq<=? AND kind IN ('structure_candidate','structure_scan','feed_reset') ORDER BY seq",
+        (c["symbol"],s["cursor"],head)):
+        ingest_event(s,seq,kind,ets,ts,json.loads(raw),now)
+    s["cursor"]=head
+    s["cursor_fingerprint"]=fingerprint(db,c["symbol"],head)
+    for r in s["rows"]:
+        deadline=r["recorded_ts"]+PURGE_SECONDS
+        if r["status"]=="pending" and now>=deadline:
+            result=outcome(db,c["symbol"],r["seq"],r["recorded_ts"],r["candidate"],
+                           deadline,contract["cost_points"])
+            if result["status"]=="pending":
+                raise ValueError("outcome remained pending after fixed deadline")
+            r.update(result)
+    s["checked_at"]=now
+    s["finalized"]=now>=contract["end"]
+    return validate_state(s,c["symbol"])
+
+
 def update(c,*,now=None):
     root,path,_=paths(c)
     with writer_lease(str(root/"adaptive-shadow")):
@@ -329,35 +366,9 @@ def update(c,*,now=None):
         ensure_settings(s,c)
         if s["finalized"]:
             return project(s)
-        contract=s["contract"]
         with closing(source_connection(c)) as db:
             db.execute("BEGIN")
-            head,head_ts=head_at(db,c["symbol"])
-            now=source_now(now,head_ts)
-            if now<s["checked_at"] or head<s["cursor"]:
-                raise ValueError("campaign clock or source head regressed")
-            for seq,fp in ((contract["start_seq"],contract["start_fingerprint"]),(s["cursor"],s["cursor_fingerprint"])):
-                if fingerprint(db,c["symbol"],seq)!=fp:
-                    raise ValueError("source checkpoint changed")
-            # Journal snapshot is pinned; each update consumes the complete prefix.
-            for seq,kind,ets,ts,raw in db.execute(
-                "SELECT seq,kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=? "
-                "AND seq>? AND seq<=? AND kind IN ('structure_candidate','structure_scan','feed_reset') ORDER BY seq",
-                (c["symbol"],s["cursor"],head)):
-                ingest_event(s,seq,kind,ets,ts,json.loads(raw),now)
-            s["cursor"]=head
-            s["cursor_fingerprint"]=fingerprint(db,c["symbol"],head)
-            for r in s["rows"]:
-                deadline=r["recorded_ts"]+PURGE_SECONDS
-                if r["status"]=="pending" and now>=deadline:
-                    result=outcome(db,c["symbol"],r["seq"],r["recorded_ts"],r["candidate"],
-                                   deadline,contract["cost_points"])
-                    if result["status"]=="pending":
-                        raise ValueError("outcome remained pending after fixed deadline")
-                    r.update(result)
-            s["checked_at"]=now
-            s["finalized"]=now>=contract["end"]
-        validate_state(s,c["symbol"])
+            advance_in_connection(db,c,s,now=now)
         write_json(path,s)
         return project(s)
 

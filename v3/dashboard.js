@@ -699,6 +699,19 @@ async function refreshAdaptive(){
     try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
     finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
 }
+let governanceBusy=false;
+function renderGovernance(r){
+    const w=obj(r.monitor),m=obj(w.metrics);
+    text("governanceStatus",label(r.status??"unavailable")+" · effective research rule: "+label(r.effective_research_policy??"baseline")+(r.status==="active"?(r.monitor_fresh?" · watcher current":" · watcher stale; baseline fallback"):""));
+    facts("governanceFacts",r.version_id?[["Version",r.version_id],["Approved rule",label(r.approved_policy)],["Passed monitoring windows",fmt(r.passed_windows,0)],["Suspension reasons",(r.suspension_reasons??[]).map(label).join(", ")||"None"]]:[]);
+    facts("governanceMetrics",w.campaign_id?[["Window start / end IST",istStamp(w.start)+" / "+istStamp(w.end)],["Last monitor IST",istStamp(w.checked_at)],["Complete / selected",fmt(m.complete,0)+" / "+fmt(m.selected_complete,0)],["Paired improvement R",fmt(m.paired_mean_delta_r,3)],["Stressed expectancy R",fmt(m.selected_stressed_mean_r,3)],["Baseline / selected drawdown R",fmt(m.baseline_drawdown_r,3)+" / "+fmt(m.selected_drawdown_r,3)],["Usable scan coverage",pct(w.scan_fraction)]]:[]);
+    rows("governanceHistory",(r.history??[]).slice().reverse().map(e=>[istStamp(e.ts),label(e.kind),(e.version_id??"").slice(0,12),e.reason||(e.reasons??[]).map(label).join(", ")||"—"]));
+}
+async function refreshGovernance(){
+    if(governanceBusy)return;governanceBusy=true;el("reloadGovernance").disabled=true;
+    try{renderGovernance(await get("/strategy-governance"))}catch{renderGovernance({status:"unavailable"})}
+    finally{governanceBusy=false;el("reloadGovernance").disabled=false}
+}
 let adaptiveShadowBusy=false;
 function renderAdaptiveShadow(r){
     const m=obj(r.metrics),n=obj(r.counts),o=obj(r.outcomes);
@@ -758,7 +771,7 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
@@ -766,6 +779,7 @@ el("reloadSignals").addEventListener("click",refreshSignals);
 el("reloadOpportunity").addEventListener("click",refreshOpportunity);
 el("reloadAdaptive").addEventListener("click",refreshAdaptive);
 el("reloadAdaptiveShadow").addEventListener("click",refreshAdaptiveShadow);
+el("reloadGovernance").addEventListener("click",refreshGovernance);
 el("opportunityPartition").addEventListener("change",renderOpportunity);
 el("reloadTrends").addEventListener("click",refreshTrends);
 el("trendDays").addEventListener("change",refreshTrends);
@@ -793,4 +807,4 @@ refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);
-setInterval(()=>{if(!el("signalsView").hidden)refreshAdaptiveShadow()},60000);
+setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance()}},60000);

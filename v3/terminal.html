@@ -100,6 +100,13 @@
       <h3>Forward day stability</h3><div class="table-scroll"><table><thead><tr><th>IST day</th><th>Complete</th><th>Paired delta R</th><th>Stressed delta R</th></tr></thead><tbody id="adaptiveShadowDays"></tbody></table></div>
       <p class="small">Only new discovery events after activation are considered. Fixed 14-day window, common opportunity schedule, decisions frozen before outcomes. All metrics are provisional until completion; scan counts are not proof of market-data completeness. No order placement or automatic strategy promotion.</p>
     </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Research strategy governance</h2><button id="reloadGovernance" class="action">Reload governance</button></div>
+      <p class="muted" id="governanceStatus">No approved research designation.</p>
+      <dl id="governanceFacts" class="facts"></dl><dl id="governanceMetrics" class="facts"></dl>
+      <h3>Approval and monitoring history</h3><div class="table-scroll"><table><thead><tr><th>IST time</th><th>Event</th><th>Version</th><th>Reason</th></tr></thead><tbody id="governanceHistory"></tbody></table></div>
+      <p class="small">Explicit CLI approval and rollback only. A stale or suspended watcher defaults to the unfiltered research baseline. No changes to trading rules, paper orders or live execution.</p>
+    </section>
     <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Evidence score / 100</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
     <div class="grid equal">
       <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>
