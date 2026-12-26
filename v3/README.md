@@ -2640,3 +2640,72 @@ detect ordinary corruption but are not signatures or proof of full source
 integrity. No changes are made to the recording database, active strategy,
 paper queue, live order permissions, or deployment configuration. No live
 probability or verified market-data completeness is claimed.
+
+### Automated research lifecycle (opt-in)
+
+The supervisor can now keep the research-only strategy monitoring and
+adaptive shadow campaign running without separate terminals. It also schedules
+a historical review and previous completed IST day intelligence report.
+
+Add this **top-level** field to the existing local automation JSON:
+
+```json
+"research_lifecycle": {"enabled": true}
+```
+
+The example configuration leaves it `null` (disabled). Keep all other
+site-specific settings, including the recording database path, tick and
+cost assumptions. Stop/restart the supervisor normally after the config
+change. Inspect the plan first:
+
+```powershell
+python v3/automation.py --config v3/automation.local.json --plan
+python v3/research_lifecycle.py --config v3/automation.local.json --status
+```
+
+The plan now lists a `research_lifecycle` service and an hourly eligibility
+check for the daily research job. The service uses a 60-second watchdog;
+the heavy review is a separate finite supervisor job, so it does not block
+governance monitoring. Both validate the launcher's pinned configuration ID.
+Do not run a second manual shadow/governance watcher while this service is
+enabled. Existing manual approval and rollback commands still work.
+
+**Policy and cadence**
+
+- Once per completed IST day, publish one immutable report to
+  `research-lifecycle-days/YYYY-MM-DD.json`. The daily job checks whether
+  there is a new eligible historical window. It uses the most recent
+  completed Monday midnight IST as the exclusive end, seven development days
+  and seven holdout days. It requires recorded data spanning the calendar
+  window; span alone is not data completeness.
+- The qualification history reserves locally tested holdouts. Already reviewed
+  weeks and overlapping holdouts are skipped rather than searched for a more
+  favorable split. No qualification runs while shadow is collecting, a
+  research designation is active or suspended, or a completed passing
+  campaign is awaiting manual review within its approval window.
+- A fresh passing historical qualification can automatically start a new
+  14-day prospective shadow campaign when a recent quote is present.
+  A completed shadow pass always awaits explicit human approval; the
+  automated lifecycle never invokes approval or rollback. After a suspended
+  designation, manually review and roll it back before new qualification.
+- Daily regime diagnostics use the last recorded intelligence classification
+  per observed minute. A dominant-regime shift is flagged only if each of
+  the two completed IST days has at least 120 known minutes and a unique
+  dominant regime with at least 50% of known observations. This is an
+  advisory alert, not an automatic strategy change or a claim about
+  unobserved market periods.
+- The existing governance gates continue to suspend a designation on data
+  faults or performance deterioration. Watchdog failures publish fixed local
+  alert codes and retry; a stale status is visible after 180 seconds.
+  A failed daily review is recorded for that day and the next completed day
+  is eligible for another attempt. Missed historical daily reports are not
+  backfilled automatically.
+
+**Signals → Automated research lifecycle** shows the watcher state,
+qualification progress, effective research designation, last completed day
+and regime counts. The read-only API is `/research-lifecycle`; the latest
+watcher checkpoint is `research-lifecycle.json`. Local alerts appear in
+the report, dashboard and supervisor service logs. No new Telegram delivery
+is configured; retain the existing operations notification settings.
+The local history, scope and sample gates are not verified live profitability.
+No paper order, active strategy, live execution or allocation changes.

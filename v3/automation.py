@@ -56,6 +56,8 @@ def services(c):
         plans["monitor"]=cmd
     if c.get("shadow"):
         plans["shadow"]=command("forward_shadow.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
+    if c.get("research_lifecycle"):
+        plans["research_lifecycle"]=command("research_lifecycle.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
     if c.get("observability"):
         plans["observability"]=command("observability.py","--config",c["source"],"--expected-config-id",c["configuration_id"],"--watch")
     if c["dashboard_port"]:
@@ -190,7 +192,7 @@ def journal_available(path):
 
 def plan(c):
     return dict(mode="automation_plan",symbol=c["symbol"],services=services(c),paper_enabled=c["paper"] is not None,
-                jobs={k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification","paper_acceptance","recovery")},
+                jobs=({k:c[k]["interval_seconds"] if c.get(k) else None for k in ("backup","research","research_pipeline","system_qualification","paper_acceptance","recovery")} | {"research_lifecycle":3600 if c.get("research_lifecycle") else None}),
                 daily_report=c["daily_report"],telegram=c["telegram"],shadow_enabled=c.get("shadow") is not None,execution_enabled=False,live_trading_ready=False)
 
 def supervise(c):
@@ -239,7 +241,8 @@ def supervise(c):
                 if job.state=="stopped":
                     job_status[job.name]=job.status();job=None
             if job is None:
-                for name,interval in (("daily",3600 if c["daily_report"] else None),
+                for name,interval in (("research-lifecycle",3600 if c.get("research_lifecycle") else None),
+                                      ("daily",3600 if c["daily_report"] else None),
                                       ("signal-daily",3600 if c["daily_report"] else None),
                                       ("backup",c["backup"]["interval_seconds"] if c["backup"] else None),
                                       ("research",c["research"]["interval_seconds"] if c["research"] else None),
@@ -249,6 +252,11 @@ def supervise(c):
                                       ("recovery",c["recovery"]["interval_seconds"] if c.get("recovery") else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:
                         continue
+                    if name=="research-lifecycle":
+                        from research_lifecycle import local_day,DAYS
+                        from datetime import timedelta
+                        if (root/DAYS/((local_day(time.time())-timedelta(days=1)).isoformat()+".json")).exists():
+                            continue
                     if name=="daily" and (root/"daily"/(report_day(time.time())+".json")).exists():
                         continue
                     if name not in ("paper-acceptance","recovery") and not journal_available(c["recording"]["db"]):

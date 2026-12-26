@@ -27,7 +27,7 @@ def load(path):
         return candidate
     raw=p.read_bytes()
     data=obj(json.loads(raw),("symbol","work_dir","recording"),
-             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts","shadow","research_pipeline","system_qualification","paper_acceptance","observability","dashboard_auth","recovery"))
+             ("paper","dashboard_port","monitor","backup","research","daily_report","telegram","max_service_restarts","shadow","research_pipeline","system_qualification","paper_acceptance","observability","dashboard_auth","recovery","research_lifecycle"))
     symbol=data["symbol"]
     if not isinstance(symbol,str) or not symbol.isascii() or not symbol.isalnum() or not 1<=len(symbol)<=32:
         raise ValueError("invalid symbol")
@@ -101,6 +101,10 @@ def load(path):
     if data.get("research_pipeline") is not None:
         from research_pipeline import validate_config
         research_pipeline=validate_config(data["research_pipeline"])
+    research_lifecycle=None
+    if data.get("research_lifecycle") is not None:
+        from research_lifecycle import validate_config
+        research_lifecycle=validate_config(data["research_lifecycle"])
     shadow=None
     if data.get("shadow") is not None:
         from forward_shadow import validate_config
@@ -152,4 +156,4 @@ def load(path):
         if x and x not in (recording["db"],paper["db"] if paper else None):
             identity.update((x/"manifest.json" if x.is_dir() else x).read_bytes())
     return dict(configuration_id=identity.hexdigest(),symbol=symbol,work_dir=root,recording=recording,paper=paper,monitor=monitor,backup=backup,research=research,
-                shadow=shadow,research_pipeline=research_pipeline,system_qualification=system_qualification,paper_acceptance=paper_acceptance,observability=observability,dashboard_auth=dashboard_auth,recovery=recovery,dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)
+                shadow=shadow,research_pipeline=research_pipeline,research_lifecycle=research_lifecycle,system_qualification=system_qualification,paper_acceptance=paper_acceptance,observability=observability,dashboard_auth=dashboard_auth,recovery=recovery,dashboard_port=port,max_service_restarts=restarts,daily_report=flags[0],telegram=flags[1],source=p)

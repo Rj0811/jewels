@@ -143,7 +143,7 @@ def collect(c,now,prior):
     add("launcher","launcher","pass" if live else "unknown" if l["status"] in ("starting","stopping","stopped") else "fail","critical","Saved launcher: "+l["status"])
     # All configured services, even if absent from the status file. No observation
     # of a process is represented as unknown rather than a false recovery.
-    expected=["recording"]+[k for k in ("paper","monitor","shadow") if c.get(k)]
+    expected=["recording"]+[k for k in ("paper","monitor","shadow","research_lifecycle") if c.get(k)]
     if c.get("dashboard_port"):
         expected.append("dashboard")
     if c.get("observability"):
