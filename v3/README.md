@@ -2450,3 +2450,67 @@ Keep the recording service running. The report may be CPU/SQLite-read
 intensive on a large journal; run on a copy or during lower load if desired.
 No live probability, completeness certification, fill verification or
 execution authority is introduced.
+
+### Adaptive discovery qualification (offline proposal only)
+
+After generating the full historical opportunity review, run:
+
+```powershell
+python v3/adaptive_qualification.py --config v3/automation.local.json
+```
+
+Or use `--review /path/to/opportunity-review.json --symbol XAUTUSD
+--work-dir /path/to/automation-work`. The full saved report is required,
+not the dashboard's truncated projection. The command writes a separate
+`adaptive-qualification.json` and keeps immutable-by-convention experiment
+copies in `adaptive-qualification-history/`. The recording, paper ledger,
+strategy settings, and supervisor are untouched. No API request launches
+the calculation. Open **Signals → Adaptive discovery qualification**.
+
+This is fixed, deterministic learning from recorded candidate outcomes,
+not an unconstrained AI optimizer. The three predeclared challenger subsets
+are raid reversals, reference net reward/risk at least 3, and both 5m/15m
+directional alignment. All are compared against **all discovery candidates**,
+not against the three original active strategies, using the same schedule:
+
+- The earliest discovery observation reserves a 3610-second window even
+  when it is unresolved or a challenger skips it. Subsequent overlapping
+  observations are excluded for both baseline and challenger; partition
+  boundary purges occur before outcomes. This conservative comparison is
+  not a simulation of independent re-entry or portfolio performance.
+- Net points are normalized by realized structural risk plus configured
+  extra cost. On the common completed baseline opportunities a challenger
+  skip contributes zero, not an imputed trade. Pending, invalid-entry and
+  censored rows are excluded from score calculations but counted by
+  unresolved-rate gates.
+- Both baseline and challenger must have at least 30 completed observations,
+  at least three active IST days, and at most 10% unresolved observations.
+  The challenger retains at least 25% of completed opportunities. It must
+  have positive expectancy after a hypothetical 0.10R additional stress
+  penalty per taken observation, at least 0.02R paired improvement per
+  common completed opportunity before and after stress, and no worse
+  descriptive cumulative-R drawdown. At least two thirds of active days
+  must contribute positive improvement; removing any one day must leave
+  positive improvement before and after stress.
+- Only development comparisons are used to choose one challenger (best
+  paired improvement, deterministic name tie-break). With no eligible
+  challenger, holdout evaluation is skipped. The chosen rule is tested
+  once on the later holdout using the identical gates; failure does not
+  trigger a search for a different holdout winner.
+- Source fingerprint, fixed plan, minimal evidence and all gate results
+  are recorded. The dashboard recomputes scores from saved evidence and
+  rejects inconsistent summaries. An identical source is idempotent.
+  Different experiments cannot overlap a holdout previously evaluated
+  in the same local history directory. Keep the history when deploying.
+  This does not establish that external analysts have never inspected
+  the historical holdout, nor is the local history tamper-proof.
+- **Eligible for prospective shadow review** is the strongest result.
+  It does not authorize paper orders, live orders, strategy promotion,
+  or parameter changes. Insufficient evidence yields no proposal;
+  holdout deterioration yields rejection. A separate prospective shadow
+  test on genuinely new observations remains necessary.
+
+These are conservative research thresholds and a hypothetical stress
+assumption, not calibrated probabilities or verified market-data
+completeness. Changing thresholds or policy definitions requires a new
+version and independently reserved evaluation windows.

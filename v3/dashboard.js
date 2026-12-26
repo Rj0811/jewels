@@ -684,6 +684,21 @@ async function refreshOpportunity(){
     try{opportunityReport=await get("/opportunity-review")}catch{opportunityReport={status:"unavailable"}}
     finally{renderOpportunity();opportunityBusy=false;el("reloadOpportunity").disabled=false}
 }
+let adaptiveBusy=false;
+function renderAdaptive(r){
+    const d=obj(r.development),h=obj(r.holdout),chosen=r.selected_policy,dev=obj(d[chosen]),counts=obj(r.sample_counts),plan=obj(r.plan);
+    text("adaptiveStatus",r.start_date?r.start_date+" → "+r.end_date_exclusive+" (exclusive IST) · "+label(r.status)+" · retrospective research only":"Saved qualification: "+label(r.status??"unavailable"));
+    facts("adaptiveFacts",r.start_date?[["Selected on development",label(chosen??"none")],["Holdout cutoff",r.cutoff_date],["Development candidates / overlap skipped",fmt(counts.development?.total_candidates,0)+" / "+fmt(counts.development?.skipped_overlap,0)],["Minimum complete / days",fmt(plan.min_complete,0)+" / "+fmt(plan.min_days,0)],["Additional stress",fmt(plan.stress_r)+"R"],["Source fingerprint",r.source_sha256?.slice(0,12)]]:[]);
+    rows("adaptiveDevelopment",Object.entries(d).map(([k,m])=>[label(k),fmt(m.complete,0)+" / "+fmt(m.selected_complete,0),pct(m.retention),fmt(m.selected_mean_r,3),fmt(m.paired_mean_delta_r,3),fmt(m.paired_stressed_delta_r,3),Object.values(obj(m.gates)).filter(Boolean).length+" / "+Object.keys(obj(m.gates)).length]));
+    facts("adaptiveHoldout",h.policy?[["Rule",label(h.policy)],["Completed / selected",fmt(h.complete,0)+" / "+fmt(h.selected_complete,0)],["Unresolved",pct(h.unresolved_fraction)],["Paired improvement",fmt(h.paired_mean_delta_r,3)+"R"],["Stressed improvement",fmt(h.paired_stressed_delta_r,3)+"R"],["Baseline / selected drawdown",fmt(h.baseline_drawdown_r,3)+" / "+fmt(h.selected_drawdown_r,3)+"R"],["Decision",h.passes?"Prospective shadow review only":"Rejected"]]:[["Decision","No holdout rule evaluated"]]);
+    rows("adaptiveGates",Object.keys(obj(dev.gates)).map(k=>[label(k),sample(dev.gates[k]),h.policy?sample(h.gates?.[k]):"Not evaluated"]));
+    rows("adaptiveDays",Object.entries(obj(h.daily)).map(([day,v])=>[day,fmt(v.complete,0),fmt(v.delta_r,3),fmt(v.stressed_delta_r,3)]));
+}
+async function refreshAdaptive(){
+    if(adaptiveBusy)return;adaptiveBusy=true;el("reloadAdaptive").disabled=true;
+    try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
+    finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
+}
 async function refreshSignals(){
     if(signalsBusy)return;
     const day=el("signalDate").value,cost=el("signalCost").valueAsNumber;
@@ -727,12 +742,13 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
 el("reloadSignals").addEventListener("click",refreshSignals);
 el("reloadOpportunity").addEventListener("click",refreshOpportunity);
+el("reloadAdaptive").addEventListener("click",refreshAdaptive);
 el("opportunityPartition").addEventListener("change",renderOpportunity);
 el("reloadTrends").addEventListener("click",refreshTrends);
 el("trendDays").addEventListener("change",refreshTrends);

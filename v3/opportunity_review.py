@@ -307,6 +307,38 @@ def review(path,symbol,tick,start_date,cutoff_date,end_date,*,cost_points=0.0,ma
                 independent_overlapping_observations=True,completeness_verified=False,execution_enabled=False,live_probability=None)
 
 
+def validate_review(r,symbol):
+    """Validate the complete artifact without truncating or changing its rows."""
+    if (r["schema_version"]!=1 or r["mode"]!=MODE or r["symbol"]!=symbol or r["discovery_version"]!=VERSION or
+        r["status"] not in ("evaluated","no_recorded_decisions") or r["execution_enabled"] is not False or
+        r["live_probability"] is not None or r["completeness_verified"] is not False or
+        r["independent_overlapping_observations"] is not True):
+        raise ValueError("incompatible review")
+    # Recompute aggregates from rows, rather than trusting report totals.
+    start,cutoff,end=map(midnight,(r["start_date"],r["cutoff_date"],r["end_date_exclusive"]))
+    if not start<cutoff<end or end-start>MAX_DAYS*86400:
+        raise ValueError("invalid review range")
+    if set(r["partitions"])!={"development","holdout"}:
+        raise ValueError("unexpected review partitions")
+    for name,lo,hi in (("development",start,cutoff),("holdout",cutoff,end)):
+        part=r["partitions"][name]
+        if part["start"]!=lo or part["end"]!=hi:
+            raise ValueError("invalid partition boundaries")
+        rows=part["rows"]
+        if len(rows)>MAX_ROWS or any(x["candidate"].get("executable") is not False or
+                x["source"] not in ("original","discovery") or not lo<=x["recorded_ts"]<hi or
+                not valid_candidate(x["candidate"],x["recorded_ts"]) or
+                x["status"] not in COMPLETE | {"purged_boundary","censored","pending","invalid_entry"} or
+                (x["status"] in COMPLETE and not math.isfinite(x["net_points"]))
+                for x in rows):
+            raise ValueError("invalid review rows")
+        expected=summarize(rows)
+        if any(part[k]!=v for k,v in expected.items()):
+            raise ValueError("inconsistent review")
+    json.dumps(r,allow_nan=False)
+    return r
+
+
 def read_report(directory,symbol):
     unavailable=dict(status="unavailable",execution_enabled=False,live_probability=None)
     if directory is None:
@@ -316,31 +348,9 @@ def read_report(directory,symbol):
         return dict(unavailable,status="missing")
     try:
         from production_status import read_object
-        r=read_object(path,max_bytes=64*1024*1024)
-        if (r["schema_version"]!=1 or r["mode"]!=MODE or r["symbol"]!=symbol or r["discovery_version"]!=VERSION or
-            r["status"] not in ("evaluated","no_recorded_decisions") or r["execution_enabled"] is not False or
-            r["live_probability"] is not None or r["completeness_verified"] is not False or
-            r["independent_overlapping_observations"] is not True):
-            raise ValueError("incompatible review")
-        # Recompute aggregates from rows, rather than trusting report totals.
-        start,cutoff,end=map(midnight,(r["start_date"],r["cutoff_date"],r["end_date_exclusive"]))
-        if not start<cutoff<end or end-start>MAX_DAYS*86400:
-            raise ValueError("invalid review range")
-        for name,lo,hi in (("development",start,cutoff),("holdout",cutoff,end)):
-            part=r["partitions"][name]
-            if part["start"]!=lo or part["end"]!=hi:
-                raise ValueError("invalid partition boundaries")
+        r=validate_review(read_object(path,max_bytes=64*1024*1024),symbol)
+        for part in r["partitions"].values():
             rows=part["rows"]
-            if len(rows)>MAX_ROWS or any(x["candidate"].get("executable") is not False or
-                    x["source"] not in ("original","discovery") or not lo<=x["recorded_ts"]<hi or
-                    not valid_candidate(x["candidate"],x["recorded_ts"]) or
-                    x["status"] not in COMPLETE | {"purged_boundary","censored","pending","invalid_entry"} or
-                    (x["status"] in COMPLETE and not math.isfinite(x["net_points"]))
-                    for x in rows):
-                raise ValueError("invalid review rows")
-            expected=summarize(rows)
-            if any(part[k]!=v for k,v in expected.items()):
-                raise ValueError("inconsistent review")
             # The full rows stay in the saved artifact; bounded dashboard.
             interesting=[x for x in rows if x.get("loss_path") or
                          (x.get("comparison")=="no_candidate_at_snapshot" and
@@ -348,7 +358,6 @@ def read_report(directory,symbol):
             part["rows"]=interesting[-100:]
             part["displayed_rows"]=len(part["rows"])
             part["interesting_rows"]=len(interesting)
-        json.dumps(r,allow_nan=False)
         return r
     except (OSError,ValueError,KeyError,TypeError,OverflowError,AttributeError):
         return unavailable
