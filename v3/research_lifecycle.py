@@ -159,6 +159,18 @@ def tick(c,*,now=None):
             if position_status=="unavailable":alerts.append("position_artifact_unavailable")
         except ERRORS:
             position_status="check_failed";alerts.append("position_forward_check_failed")
+        # A manually started research-only depth campaign; never auto-start.
+        from depth_research import read_report as depth_report, update as update_depth
+        depth_status="not_started"
+        try:
+            dr=depth_report(root,c["symbol"])
+            depth_status=(dr["forward"] or {}).get("status","not_started")
+            if depth_status=="collecting":
+                depth_status=update_depth(c,now=now)["status"]
+            if depth_status=="unavailable" or (dr["review"] or {}).get("status")=="unavailable":
+                alerts.append("depth_artifact_unavailable")
+        except ERRORS:
+            depth_status="check_failed";alerts.append("depth_forward_check_failed")
         # Re-read durable projections after mutations or partial errors.
         g,s,q=snapshots(c,now)
         if g["status"]=="suspended": alerts.append("governance_suspended")
@@ -167,7 +179,7 @@ def tick(c,*,now=None):
         if outstanding(g,s,now)=="awaiting_manual_approval": alerts.append("manual_approval_pending")
         result=dict(**base(c,now),status="attention" if alerts else "observing",action=action,alerts=alerts,
                     governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
-                    context_forward_status=context_status,position_forward_status=position_status,effective_research_policy=g["effective_research_policy"],
+                    context_forward_status=context_status,position_forward_status=position_status,depth_forward_status=depth_status,effective_research_policy=g["effective_research_policy"],
                     campaign_id=s.get("campaign_id"),version_id=g.get("version_id"))
         write_json(root/REPORT,result)
         return result

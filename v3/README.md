@@ -2869,3 +2869,44 @@ is `/position-research`. Keep `position-qualification.json`,
 Local fingerprints are checkpoint checks, not proof of complete feed
 integrity. No active strategy, paper queue, allocation, or live execution
 changes and no verified profitability.
+
+### Depth-aware execution feasibility (research only)
+
+After a finalized position-management forward campaign, use a **separate, explicit**
+execution plan to investigate whether the same candidates survive displayed-depth
+VWAP, lot increments, modeled latency, fees and partial fills. Copy
+`depth_research.example.json` to a local plan. Its example numbers are illustrative,
+not contract specifications, exchange fees or recommended order sizing. Verify the
+actual linear quote settlement, book quantity units, quantity step and minimum
+quantity; record your independently chosen research quantity and cost/latency
+assumptions before setting the three verification flags to true. The plan is then
+locked to that position campaign; no size or fee optimization on the same evidence.
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/depth_research.py --config v3/automation.local.json --review --plan v3/depth_research.local.json
+.\.jewels-venv\Scripts\python.exe v3/depth_research.py --config v3/automation.local.json --status
+# Only if the review passes, explicitly start a disjoint 14-day campaign:
+.\.jewels-venv\Scripts\python.exe v3/depth_research.py --config v3/automation.local.json --start
+```
+
+The lifecycle watcher updates a manually started depth campaign; alternatively use
+`--watch` (or `--update` for a single check). Reports remain in the work directory
+(`depth-research.json`, `depth-forward.json` and campaign archives). The read-only
+`/depth-research` endpoint and Signals panel show review and forward evidence.
+
+The same hypothetical entry is shared by fixed and selected management arms.
+Entry is modeled at the first eligible valid depth snapshot after latency, with
+remaining entry quantity canceled. An entry fails if its depth-adjusted structural
+reward/risk is below 2. Terminal exit triggers latch across subsequent eligible
+snapshots until the remainder is filled or evidence becomes invalid. Partial
+lot incompatibility, feed resets, stale or invalid books, missing depth and
+unresolved exposure are explicit. Net points are per requested unit and incomplete
+returns are never treated as zero or completed P&L. Gates require at least 30 complete
+pairs across 3 days, at least 90% full entry, at most 10% unresolved pairs, compatible
+partial lots, positive stressed expectancy, improvement, drawdown and daily stability;
+forward additionally requires usable scan coverage.
+
+This is a displayed-snapshot counterfactual, not an exchange execution emulator:
+queue position, competing orders, replenishment, network/venue latency, funding,
+taxes and actual fills are not established. No paper or live order path, governance
+designation, probability estimate or automatic promotion is changed.

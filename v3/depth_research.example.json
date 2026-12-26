@@ -1,0 +1,14 @@
+{
+  "quantity": 2,
+  "quantity_step": 1,
+  "min_quantity": 1,
+  "taker_rate": 0.0005,
+  "stress_taker_rate": 0.001,
+  "additional_cost_points": 0,
+  "entry_latency_seconds": 0.25,
+  "exit_latency_seconds": 0.25,
+  "max_gap_seconds": 5,
+  "verified_linear_quote_settlement": false,
+  "verified_book_quantity_units": false,
+  "verified_quantity_step": false
+}

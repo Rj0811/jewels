@@ -699,6 +699,22 @@ async function refreshAdaptive(){
     try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
     finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
 }
+let depthBusy=false;
+function renderDepth(r){
+    const q=obj(r.review),f=obj(r.forward),a=obj(q.metrics),b=obj(f.metrics),p=obj(q.execution_plan);
+    text("depthStatus","Review: "+label(q.status??r.status??"missing")+" · forward: "+label(f.status??"not started"));
+    facts("depthFacts",q.position_campaign_id?[["Locked rule",label(q.selected_policy)],["Modeled quantity / step",fmt(p.quantity)+" / "+fmt(p.quantity_step)],["Taker / stress rate",pct(p.taker_rate)+" / "+pct(p.stress_taker_rate)],["Entry / exit latency (s)",fmt(p.entry_latency_seconds)+" / "+fmt(p.exit_latency_seconds)],["Extra round-trip cost (pts)",fmt(p.additional_cost_points)]]:[]);
+    const metrics=[["Complete pairs","complete_pairs"],["Full entry fraction","full_entry_fraction",pct],["Partial entries","partial_entries"],["Entry rejections","entry_rejections"],["Managed unresolved exposure","unresolved_exposure"],["Fixed unresolved exposure","fixed_unresolved_exposure"],["Partial exit fills","exit_partial_fills"],["Quote / depth comparable pairs","quote_depth_pairs"],["Mean quote net points","mean_quote_net_points"],["Mean depth net points / requested unit","mean_depth_net_points_requested"],["Quote positive / depth nonpositive","quote_positive_depth_nonpositive"],["Quote positive / depth unresolved","quote_positive_depth_unresolved"],["Mean entry slippage (pts)","mean_entry_slippage_points"],["Mean exit slippage / requested unit","mean_exit_slippage_points_requested"],["Mean maximum exit delay (s)","mean_max_exit_delay_seconds"],["Managed stressed mean R","managed_stressed_mean_r"],["Stressed improvement R","stressed_delta_r"]];
+    rows("depthMetrics",q.metrics||f.metrics?metrics.map(([name,key,formatter])=>[name,formatter?formatter(a[key]):fmt(a[key],3),formatter?formatter(b[key]):fmt(b[key],3)]):[]);
+    facts("depthForward",f.campaign_id?[["Window IST",istStamp(f.start)+" → "+istStamp(f.end)],["Pending",fmt(f.pending,0)],["Scanning coverage",pct(f.scan_fraction)],["Last check IST",istStamp(f.checked_at)]]:[]);
+    const g=obj(a.gates),h=f.campaign_id?{...obj(b.gates),scan_coverage:f.scan_coverage_gate}:{};
+    rows("depthGates",[...new Set([...Object.keys(g),...Object.keys(h)])].map(k=>[label(k),k in g?sample(g[k]):"Not evaluated",k in h?sample(h[k])+(f.finalized?"":" (provisional)"):"Not evaluated"]));
+}
+async function refreshDepth(){
+    if(depthBusy)return;depthBusy=true;el("reloadDepthResearch").disabled=true;
+    try{renderDepth(await get("/depth-research"))}catch{renderDepth({status:"unavailable"})}
+    finally{depthBusy=false;el("reloadDepthResearch").disabled=false}
+}
 let positionResearchBusy=false;
 function renderPositionResearch(r){
     const q=obj(r.qualification),f=obj(r.forward),h=obj(q.holdout),m=obj(f.metrics);
@@ -743,7 +759,7 @@ let lifecycleBusy=false;
 function renderLifecycle(r){
     const d=obj(r.daily),q=obj(d.qualification_review),reg=obj(d.regimes),a=obj(reg.previous),b=obj(reg.current);
     text("lifecycleStatus",label(r.status??"unavailable")+" · "+label(r.action??"no current action")+(r.checked_at?" · checked "+istStamp(r.checked_at)+" IST":""));
-    facts("lifecycleFacts",r.action?[["Governance",label(r.governance_status)],["Shadow",label(r.shadow_status)],["Qualification",label(r.qualification_status)],["Context forward",label(r.context_forward_status)],["Position forward",label(r.position_forward_status)],["Effective research rule",label(r.effective_research_policy)],["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]:[["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]);
+    facts("lifecycleFacts",r.action?[["Governance",label(r.governance_status)],["Shadow",label(r.shadow_status)],["Qualification",label(r.qualification_status)],["Context forward",label(r.context_forward_status)],["Position forward",label(r.position_forward_status)],["Depth forward",label(r.depth_forward_status)],["Effective research rule",label(r.effective_research_policy)],["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]:[["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]);
     facts("lifecycleDaily",d.day?[["Day",d.day],["Review",label(q.status)],["Context review",label(d.context_review?.status)],["Position review",label(d.position_review?.status)],["Historical window",q.start_date?q.start_date+" → "+q.end_date_exclusive:"—"],["Dominant regime shift",reg.dominant_regime_changed===true?"Observed":reg.dominant_regime_changed===false?"Not detected":"Unavailable"],["Recorded minutes / known",fmt(b.observed_minutes,0)+" / "+fmt(b.known_minutes,0)],["Daily alerts",(d.alerts??[]).map(label).join(", ")||"None"]]:[]);
     rows("lifecycleRegimes",[...new Set([...Object.keys(obj(a.counts)),...Object.keys(obj(b.counts))])].sort().map(k=>[label(k),fmt(obj(a.counts)[k]??0,0),fmt(obj(b.counts)[k]??0,0)]));
 }
@@ -824,7 +840,7 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
@@ -835,6 +851,7 @@ el("reloadAdaptiveShadow").addEventListener("click",refreshAdaptiveShadow);
 el("reloadGovernance").addEventListener("click",refreshGovernance);
 el("reloadLifecycle").addEventListener("click",refreshLifecycle);
 el("reloadContext").addEventListener("click",refreshContext);
+el("reloadDepthResearch").addEventListener("click",refreshDepth);
 el("reloadPositionResearch").addEventListener("click",refreshPositionResearch);
 el("contextDimension").addEventListener("change",renderContextGroups);
 el("opportunityPartition").addEventListener("change",renderOpportunity);
@@ -864,4 +881,4 @@ refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);
-setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch()}},60000);
+setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth()}},60000);
