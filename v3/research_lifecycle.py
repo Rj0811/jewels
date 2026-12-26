@@ -171,6 +171,18 @@ def tick(c,*,now=None):
                 alerts.append("depth_artifact_unavailable")
         except ERRORS:
             depth_status="check_failed";alerts.append("depth_forward_check_failed")
+        # Diagnose the locked depth campaign after updating it. Never approve,
+        # suspend, allocate or alter execution based on these observations.
+        from execution_readiness import check as check_readiness
+        readiness_status="not_started"
+        try:
+            rd=check_readiness(c,now=now)
+            readiness_status=rd["status"]
+            if readiness_status=="attention":alerts.append("execution_readiness_attention")
+            elif rd.get("alerts") and readiness_status=="collecting_evidence":
+                alerts.append("execution_readiness_evidence_pending")
+        except ERRORS:
+            readiness_status="check_failed";alerts.append("execution_readiness_check_failed")
         # Re-read durable projections after mutations or partial errors.
         g,s,q=snapshots(c,now)
         if g["status"]=="suspended": alerts.append("governance_suspended")
@@ -179,7 +191,7 @@ def tick(c,*,now=None):
         if outstanding(g,s,now)=="awaiting_manual_approval": alerts.append("manual_approval_pending")
         result=dict(**base(c,now),status="attention" if alerts else "observing",action=action,alerts=alerts,
                     governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
-                    context_forward_status=context_status,position_forward_status=position_status,depth_forward_status=depth_status,effective_research_policy=g["effective_research_policy"],
+                    context_forward_status=context_status,position_forward_status=position_status,depth_forward_status=depth_status,execution_readiness_status=readiness_status,effective_research_policy=g["effective_research_policy"],
                     campaign_id=s.get("campaign_id"),version_id=g.get("version_id"))
         write_json(root/REPORT,result)
         return result

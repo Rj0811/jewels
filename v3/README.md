@@ -2910,3 +2910,52 @@ This is a displayed-snapshot counterfactual, not an exchange execution emulator:
 queue position, competing orders, replenishment, network/venue latency, funding,
 taxes and actual fills are not established. No paper or live order path, governance
 designation, probability estimate or automatic promotion is changed.
+
+### Operational execution readiness observations (research only)
+
+The existing opt-in research lifecycle checks the operational report once per
+watchdog tick, after updating the manually started depth forward campaign. It does
+not start the depth experiment, change the trading rules, approve governance,
+allocate capital, or authorize paper/live execution. Run an independent check or
+read the persisted report:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/execution_readiness.py --config v3/automation.local.json --check
+.\.jewels-venv\Scripts\python.exe v3/execution_readiness.py --config v3/automation.local.json --status
+```
+
+Use `--watch` only if the lifecycle is not already running. Read-only route:
+`/execution-readiness`; dashboard: Signals → Execution readiness observations.
+
+The check uses the frozen execution plan and pinned forward-campaign recording,
+two adjacent five-minute receipt-time windows pinned as of the check (newer
+appends are ignored), and the last seven calendar days
+of evaluated prospective candidates (not the last seven active trading days).
+It requires at least 30 valid snapshots per book window, 95% valid books,
+unbroken coverage within the locked gap limit, no resets/quote-only observations,
+and at least 90% full displayed depth in both directions for the locked research
+quantity. It compares median spread, p95 source timestamp age and p95 snapshot
+slippage against the preceding window, using fixed multiplicative **and**
+absolute deterioration margins. Windows are bounded to 4,000 relevant events;
+overflow fails coverage rather than silently sampling a partial window.
+
+Recent performance is compared with the locked retrospective depth reference;
+at least ten complete pairs across two days are required before return
+deterioration comparisons. Entry and unresolved-pair rates are checked with at
+least ten recent candidates, including when none completed. Checks cover recent stressed return, improvement,
+entry fill rate, unresolved pairs, slippage, exit delay, and unresolved modeled
+exposure over the full forward campaign. Causal recorded market context is used
+for descriptive regime breakdowns; missing or invalid context is unknown.
+Recent diagnostic rows identify modeled entry failures, unresolved exposure,
+nonpositive outcomes and quote-positive signals that degraded under depth.
+
+The monitor publishes `execution-readiness.json` atomically, marks reports older
+than three minutes stale, refuses changed source checkpoints, and replaces
+previous successful observations with attention on evidence failure. A finalized
+passing depth campaign, adequate recent evidence, known regime coverage, and
+all diagnostic gates are needed for `research_observations_passed`. Sparse recent
+signals can keep this status pending even if the older forward campaign passed.
+Thresholds are diagnostic defaults, not statistically validated rules. Receipt
+age is not actual order round-trip latency; displayed depth cannot establish
+queue position, fills, liquidity replenishment or realized trade profitability.
+Both paper and live readiness flags remain false even on a passed report.

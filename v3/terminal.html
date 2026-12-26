@@ -146,6 +146,20 @@
       <div class="table-scroll"><table><thead><tr><th>Gate</th><th>Review</th><th>Forward</th></tr></thead><tbody id="depthGates"></tbody></table></div>
       <p class="small">Displayed-book snapshots, hypothetical fills, independent matched arms. No queue, liquidity reservation, actual fill, or execution authorization. Unknown exposure is not counted as a completed return.</p>
     </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Execution readiness observations</h2><button id="reloadExecutionReadiness" class="action">Reload readiness</button></div>
+      <p class="muted" id="executionReadinessStatus">No operational check yet.</p>
+      <dl id="executionReadinessFacts" class="facts"></dl>
+      <h3>Displayed liquidity and source clock</h3>
+      <div class="table-scroll"><table><thead><tr><th>Metric</th><th>Previous 5 min</th><th>Recent 5 min</th></tr></thead><tbody id="executionReadinessMarket"></tbody></table></div>
+      <h3>Recent depth outcomes by recorded regime</h3>
+      <div class="table-scroll"><table><thead><tr><th>Regime</th><th>Complete / total</th><th>Full entry</th><th>Stressed mean R</th><th>Stressed Δ R</th><th>Unresolved exposure</th></tr></thead><tbody id="executionReadinessRegimes"></tbody></table></div>
+      <h3>Diagnostic gates</h3>
+      <div class="table-scroll"><table><thead><tr><th>Check</th><th>Observation</th></tr></thead><tbody id="executionReadinessGates"></tbody></table></div>
+      <h3>Recent trade-level observations</h3>
+      <div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model / side</th><th>Regime</th><th>Quote / depth status</th><th>Quote / managed R</th><th>Entry / requested qty</th><th>Managed / fixed remaining qty</th><th>Evidence / reason</th></tr></thead><tbody id="executionReadinessTrades"></tbody></table></div>
+      <p class="small">Fixed diagnostic thresholds, not optimized trading rules. Source timestamp age is not order latency. Snapshot liquidity does not guarantee fillability. Unknown or incomplete evidence is not a pass; no live or paper authorization.</p>
+    </section>
     <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Evidence score / 100</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
     <div class="grid equal">
       <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>

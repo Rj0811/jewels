@@ -699,6 +699,22 @@ async function refreshAdaptive(){
     try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
     finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
 }
+let executionReadinessBusy=false;
+function renderExecutionReadiness(r){
+    const market=obj(r.market),a=obj(market.previous),b=obj(market.current),p=obj(r.performance),m=obj(p.recent),ref=obj(p.reference);
+    text("executionReadinessStatus",label(r.status??"unavailable")+(r.checked_at?" · "+istStamp(r.checked_at)+" IST":"")+" · research only");
+    facts("executionReadinessFacts",r.performance?[["Forward campaign",label(r.forward_status)],["Recent window IST",istStamp(p.start)+" → "+istStamp(p.end)],["Complete pairs / total",fmt(m.complete_pairs,0)+" / "+fmt(m.total,0)],["Known recorded regime",pct(p.known_regime_fraction)],["Reference / recent stressed mean R",fmt(ref.managed_stressed_mean_r,3)+" / "+fmt(m.managed_stressed_mean_r,3)],["Reference / recent exit delay (s)",fmt(ref.mean_max_exit_delay_seconds,3)+" / "+fmt(m.mean_max_exit_delay_seconds,3)],["Alerts",arr(r.alerts).map(label).join(" · ")||"None"],["Execution authorization","None"]]:[["Alerts",arr(r.alerts).map(label).join(" · ")||"None"]]);
+    const keys=[["Valid / recorded books",x=>fmt(x.valid_books,0)+" / "+fmt(x.books,0)],["Valid fraction",x=>pct(x.valid_fraction)],["Full two-sided displayed depth",x=>pct(x.two_sided_full_fraction)],["Maximum coverage gap (s)",x=>fmt(x.max_gap_seconds,3)],["Median spread (ticks)",x=>fmt(x.median_spread_ticks,2)],["P95 source age (s)",x=>fmt(x.p95_source_age_seconds,3)],["P95 snapshot slippage (ticks)",x=>fmt(x.p95_two_sided_slippage_ticks,2)],["Invalid events",x=>Object.entries(obj(x.invalid)).map(([k,v])=>label(k)+": "+v).join(" · ")||"None"]];
+    rows("executionReadinessMarket",r.market?keys.map(([k,f])=>[k,f(a),f(b)]):[]);
+    rows("executionReadinessRegimes",Object.entries(obj(p.regimes)).map(([k,x])=>[label(k),fmt(x.complete_pairs,0)+" / "+fmt(x.total,0),pct(x.full_entry_fraction),fmt(x.managed_stressed_mean_r,3),fmt(x.stressed_delta_r,3),fmt(x.unresolved_exposure,0)]));
+    rows("executionReadinessGates",Object.entries(obj(r.gates)).map(([k,v])=>[label(k),v===null?"Not evaluated":sample(v)]));
+    rows("executionReadinessTrades",arr(p.diagnostics).map(d=>[istStamp(d.observed_ts),label(d.model)+" / "+d.side,label(d.regime),label(d.quote_status)+" / "+label(d.managed_status),fmt(d.quote_r,3)+" / "+fmt(d.managed_r,3),fmt(d.entry_quantity)+" / "+fmt(d.requested_quantity),fmt(d.managed_remaining)+" / "+fmt(d.fixed_remaining),[d.reason,d.fixed_reason,...arr(d.observations)].filter(Boolean).map(label).join(" · ")]));
+}
+async function refreshExecutionReadiness(){
+    if(executionReadinessBusy)return;executionReadinessBusy=true;el("reloadExecutionReadiness").disabled=true;
+    try{renderExecutionReadiness(await get("/execution-readiness"))}catch{renderExecutionReadiness({status:"unavailable"})}
+    finally{executionReadinessBusy=false;el("reloadExecutionReadiness").disabled=false}
+}
 let depthBusy=false;
 function renderDepth(r){
     const q=obj(r.review),f=obj(r.forward),a=obj(q.metrics),b=obj(f.metrics),p=obj(q.execution_plan);
@@ -759,7 +775,7 @@ let lifecycleBusy=false;
 function renderLifecycle(r){
     const d=obj(r.daily),q=obj(d.qualification_review),reg=obj(d.regimes),a=obj(reg.previous),b=obj(reg.current);
     text("lifecycleStatus",label(r.status??"unavailable")+" · "+label(r.action??"no current action")+(r.checked_at?" · checked "+istStamp(r.checked_at)+" IST":""));
-    facts("lifecycleFacts",r.action?[["Governance",label(r.governance_status)],["Shadow",label(r.shadow_status)],["Qualification",label(r.qualification_status)],["Context forward",label(r.context_forward_status)],["Position forward",label(r.position_forward_status)],["Depth forward",label(r.depth_forward_status)],["Effective research rule",label(r.effective_research_policy)],["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]:[["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]);
+    facts("lifecycleFacts",r.action?[["Governance",label(r.governance_status)],["Shadow",label(r.shadow_status)],["Qualification",label(r.qualification_status)],["Context forward",label(r.context_forward_status)],["Position forward",label(r.position_forward_status)],["Depth forward",label(r.depth_forward_status)],["Execution readiness",label(r.execution_readiness_status)],["Effective research rule",label(r.effective_research_policy)],["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]:[["Alerts",(r.alerts??[]).map(label).join(", ")||"None"]]);
     facts("lifecycleDaily",d.day?[["Day",d.day],["Review",label(q.status)],["Context review",label(d.context_review?.status)],["Position review",label(d.position_review?.status)],["Historical window",q.start_date?q.start_date+" → "+q.end_date_exclusive:"—"],["Dominant regime shift",reg.dominant_regime_changed===true?"Observed":reg.dominant_regime_changed===false?"Not detected":"Unavailable"],["Recorded minutes / known",fmt(b.observed_minutes,0)+" / "+fmt(b.known_minutes,0)],["Daily alerts",(d.alerts??[]).map(label).join(", ")||"None"]]:[]);
     rows("lifecycleRegimes",[...new Set([...Object.keys(obj(a.counts)),...Object.keys(obj(b.counts))])].sort().map(k=>[label(k),fmt(obj(a.counts)[k]??0,0),fmt(obj(b.counts)[k]??0,0)]));
 }
@@ -840,7 +856,7 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
@@ -851,6 +867,7 @@ el("reloadAdaptiveShadow").addEventListener("click",refreshAdaptiveShadow);
 el("reloadGovernance").addEventListener("click",refreshGovernance);
 el("reloadLifecycle").addEventListener("click",refreshLifecycle);
 el("reloadContext").addEventListener("click",refreshContext);
+el("reloadExecutionReadiness").addEventListener("click",refreshExecutionReadiness);
 el("reloadDepthResearch").addEventListener("click",refreshDepth);
 el("reloadPositionResearch").addEventListener("click",refreshPositionResearch);
 el("contextDimension").addEventListener("change",renderContextGroups);
@@ -881,4 +898,4 @@ refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);
-setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth()}},60000);
+setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness()}},60000);
