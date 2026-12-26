@@ -88,7 +88,8 @@ class Runtime:
             r=scan(self.pipeline.bars[60],self.pipeline.bars[300],now,
                    bid=e.bid,ask=e.ask,quote_ts=e.quote_ts,tick=float(self.tick),
                    cost_points=self.pipeline.strategy_settings["cost_points"],
-                   max_spread=self.pipeline.strategy_settings["max_spread"])
+                   max_spread=self.pipeline.strategy_settings["max_spread"],
+                   depth_imbalance=self.pipeline.depth.context_imbalance(now,e.bid,e.ask,e.quote_ts))
             candidates=r.pop("candidates")
             for c in candidates:
                 cid=f"{identity}:{c['model']}:{c['side']}"

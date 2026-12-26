@@ -2709,3 +2709,81 @@ the report, dashboard and supervisor service logs. No new Telegram delivery
 is configured; retain the existing operations notification settings.
 The local history, scope and sample gates are not verified live profitability.
 No paper order, active strategy, live execution or allocation changes.
+
+### Market context research and independent forward validation
+
+Discovery candidates (and usable discovery scans) now carry a separate
+`market-context-v1` record, without changing the structure-discovery
+strategy, native candidate selection, paper queue or governance policy.
+The recorded observation time is the context clock. Context contains:
+
+- Closed 1m, 5m, 15m and 1h structure biases; gaps and unknown biases are not
+  filled. Trend and volatility classifications use the existing causal
+  closed-bar regime classifier (normal/compression/expansion).
+- Fixed UTC time buckets 00–08, 08–13, 13–21 and 21–24. These are
+  research buckets, **not** DST-adjusted London/New York opens.
+- Displayed top-ten bid/ask imbalance from the same valid recent book quote
+  (bid-heavy at +0.20 or more, ask-heavy at -0.20 or less). Missing depth
+  remains unknown. This is displayed book pressure, not verified institutional
+  activity, actual fills or hidden liquidity.
+- Spread in configured exchange ticks (tight <=2, normal <=5, wide above 5).
+  Thresholds are prespecified experimental categories, not fitted risk limits.
+
+Historical opportunity review reconstructs the same context from bars and the
+latest preceding recorded quote/book. It cannot use later receipts, even at
+the same observation timestamp. Previously saved reviews that lack versioned
+context cannot pass context qualification; rerun the historical opportunity
+review using the current version and recorded source if needed.
+
+The separate context research engine evaluates a fixed common opportunity
+schedule with the existing modeled cost, R-normalization, unresolved, retention,
+drawdown and stability gates. It reports development-only group counts and
+mean R by model, side, session, higher-timeframe alignment, regime, volatility,
+displayed liquidity and spread, including per-model context groups. Small
+groups are explicitly flagged. It compares eleven prespecified filters
+(including higher-timeframe and depth alignment, volatility, spread, and UTC
+buckets), selects at most one on development, and evaluates only that rule on
+the retrospective holdout. All selected common observations must have versioned
+context; at least 80% must have known inputs for the tested rule. Unknown
+inputs never satisfy a rule. Locally reused context holdouts are rejected.
+Other research experiments may already have used those historical dates, so
+this holdout is not claimed to be unseen.
+
+**Run the context qualification and inspect the report:**
+
+```powershell
+python v3/context_research.py --config v3/automation.local.json --qualify
+python v3/context_research.py --config v3/automation.local.json --status
+```
+
+This uses the existing full `opportunity-review.json` artifact under the
+automation work directory. If the automated research lifecycle is enabled,
+the daily review also runs context qualification from its latest eligible
+saved review. No new retrospective windows are searched by the context job.
+
+Only a historical pass (`eligible_for_context_forward_review`) permits a
+manual prospective start:
+
+```powershell
+python v3/context_research.py --config v3/automation.local.json --start
+python v3/context_research.py --config v3/automation.local.json --watch
+```
+
+When the lifecycle service is enabled, omit the separate `--watch` process;
+the supervisor updates a manually started context campaign. Its independent
+14-day campaign pins a fresh journal head and rule before outcomes arrive.
+It shares the existing shadow collector's common schedule and quote outcome
+implementation (the collector's internal carrier rule is not evaluated); the
+context evaluator uses only its separately frozen context rule. It requires
+the existing usable-scan coverage, context coverage and evidence gates and
+cannot pass before the window ends. A pass is for manual research review
+only: it is **not** eligible for the existing strategy governance approval.
+
+The dashboard shows current recorded context and **Signals → Market context
+research** for historical group observations, the selected holdout and
+prospective evidence. The API `/context-research` is read-only. The local
+artifacts `context-qualification.json`, `context-forward.json` and
+corresponding history directories are separate from adaptive shadow and
+governance. Preserve them for audit. Local fingerprints detect changes to
+checkpoints but are not proof of complete feed integrity. No live probability
+or verified profitability is claimed.

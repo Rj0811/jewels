@@ -39,6 +39,17 @@ class Liquidity:
             if ts-prev["ts"]>self.max_gap:
                 self.reset()
         self.history.append({"ts":ts,"bid":b,"ask":a})
+    def context_imbalance(self,now,bid,ask,quote_ts):
+        """Lightweight top-ten pressure, from the very same fresh book quote."""
+        if not self.history or quote_ts is None or not 0<=now-quote_ts<=5:
+            return None
+        cur=self.history[-1]
+        b,a=cur["bid"],cur["ask"]
+        if cur["ts"]!=quote_ts or float(self.tick*max(b))!=bid or float(self.tick*min(a))!=ask:
+            return None
+        bv=sum(b[i] for i in sorted(b,reverse=True)[:10])
+        av=sum(a[i] for i in sorted(a)[:10])
+        return (bv-av)/(bv+av)
     def snapshot(self, now, depth=10):
         if depth<1:
             raise ValueError("invalid depth")

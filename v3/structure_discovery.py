@@ -6,6 +6,7 @@ import math
 
 from regime import Bar
 from structure import structure
+from market_context import capture as capture_context
 
 VERSION = "structure-discovery-v1"
 MIN_RR = 2.0
@@ -164,7 +165,7 @@ def candidate_for(direction, zone, levels, bars, raid, bid, ask, tick, cost, now
                 version=VERSION),None
 
 
-def scan(one, five, now, *, bid, ask, quote_ts, tick, cost_points=0, max_spread=1):
+def scan(one, five, now, *, bid, ask, quote_ts, tick, cost_points=0, max_spread=1, depth_imbalance=None):
     if not all(math.isfinite(x) for x in (now,tick,cost_points,max_spread)) or tick<=0 or cost_points<0 or max_spread<=0:
         raise ValueError("invalid discovery settings")
     one = closed_suffix(one,60,now)
@@ -183,6 +184,7 @@ def scan(one, five, now, *, bid, ask, quote_ts, tick, cost_points=0, max_spread=
     frames = {"1m":(one,60),"5m":(five,300),"15m":(aggregate(five,300,900,now),900),"1h":(aggregate(five,300,3600,now),3600)}
     results = {k:structure(bs,now,interval) for k,(bs,interval) in frames.items()}
     report["biases"] = {k:v["bias"] for k,v in results.items()}
+    report["market_context"] = capture_context(one,now,report["biases"],bid=bid,ask=ask,quote_ts=quote_ts,tick=tick,depth_imbalance=depth_imbalance)
     if not results["1m"]["ready"]:
         report["reasons"].append("structure_not_ready")
         return report
@@ -229,6 +231,7 @@ def scan(one, five, now, *, bid, ask, quote_ts, tick, cost_points=0, max_spread=
                 c["structure_event"] = matched
                 c["biases"] = report["biases"]
                 c["session_utc"] = report["session_utc"]
+                c["market_context"] = report["market_context"]
                 report["candidates"].append(c)
                 found = True
                 break

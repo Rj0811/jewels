@@ -64,7 +64,7 @@ def context(p):
                 quality_score=quality.get("score") if isinstance(quality,dict) else None)
 
 
-def quote_at(db,symbol,seq,now,reset_seq):
+def quote_at(db,symbol,seq,now,reset_seq,*,tick=None):
     # Bounded time-index lookup, rather than parsing millions of book payloads.
     row=db.execute("SELECT kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=? "
                    "AND observed_ts>=? AND observed_ts<=? AND seq<? AND seq>? "
@@ -73,8 +73,19 @@ def quote_at(db,symbol,seq,now,reset_seq):
     if row is None:
         return dict(bid=None,ask=None,quote_ts=None)
     kind,ets,obs,raw=row
-    q=_quote(kind,obs,json.loads(raw))
-    return dict(bid=q["bid"],ask=q["ask"],quote_ts=ets)
+    payload=json.loads(raw)
+    q=_quote(kind,obs,payload)
+    result=dict(bid=q["bid"],ask=q["ask"],quote_ts=ets)
+    if tick is not None and kind=="book":
+        # Same top-ten displayed depth calculation as the live recorder.
+        from liquidity import Liquidity
+        try:
+            book=Liquidity(tick)
+            book.ingest(ets,payload["buy"],payload["sell"])
+            result["depth_imbalance"]=book.context_imbalance(now,q["bid"],q["ask"],ets)
+        except (ValueError,KeyError,TypeError,OverflowError):
+            result["depth_imbalance"]=None
+    return result
 
 
 def compare_decision(p,side,now,recent):
@@ -260,7 +271,7 @@ def review(path,symbol,tick,start_date,cutoff_date,end_date,*,cost_points=0.0,ma
             trigger=bars[60][-1].ts+60
             if not 0<=ts-trigger<60 or trigger in scans:
                 continue
-            quote=quote_at(db,symbol,seq,ts,reset_seq)
+            quote=quote_at(db,symbol,seq,ts,reset_seq,tick=tick)
             if (quote["quote_ts"] is None or not 0<=ts-quote["quote_ts"]<=MAX_GAP) and ts-trigger<10:
                 continue
             scans.add(trigger)

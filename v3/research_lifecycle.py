@@ -137,6 +137,17 @@ def tick(c,*,now=None):
         except ERRORS:
             action="check_failed"
             alerts.append("lifecycle_check_failed")
+        # Independent context campaign; no promotion or activation here.
+        from context_research import read_report as context_report, update as update_context
+        context_status="not_started"
+        try:
+            cr=context_report(root,c["symbol"])
+            context_status=(cr["forward"] or {}).get("status","not_started")
+            if context_status=="collecting":
+                context_status=update_context(c,now=now)["status"]
+            if context_status=="unavailable":alerts.append("context_artifact_unavailable")
+        except ERRORS:
+            context_status="check_failed";alerts.append("context_forward_check_failed")
         # Re-read durable projections after mutations or partial errors.
         g,s,q=snapshots(c,now)
         if g["status"]=="suspended": alerts.append("governance_suspended")
@@ -145,7 +156,7 @@ def tick(c,*,now=None):
         if outstanding(g,s,now)=="awaiting_manual_approval": alerts.append("manual_approval_pending")
         result=dict(**base(c,now),status="attention" if alerts else "observing",action=action,alerts=alerts,
                     governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
-                    effective_research_policy=g["effective_research_policy"],
+                    context_forward_status=context_status,effective_research_policy=g["effective_research_policy"],
                     campaign_id=s.get("campaign_id"),version_id=g.get("version_id"))
         write_json(root/REPORT,result)
         return result
@@ -244,13 +255,17 @@ def daily(c,*,now=None):
         try: result=historical_review(c,now)
         except ERRORS:
             result=dict(status="review_failed");alerts.append("historical_review_failed")
+        from context_research import daily as context_daily
+        try: context_result=context_daily(c,now=now)
+        except ERRORS:
+            context_result=dict(status="context_review_failed");alerts.append("context_review_failed")
         checked=time.time() if live_clock else now
         g,s,q=snapshots(c,checked)
         if g["status"]=="suspended": alerts.append("governance_suspended")
         if result["status"]=="qualification_unavailable" or any(x["status"]=="unavailable" for x in (g,s,q)):
             alerts.append("research_artifact_unavailable")
         r=dict(**base(c,checked),day=day.isoformat(),status="attention" if alerts else "reviewed",
-               qualification_review=result,regimes=regimes,alerts=alerts,
+               qualification_review=result,context_review=context_result,regimes=regimes,alerts=alerts,
                governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
                effective_research_policy=g["effective_research_policy"],
                shadow_metrics=s.get("metrics"),monitor_metrics=(g.get("monitor") or {}).get("metrics"))
