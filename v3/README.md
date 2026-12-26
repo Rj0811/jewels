@@ -3266,3 +3266,99 @@ Run regression tests locally with:
 
 The real full-year results require the user's CSV files. The running
 recording branch and its research reports remain unchanged.
+
+### Follow-up historical diagnostics and refinement (failed campaign)
+
+The initial OHLCV development and validation reports did not qualify any
+policy. The standalone `historical_refinement.py` does **not** overwrite
+the earlier reports, unlock the original failed campaign, train an ML
+model, or change anything in the VM runtime. It requires the pair of
+original failed reports and the *same* minute CSV bytes (the original
+provider, convention, tick, cost, dates and phase boundaries are pinned).
+The old source revision is checked with either LF or Windows CRLF
+line endings. The new revision uses normalized line endings.
+
+**Diagnose without CSV** — extract cost drag, risk-to-cost buckets,
+adverse next-open drift, fully-held MFE buckets, observed stop exits
+preceded by favorable excursions, repeat setup proxies, loss groups and
+the bounded original overlap counterfactual examples:
+
+```powershell
+$py = ".\.jewels-venv\Scripts\python.exe"
+& $py v3/historical_refinement.py --prior-dir historical-results-xauusd --out-dir historical-refinement-xauusd --phase diagnose
+```
+
+**Explore with the identical original 1m file** — use a new output
+directory, same as the optional diagnose step:
+
+```powershell
+$refine = @(
+  "v3/historical_refinement.py",
+  "--prior-dir", "historical-results-xauusd",
+  "--out-dir", "historical-refinement-xauusd",
+  "--csv", "D:\Data\XAUUSD_1m.csv"
+)
+& $py @refine --phase explore
+```
+
+The fixed catalog contains 22 policies (original baseline, two controls
+and 19 alternatives). It tests BPR and IFVG exclusion, breaker-only,
+choppy/compression exclusion, 1.10/1.25/1.50 relative volume, one explicit
+volume/zone combination, risk at least 5x/10x modeled cost, 1.5x wider
+structural stops, repeat-setup deduplication, 15-minute same-side
+cooldown, adverse next-open drift of at most 0.25R, delayed protection
+and three-bar trailing, break-even-only protection, and 2x/3x holding
+horizons. The original 2R and partial policies are controls; volume and
+wider-stop alternatives use the 2R control family. Volume remains a
+relative OHLCV activity proxy. No raw orders, synthetic book, or
+exhaustive cross-product parameter search.
+
+The original development span is split into two consecutive equal
+calendar-time blocks; the already-inspected original validation span
+forms the third exploratory block. These are **seen-data stability
+checks**, not independent out-of-sample evidence. Each alternative
+must have at least the original minimum completed count (at least 30),
+low censoring, positive net points and mean net R at normal and stressed
+costs, improve mean net R over the baseline at both cost levels, not
+exceed the baseline stressed risk-normalized completed drawdown, and
+have at least three positive UTC days in **every** block. The same common
+maximum horizon purges all policies at each boundary. Because positions
+are rescheduled independently within each fold, this baseline may differ
+from the original aggregate baseline. The single winner, if any, is
+chosen by worst-fold stressed mean R, with deterministic tie-breaking.
+Stress is computed on the identical accepted fill path, not by selecting
+another set of trades. It may be appropriate for no proposal to qualify.
+
+**Validate only if explore.json selects an eligible candidate and the
+original holdout has never been inspected**:
+
+```powershell
+& $py @refine --phase validate --confirm-unseen
+```
+
+The explicit flag attests the original holdout remains unseen; the
+runner refuses an existing original holdout report, an absent or
+ineligible exploration report, a mismatched source or frozen plan, and
+existing output files. The two halves of the original holdout each
+evaluate only the frozen candidate and baseline with the same gates.
+No alternative is selected after either half. If either fails, do not
+optimize and retest the same now-seen data; obtain a genuinely fresh
+dataset. The new campaign uses the previously sealed holdout as its
+final historical validation, not an additional untouched test set.
+The reports are exclusive-create, hashed and checked by convention,
+not cryptographically signed or protection against intentionally
+changing files or running other experiments externally.
+
+Outputs: `diagnose.json`, `explore.json`, `validate.json` in the
+new directory. Exploration includes all fold metrics, stressed metrics,
+gates and skips; validation contains the two frozen trade streams and
+model/zone/regime/volatility/side groups. The original files are read
+only. No actual full-data refinement result exists until the identical
+CSV is replayed locally. XAUUSD OHLCV evidence cannot establish
+XAUTUSD trading performance.
+
+Run targeted tests:
+
+```powershell
+& $py -m unittest discover -s v3 -p "test_historical_refinement.py"
+```
