@@ -2787,3 +2787,85 @@ corresponding history directories are separate from adaptive shadow and
 governance. Preserve them for audit. Local fingerprints detect changes to
 checkpoints but are not proof of complete feed integrity. No live probability
 or verified profitability is claimed.
+
+### Matched-entry position management intelligence
+
+This complements the older account-level offline managed paper replay.
+The new research module evaluates discovery candidates on **the same
+simulated entry and recorded executable-side quote path**, so exit rules
+do not change entry selection or consume different opportunity windows.
+The fixed common schedule reserves the entire original outcome horizon
+even when a managed arm exits early.
+
+Six prespecified alternatives are compared with the original structural
+stop and target:
+
+- Half the hypothetical unit at 1R, then the original target/stop.
+- Breakeven ratchet at 1R (entry price, not cost-adjusted breakeven).
+- 1R trailing distance after 1R favorable movement.
+- Half at 1R plus breakeven.
+- Half at 1R plus a 1R trailing distance, with runner target capped at 2R.
+- Confirmed causal one-minute swing stop after 1R, buffered by one tick.
+
+R thresholds use original entry-to-stop distance. Reported net R divides
+modeled net points by original risk plus configured cost. The runner cap
+never extends the original structural target. All hypothetical arms use
+the same next observed ask/bid entry, then the executable exit side.
+A target/stop/timeout takes precedence over a partial exit, stop ratchets
+only affect subsequent quotes, and missing/gapped quotes or feed resets
+censor still-open arms. A crossing exits at the observed quote, not an
+assumed threshold fill. The confirmed-swing helper only sees closed bars
+recorded before the relevant quote, and cannot loosen the stop. Costs per
+initial hypothetical unit are prorated across legs, equivalent to deducting
+the fixed configured round-trip cost once.
+
+This is **fractional-unit quote research**, not executable fill simulation:
+no order latency, depth consumption, lot rounding, financing, or additional
+per-order charges beyond the modeled cost. The existing depth-aware
+`ManagedPaper` experiment remains separate. Giveback measures observed
+peak-to-final hypothetical marked net R through each arm's exit, not
+continuous market extrema. Early-exit better/worse counts compare completed
+paired arms; they are not proof that a different exit could have been filled
+live or a hindsight-optimal recommendation.
+
+The historical engine uses the full saved `opportunity-review.json`.
+It checks that the replayed fixed arm agrees with the recorded baseline
+outcome and source settings; mismatches fail closed. Development compares
+all six rules; only one selected rule receives holdout comparison. Each
+comparison requires jointly complete pairs (unresolved arms are not
+imputed), at least 30 pairs over three days, no more than 10% unresolved,
+positive stressed expectancy and paired improvement, no worse observed
+drawdown, and day stability. An extra 0.10R per managed observation stress
+penalty is applied to the paired comparison. Locally reused position holdouts
+are rejected, but other experiments may already have inspected those dates.
+
+```powershell
+python v3/position_research.py --config v3/automation.local.json --qualify
+python v3/position_research.py --config v3/automation.local.json --status
+```
+
+The automated research lifecycle performs qualification in its daily
+research job from the latest fresh saved opportunity review. Only a
+historical pass (`eligible_for_position_forward_review`) permits a manual
+new prospective campaign:
+
+```powershell
+python v3/position_research.py --config v3/automation.local.json --start
+python v3/position_research.py --config v3/automation.local.json --watch
+```
+
+Omit the separate watcher when the lifecycle service is enabled. A
+separate 14-day campaign freezes the selected rule and source checkpoint,
+reuses the existing common schedule collector for fixed outcomes, and
+evaluates the alternative only after each original horizon matures.
+The collector's internal carrier rule is not used for the position decision.
+The campaign cannot pass early, requires at least 50% usable recorded
+scan coverage, and never grants governance approval or any execution
+authority.
+
+Dashboard: **Signals → Position management research**. The read-only API
+is `/position-research`. Keep `position-qualification.json`,
+`position-forward.json` and their history directories for audit.
+Local fingerprints are checkpoint checks, not proof of complete feed
+integrity. No active strategy, paper queue, allocation, or live execution
+changes and no verified profitability.
