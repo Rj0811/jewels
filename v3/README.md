@@ -3144,3 +3144,125 @@ quote and evidence readiness; compare reset rate and scan/candidate rejection
 rates on comparable periods. A feed reset must still censor crossing outcomes.
 Hardware/network/exchange behavior and the real deployment need independent
 confirmation; offline tests are not profitability or live readiness proof.
+
+## Standalone XAUUSD OHLCV research branch
+
+This offline module is deliberately separate from the XAUTUSD recorder,
+runtime, SQLite event journal and supervised paper path. It performs **no
+machine-learning training and no orders**. Use the actual historical data
+provider's price increment and cost assumptions, not the Delta runtime tick
+or synthetic order-flow messages.
+
+### Input and causal multi-timeframe construction
+
+The required authoritative file is 1-minute XAUUSD CSV with exact header:
+
+```csv
+timestamp,open,high,low,close,volume
+2026-05-17T22:01:00.000Z,4528.97,4530.5199999999995,4525.51,4527.96,217
+```
+
+Explicitly confirm whether the timestamp is the candle **opening** or
+**closing** time. UTC offsets are accepted; naive timestamps, duplicate or
+unordered rows, off-minute times, nonfinite or invalid OHLCV values are
+rejected. The importer reports missing intervals (which can be market
+closures, not necessarily feed failures). No gaps are filled. The
+1m source constructs complete 5m, 15m, and 1h UTC-aligned buckets and
+resets structure windows at gaps. The optional separately supplied
+`--csv-5m`, `--csv-15m`, `--csv-1h` files are cross-checked for
+matching time, OHLC and volume; they do not override or enter the strategy.
+`--higher-timestamp-convention` overrides the convention for those files
+if needed. The report shows mismatches and missing coverage. Confirm the
+provider and volume definition; volume is a relative activity proxy, not
+aggressor volume. No CVD, footprint, order-book imbalance or traded VWAP
+is inferred.
+
+### Run locally (Windows PowerShell)
+
+From the research branch, use the existing virtual environment (or standard
+Python 3.10+); no new third-party package is required for this runner.
+Replace paths and numeric examples with the reviewed **source-specific**
+assumptions. Set the convention only after confirming the data provider.
+The example cost, stop and tick are illustrations, not calibrated settings.
+
+```powershell
+git switch jewels-v3-ohlcv-backtest
+$py = ".\.jewels-venv\Scripts\python.exe"
+$common = @(
+  "v3/historical_backtest.py",
+  "--csv", "D:\Data\XAUUSD_1m.csv",
+  "--csv-5m", "D:\Data\XAUUSD_5m.csv",
+  "--csv-15m", "D:\Data\XAUUSD_15m.csv",
+  "--csv-1h", "D:\Data\XAUUSD_1h.csv",
+  "--timestamp-convention", "open",
+  "--provider", "unknown",
+  "--volume-kind", "unknown",
+  "--tick", "0.01",
+  "--cost-points", "0.20",
+  "--stress-cost-points", "0.40",
+  "--fixed-stop-points", "4",
+  "--horizon-minutes", "60",
+  "--min-complete", "30",
+  "--out-dir", "historical-results-xauusd"
+)
+& $py @common --phase development
+& $py @common --phase validation
+# Only after the frozen validation report passes:
+& $py @common --phase holdout
+```
+
+The default chronological split uses 50% / 25% / 25% of the observed
+calendar-time span, not equal row counts or exact calendar months.
+To prespecify calendar dates, add both `--validation-start` and
+`--holdout-start` with explicit timezone-aware ISO timestamps. Reuse the
+same arguments and output directory for all three phases. The source
+hash, code revision, splits, costs, all policy settings and higher-file
+audit are frozen in each report. A new report cannot overwrite an old
+one. Development compares six predefined exit/filter policies; validation
+and the final holdout test only the frozen selection and baseline.
+An insufficient or failed validation keeps holdout sealed. This is a
+single chronological development/validation/holdout campaign, not
+automatically rolling retraining. The input audit can read all timestamps,
+but signal/outcome evaluation is confined to the requested phase. The
+last 60 minutes (or specified horizon) are purged rather than allowing
+outcomes to cross a phase boundary.
+
+The baseline uses a structural stop and nearest previously confirmed
+untouched pool with minimum 2:1 net reference reward/risk. Other policies
+use structural or fixed stops and a 2R gross target, 50% at 1R with a
+next-candle-only break-even/prior-candle trailing stop toward 2R, strict
+5m/15m/1h alignment, or a 1.25x relative volume confirmation. Fixed 2R
+variants pay modeled cost and do not imply net 2R. Development reports
+seven independent OHLC hypothesis streams (raid reversal, consolidation
+raid reversal, continuation, zone flip, trend pullback, expansion, and
+higher-timeframe raid/FVG); trend/expansion/raid-FVG are new OHLC proxies,
+not exact replicas of live order-flow-gated models. The same predeclared
+model priority and a single position per policy prevent overlapping
+trades; independent model streams are not summed as portfolio results.
+
+Reports contain chronological trade records, skip reasons, the first
+100 overlap counterfactual examples (not proven missed trades), loss
+examples, group metrics by model/regime/volatility/zone/UTC session/month,
+cost-stress comparisons, win rate, profit factor, net expectancy,
+completed-only drawdown and censored paths. Sessions are fixed UTC
+buckets, not adjusted for daylight saving or official venue hours.
+Candidates are formed only after candle close; entry uses the next
+observed contiguous candle's open. Stops hit on an observed opening
+gap use the worse open; target gaps use the target. A candle touching
+stop and profit levels without known sequence takes the stop first.
+Missing next opens skip; missing bars during positions censor. Costs are
+modeled round trip once per completed position, not observed bid/ask,
+funding or depth fills. MFE/MAE omit terminal candle ranges because
+the extreme may occur after exit. Censored paths are not zero-P&L
+trades. The partial trailing policy moves protection only after a
+completed candle. This is not account-level performance or proof of
+XAUTUSD transferability.
+
+Run regression tests locally with:
+
+```powershell
+& $py -m unittest discover -s v3 -p "test_historical_backtest.py"
+```
+
+The real full-year results require the user's CSV files. The running
+recording branch and its research reports remain unchanged.
