@@ -7,7 +7,7 @@
     "target": 10,
     "stop": 4,
     "cost_points": 0,
-    "historical_bootstrap": false
+    "historical_bootstrap": true
   },
   "paper": null,
   "shadow": null,

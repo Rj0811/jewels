@@ -223,12 +223,12 @@
       <p class="small">Synthetic execution conditions on observed data; empirical resampling is not a forecast or qualification.</p>
     </section>
     <section class="panel monitor-panel">
-      <div class="panel-head"><h2>Entry-parameter sensitivity · walk-forward</h2><span id="sensitivityState" class="pill">Not configured</span></div>
+      <div class="panel-head"><h2>Entry and order-flow sensitivity · walk-forward</h2><span id="sensitivityState" class="pill">Not configured</span></div>
       <p id="sensitivityContext" class="muted">Run a prespecified offline parameter study.</p>
       <dl id="sensitivityFacts" class="facts"></dl>
-      <div class="table-scroll"><table><thead><tr><th>Fold</th><th>Holdout UTC</th><th>Frozen settings</th><th>Development near-best</th><th>Selected complete</th><th>Baseline complete</th><th>Holdout Δ mean pts</th><th>Warning</th></tr></thead><tbody id="sensitivityFolds"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Fold</th><th>Holdout UTC</th><th>Frozen settings</th><th>Development near-best</th><th>Selected complete</th><th>Baseline complete</th><th>Holdout Δ mean pts</th><th>Completed drawdown selected / base</th><th>Warning</th></tr></thead><tbody id="sensitivityFolds"></tbody></table></div>
       <div class="panel-head"><h2>Development sensitivity by fold</h2><label>Fold <select id="sensitivityFold" aria-label="Sensitivity fold"></select></label></div>
-      <div class="table-scroll"><table><thead><tr><th>Variant</th><th>Target / stop</th><th>Delta min</th><th>Depth min</th><th>Stack groups</th><th>Break age s</th><th>Complete / censored</th><th>Mean net pts</th><th>Status</th></tr></thead><tbody id="sensitivityVariants"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Variant</th><th>Target / stop</th><th>Delta min</th><th>Depth min</th><th>Stack groups</th><th>Break age s</th><th>Evidence s</th><th>Bucket ticks</th><th>Min trades / volume</th><th>Absorption delta / ticks</th><th>Imbalance ratio / volume</th><th>Candidates</th><th>Complete / censored</th><th>Mean net pts</th><th>Completed drawdown pts</th><th>Status</th></tr></thead><tbody id="sensitivityVariants"></tbody></table></div>
       <p class="small">Only development evidence selects settings. Each holdout evaluates the frozen selection and baseline, not other variants. Observed segment spans are not verified completeness; differences are unpaired descriptive simulations, not trading authorization.</p>
     </section>
     <section class="panel monitor-panel">

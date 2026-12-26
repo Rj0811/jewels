@@ -13,11 +13,13 @@ import tempfile
 from production_status import finite, count, read_object, flag_contract
 from research_replay import replay_connection, _events
 from walk_forward import _settings, _prepare_segments, _evaluate_window, _span_seconds, _quote
+from evidence import RESEARCH_DEFAULTS, research_settings
 
 BASELINE="baseline"
 MODE="offline_parameter_sensitivity"
 PARAMETERS=("target","stop","min_delta_fraction","min_depth_imbalance","min_stack_count","max_event_age")
 METRICS=("total","complete","censored","targets","stops","timeouts","observed_target_rate","mean_net_points","mean_mfe","mean_mae")
+FLOW_METRICS=("completed_max_drawdown_points",)
 PLAN_KEYS={"baseline","variants","selection_cost_points","outcome_cost_points","train_seconds","test_seconds",
            "horizon","max_gap","cadence","min_train_complete","min_test_complete","max_censor_rate",
            "min_span_fraction","min_improvement_points","near_best_points"}
@@ -46,7 +48,7 @@ def parse_plan(plan):
     for name,p in policies.items():
         if not isinstance(name,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",name):
             raise ValueError("invalid variant name")
-        if not isinstance(p,dict) or set(p)!=set(PARAMETERS):
+        if not isinstance(p,dict) or not set(PARAMETERS)<=set(p)<=set(PARAMETERS)|set(RESEARCH_DEFAULTS):
             raise ValueError("explicit parameter set required: "+name)
         if (any(not finite(p[k]) for k in PARAMETERS) or min(p["target"],p["stop"])<=0 or
             not 0<=p["min_delta_fraction"]<=1 or not 0<=p["min_depth_imbalance"]<=1 or
@@ -56,11 +58,16 @@ def parse_plan(plan):
         cost=plan["selection_cost_points"]
         if (p["target"]-cost)/(p["stop"]+cost)<2:
             raise ValueError("selection reward/risk below minimum: "+name)
-        key=tuple(p[k] for k in PARAMETERS)
+        evidence_settings=research_settings({k:v for k,v in p.items() if k in RESEARCH_DEFAULTS})
+        key=tuple(p[k] for k in PARAMETERS)+tuple(evidence_settings[k] for k in RESEARCH_DEFAULTS)
         if key in seen:
             raise ValueError("duplicate parameter set")
         seen.add(key)
     return policies
+
+
+def metric_keys(plan):
+    return METRICS+FLOW_METRICS if any(set(p)&set(RESEARCH_DEFAULTS) for p in (plan["baseline"],*plan["variants"].values())) else METRICS
 
 
 def fold_plan(start,end,plan):
@@ -91,7 +98,7 @@ def assess(prepared,start,end,minimum,plan):
         return dict(status="insufficient_span",span_fraction=span,metrics=None)
     summary,_,_,_=_evaluate_window(prepared,start,end,horizon=plan["horizon"],max_gap=plan["max_gap"],
         cost_points=plan["outcome_cost_points"],embargo=plan["horizon"]+2*plan["max_gap"],min_samples=minimum,tracked=False)
-    metrics={k:summary["overall"][k] for k in METRICS}
+    metrics={k:summary["overall"][k] for k in metric_keys(plan)}
     return dict(status=status_for(metrics,minimum,plan),span_fraction=span,metrics=metrics,
                 **{k:summary[k] for k in ("candidate_count","purged_boundary","skipped_overlap")})
 
@@ -214,7 +221,7 @@ def _validate_row(row,minimum,plan):
         if m is not None:
             raise ValueError("invalid missing span")
         return
-    if span<plan["min_span_fraction"] or not isinstance(m,dict) or set(m)!=set(METRICS):
+    if span<plan["min_span_fraction"] or not isinstance(m,dict) or set(m)!=set(metric_keys(plan)):
         raise ValueError("invalid metrics")
     if any(not count(m[k]) for k in ("total","complete","censored","targets","stops","timeouts")):
         raise ValueError("invalid outcomes")
@@ -224,6 +231,10 @@ def _validate_row(row,minimum,plan):
         any(not finite(m[k]) if n else m[k] is not None for k in ("mean_net_points","mean_mfe","mean_mae")) or
         row["status"]!=status_for(m,minimum,plan)):
         raise ValueError("inconsistent metrics")
+    if "completed_max_drawdown_points" in m:
+        d=m["completed_max_drawdown_points"]
+        if (not finite(d) or d<0) if n else d is not None:
+            raise ValueError("invalid completed drawdown")
     if (any(not count(row[k]) for k in ("candidate_count","purged_boundary","skipped_overlap")) or
         row["candidate_count"]!=m["total"]+row["purged_boundary"]+row["skipped_overlap"]):
         raise ValueError("inconsistent opportunity counts")
@@ -291,8 +302,10 @@ def main(*,regime_study=False):
             c=load(a.config);r=c["recording"];base=plan["baseline"]
             if a.tick is not None or a.symbol!="XAUTUSD":
                 raise ValueError("config supplies tick and symbol")
-            if (base!=dict(target=r["target"],stop=r["stop"],min_delta_fraction=.2,min_depth_imbalance=0,
-                           min_stack_count=1,max_event_age=300) or plan["selection_cost_points"]!=r["cost_points"]):
+            base_entry={k:v for k,v in base.items() if k not in RESEARCH_DEFAULTS}
+            base_flow=research_settings({k:v for k,v in base.items() if k in RESEARCH_DEFAULTS})
+            if (base_entry!=dict(target=r["target"],stop=r["stop"],min_delta_fraction=.2,min_depth_imbalance=0,
+                           min_stack_count=1,max_event_age=300) or base_flow!=RESEARCH_DEFAULTS or plan["selection_cost_points"]!=r["cost_points"]):
                 raise ValueError("plan baseline/selection cost must match recording configuration")
             path,symbol,tick=r["db"],c["symbol"],r["tick"]
             out=Path(a.out) if a.out else c["work_dir"]/name

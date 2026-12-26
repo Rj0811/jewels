@@ -13,6 +13,13 @@ from contracts import discover
 from costs import estimate_linear_cost
 from delta_feed import timestamp, SYMBOL
 URL='wss://public-socket.india.delta.exchange'
+PING_INTERVAL=5
+PING_TIMEOUT=5
+MESSAGE_IDLE_SECONDS=8
+BOOK_IDLE_SECONDS=8
+BOOTSTRAP_TIMEOUT=6
+REPAIR_RETRY_SECONDS=5
+REPAIR_MAX_FAILURES=3
 from journal import Journal, writer_lease
 from pipeline import Pipeline
 from paper import Paper
@@ -39,6 +46,7 @@ class Runtime:
         self.event_calendar=event_calendar
         self.pending={}
         self.history_seeded=False
+        self.history_repair_enabled=False
         self.deferred_bars={60:{},300:{}}
         self.trade_buffer=[]
         self.trade_serial=0
@@ -110,6 +118,7 @@ class Runtime:
         self.clock.reset()
         self.pending.clear()
         self.history_seeded=False
+        self.history_repair_enabled=False
         for bars in self.deferred_bars.values():
             bars.clear()
         discarded_buffered_trades=len(self.trade_buffer)
@@ -162,7 +171,7 @@ class Runtime:
         if kind not in ("all_trades","l2_orderbook"):
             return
         ts=timestamp(msg["timestamp"])
-        timing=market_time(ts,now)
+        timing=market_time(ts,now,max_age=5 if kind=="l2_orderbook" else 30)
         raw_ts=ts
         ts=timing["effective_ts"]
         previous=self.last_market_ts.get(kind)
@@ -235,7 +244,7 @@ class Runtime:
     def _complete_bar(self, interval, start, ohlc, now):
         payload=dict(ohlc,interval=interval,source="live_trade")
         bars=self.pipeline.bars[interval]
-        if not self.history_seeded or (bars and start==bars[-1].ts+interval):
+        if not (self.history_seeded or self.history_repair_enabled) or not bars or start==bars[-1].ts+interval:
             self.emit("bar",start,payload,now)
             return
         queue=self.deferred_bars[interval]
@@ -245,11 +254,13 @@ class Runtime:
 
     def history_gaps(self):
         """Closed missing ranges before the next live candle; end is exclusive."""
-        if not self.history_seeded:
+        if not (self.history_seeded or self.history_repair_enabled):
             return {}
         gaps={}
         for interval,pending in self.pending.items():
             bars=self.pipeline.bars[interval]
+            if not bars:
+                continue
             start=int(bars[-1].ts)+interval
             queue=self.deferred_bars[interval]
             end=min(queue) if queue else pending[0]
@@ -276,6 +287,24 @@ class Runtime:
             if next_ts not in queue:
                 break
             self.emit("bar",next_ts,queue.pop(next_ts),now)
+        logging.info("candle repair complete interval=%ss start=%s end=%s count=%s",interval,start,end,len(validated))
+
+    def release_unrepaired_gap(self, interval, now):
+        """Recording-only fallback: retain the actual gap, never invent bars."""
+        if self.paper is not None:
+            return False
+        queue=self.deferred_bars[interval]
+        if not queue:
+            return False
+        start=min(queue)
+        logging.warning("candle gap unresolved interval=%ss; resuming at actual live candle %s",interval,start)
+        self.emit("bar",start,queue.pop(start),now)
+        while queue:
+            next_ts=self.pipeline.bars[interval][-1].ts+interval
+            if next_ts not in queue:
+                break
+            self.emit("bar",next_ts,queue.pop(next_ts),now)
+        return True
 
     def seed_history(self, history, now, *, requested_at=None):
         # Only seed a fresh pipeline; journal observation time is acquisition time.
@@ -296,6 +325,7 @@ class Runtime:
             for row in rows:
                 self.emit("bar",row["ts"],dict(row,interval=interval,source="historical_rest"),now)
         self.history_seeded=True
+        logging.info("historical bootstrap complete bars_60=%s bars_300=%s",len(validated[60]),len(validated[300]))
 
     async def run(self, *, historical_bootstrap=False):
         if self.supervisor:
@@ -310,34 +340,54 @@ class Runtime:
     async def _run_feed(self, *, historical_bootstrap=False):
         import websockets
         delay=1
+        recovery_started=None
         self.reset()
         while True:
             repair_task=None
-            retry_at=0.0
+            retry_at={60:0.0,300:0.0}
+            failures={60:0,300:0}
+            last_readiness=None
             try:
                 if historical_bootstrap:
                     from history import bootstrap
                     acquired=time.time()
                     self.clock.observe(acquired,time.monotonic())
-                    history=await asyncio.to_thread(bootstrap,self.symbol,now=acquired)
+                    try:
+                        history=await asyncio.wait_for(asyncio.to_thread(bootstrap,self.symbol,now=acquired),BOOTSTRAP_TIMEOUT)
+                    except Exception:
+                        if self.paper is not None:
+                            raise
+                        # A REST outage must not prevent raw recording. Normal
+                        # live warmup and continuity gates still apply.
+                        logging.warning("historical bootstrap unavailable; recording without seed until next connection",exc_info=True)
+                        history=None
                     now=time.time()
                     self.clock.observe(now,time.monotonic())
-                    self.seed_history(history,now,requested_at=acquired)
-                async with websockets.connect(URL,open_timeout=15,ping_interval=20,ping_timeout=20) as ws:
+                    if history is not None:
+                        self.seed_history(history,now,requested_at=acquired)
+                    self.history_repair_enabled=True
+                logging.info("connecting public market feed symbol=%s",self.symbol)
+                async with websockets.connect(URL,open_timeout=10,close_timeout=2,ping_interval=PING_INTERVAL,ping_timeout=PING_TIMEOUT) as ws:
                     await ws.send(json.dumps({"type":"subscribe","payload":{"channels":[
                         {"name":"trades","symbols":[self.symbol]},
                         {"name":"ob_l2","symbols":[self.symbol]}]}}))
                     last=0
                     last_receipt=time.monotonic()
+                    last_book=last_receipt
+                    logging.info("market feed subscribed symbol=%s",self.symbol)
                     while True:
                         try:
                             raw=await asyncio.wait_for(ws.recv(),.25)
                         except asyncio.TimeoutError:
-                            if time.monotonic()-last_receipt>=30:
-                                raise TimeoutError("feed idle")
                             raw=None
+                        received=time.monotonic()
+                        # Check both even when trade/control messages continue.
+                        if received-last_receipt>=MESSAGE_IDLE_SECONDS:
+                            raise TimeoutError(f"feed idle {received-last_receipt:.2f}s")
+                        if received-last_book>=BOOK_IDLE_SECONDS:
+                            raise TimeoutError(f"order book stalled {received-last_book:.2f}s")
                         if raw is not None:
-                            last_receipt=time.monotonic()
+                            last_receipt=received
                         msg=json.loads(raw) if raw is not None else {}
                         if not isinstance(msg,dict):
                             raise ValueError("unexpected message")
@@ -346,7 +396,14 @@ class Runtime:
                         now=time.time()
                         self.clock.observe(now,time.monotonic())
                         if raw is not None:
+                            previous_book=self.last_market_ts.get("l2_orderbook")
                             self.handle(msg,now)
+                            if self.last_market_ts.get("l2_orderbook")!=previous_book:
+                                last_book=received
+                                delay=1
+                                if recovery_started is not None:
+                                    logging.info("market feed recovered first valid book after %.2fs",received-recovery_started)
+                                    recovery_started=None
                         else:
                             self.check_paper_time(now)
                             self.flush_trades(now)
@@ -354,29 +411,42 @@ class Runtime:
                             self.supervisor.heartbeat(now)
                         if repair_task is not None and repair_task.done():
                             interval,start,end=repair_range
+                            failed=False
                             try:
                                 rows=repair_task.result()
                             except Exception:
                                 logging.warning("candle repair fetch failed; retaining gap",exc_info=True)
-                                retry_at=time.monotonic()+5
+                                failed=True
                             else:
                                 try:
                                     self.reconcile_history(interval,start,end,rows,now)
                                 except CandleRepairError:
                                     logging.warning("invalid candle repair; retaining gap",exc_info=True)
-                                    retry_at=time.monotonic()+5
+                                    failed=True
+                            if failed:
+                                failures[interval]+=1
+                                retry_at[interval]=time.monotonic()+REPAIR_RETRY_SECONDS
+                                if failures[interval]>=REPAIR_MAX_FAILURES and self.release_unrepaired_gap(interval,now):
+                                    failures[interval]=0
+                            else:
+                                failures[interval]=0
                             repair_task=None
-                        if historical_bootstrap and repair_task is None and time.monotonic()>=retry_at:
-                            gaps=self.history_gaps()
+                        if historical_bootstrap and repair_task is None:
+                            gaps={i:r for i,r in self.history_gaps().items() if time.monotonic()>=retry_at[i]}
                             if gaps:
                                 from history import load_range
                                 interval,(start,end)=next(iter(gaps.items()))
                                 repair_range=(interval,start,end)
+                                logging.info("requesting candle repair interval=%ss start=%s end=%s missing=%s",interval,start,end,(end-start)//interval)
                                 repair_task=asyncio.create_task(asyncio.to_thread(
                                     load_range,self.symbol,interval=interval,start=start,end=end))
                         if now-last>=5:
                             self.record_structure(now)
                             snapshot=self.pipeline.snapshot()
+                            readiness=tuple((k,snapshot["readiness"].get(k)) for k in ("profile_warmup","quote_fresh","trade_coverage","structure_ready","higher_structure_ready","regime_ready","evidence_ready"))
+                            if readiness!=last_readiness:
+                                logging.info("strategy readiness %s",dict(readiness))
+                                last_readiness=readiness
                             snapshot["intelligence_context"]=assess(snapshot,self.pipeline.bars,now,self.event_calendar)
                             calendar_risk=snapshot["intelligence_context"]["event_risk"]
                             if not calendar_risk["entry_allowed"]:
@@ -399,20 +469,23 @@ class Runtime:
                             self.emit("intelligence",now,report,now)
                             print(json.dumps(snapshot,allow_nan=False),flush=True)
                             last=now
-                        delay=1
             except asyncio.CancelledError:
                 raise
             except Exception:
+                if recovery_started is None:
+                    recovery_started=time.monotonic()
                 logging.exception("feed interrupted")
             finally:
                 if repair_task is not None:
                     repair_task.cancel()
                     await asyncio.gather(repair_task,return_exceptions=True)
                 self.reset("feed_interrupted")
+            logging.info("reconnect retry in %ss",delay)
             await asyncio.sleep(delay)
             delay=min(delay*2,30)
 
 def main():
+    logging.basicConfig(level=logging.INFO,format="%(asctime)s [%(levelname)s] %(message)s")
     p=argparse.ArgumentParser()
     p.add_argument("--symbol",default=SYMBOL)
     p.add_argument("--tick",type=Decimal,help="Optional assertion against exchange tick size")

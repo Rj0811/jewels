@@ -121,6 +121,8 @@ function renderMarket(d){
     text("ai",reasons.length?reasons.join(" · "):"WAIT — intelligence unavailable or stale.");
     facts("facts",[["Structure bias",label(f.structure_bias??o.structure?.bias)],["Regime",label(regime)],
         ["Volatility",label(vol)],
+        ["Contiguous closed 1m candles",fmt(f.readiness?.bars_60_contiguous_suffix_count,0)],
+        ["Contiguous closed 5m candles",fmt(f.readiness?.bars_300_contiguous_suffix_count,0)],
         ...Object.entries(obj(ctx.timeframes)).map(([k,v])=>[k+" structure",label(v.bias)]),
         ["Confluence (not probability)",conf.candidate_direction?arr(conf.support).length+"/4 supporting":"—"],
         ["Evidence conflicts",arr(ctx.conflicts).join(" · ")||"—"],
@@ -536,14 +538,14 @@ async function refreshRegimeOpt(){
 let sensitivityBusy=false,sensitivityReport={};
 function renderSensitivityFold(){
     const f=arr(sensitivityReport.folds).find(x=>String(x.index)===el("sensitivityFold").value),plan=obj(sensitivityReport.settings?.plan),variants={baseline:plan.baseline,...obj(plan.variants)};
-    rows("sensitivityVariants",Object.entries(obj(f?.development)).map(([k,v])=>{const p=obj(variants[k]),m=obj(v.metrics);return [label(k),fmt(p.target)+" / "+fmt(p.stop),pct(p.min_delta_fraction),pct(p.min_depth_imbalance),fmt(p.min_stack_count,0),fmt(p.max_event_age,0),fmt(m.complete,0)+" / "+fmt(m.censored,0),fmt(m.mean_net_points),label(v.status)]}),"No development comparison");
+    rows("sensitivityVariants",Object.entries(obj(f?.development)).map(([k,v])=>{const p=obj(variants[k]),m=obj(v.metrics);return [label(k),fmt(p.target)+" / "+fmt(p.stop),pct(p.min_delta_fraction),pct(p.min_depth_imbalance),fmt(p.min_stack_count,0),fmt(p.max_event_age,0),fmt(p.evidence_window??60,0),fmt(p.footprint_bucket_ticks??1,0),fmt(p.evidence_min_count??20,0)+" / "+fmt(p.evidence_min_volume??20),pct(p.absorption_delta_threshold??.6)+" / "+fmt(p.absorption_max_progress_ticks??2,0),fmt(p.footprint_imbalance_ratio??3)+" / "+fmt(p.footprint_min_volume??5),fmt(v.candidate_count,0),fmt(m.complete,0)+" / "+fmt(m.censored,0),fmt(m.mean_net_points),fmt(m.completed_max_drawdown_points),label(v.status)]}),"No development comparison");
 }
 function renderSensitivity(r){
     sensitivityReport=r;const loaded=r.status==="ready",s=obj(r.summary),p=obj(r.settings?.plan);
     status("sensitivityState",loaded?(s.all_paired_evaluated?"Paired holdouts available":"Partial evidence"):label(r.status??"unavailable"),loaded?(s.all_paired_evaluated?"good":"warn"):"");
     text("sensitivityContext",loaded?"Prespecified replay · outcome cost "+fmt(p.outcome_cost_points)+" pts · selection cost "+fmt(p.selection_cost_points)+" pts":"Generate a saved parameter-sensitivity.json report; no live changes.");
     facts("sensitivityFacts",loaded?[["Paired / planned folds",fmt(s.paired_folds,0)+" / "+fmt(s.planned_folds,0)],["Variant selections",fmt(s.variants_selected,0)],["Incomplete-training fallbacks",fmt(s.baseline_fallbacks,0)],["No selection",fmt(s.no_selection_folds,0)],["Mean fold holdout Δ points (all folds)",fmt(s.mean_fold_holdout_delta_points)],["Deterioration warnings",fmt(s.deterioration_warnings,0)]]:[]);
-    rows("sensitivityFolds",arr(r.folds).map(f=>[fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),label(f.selection?.selected??"none"),arr(f.selection?.near_best).map(label).join(", ")||"—",fmt(f.holdout_selected?.metrics?.complete,0),fmt(f.holdout_baseline?.metrics?.complete,0),fmt(f.holdout_delta?.mean_net_points),f.deterioration_warning?"Yes":f.holdout_delta?"No":"Insufficient"]));
+    rows("sensitivityFolds",arr(r.folds).map(f=>[fmt(f.index,0),stamp(f.holdout_start)+" – "+stamp(f.holdout_end),label(f.selection?.selected??"none"),arr(f.selection?.near_best).map(label).join(", ")||"—",fmt(f.holdout_selected?.metrics?.complete,0),fmt(f.holdout_baseline?.metrics?.complete,0),fmt(f.holdout_delta?.mean_net_points),fmt(f.holdout_selected?.metrics?.completed_max_drawdown_points)+" / "+fmt(f.holdout_baseline?.metrics?.completed_max_drawdown_points),f.deterioration_warning?"Yes":f.holdout_delta?"No":"Insufficient"]));
     const old=el("sensitivityFold").value;
     el("sensitivityFold").replaceChildren(...arr(r.folds).map(f=>{const o=document.createElement("option");o.value=String(f.index);o.textContent="Fold "+f.index;return o}));
     if([...el("sensitivityFold").options].some(o=>o.value===old))el("sensitivityFold").value=old;

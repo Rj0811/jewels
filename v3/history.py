@@ -51,4 +51,4 @@ def load(symbol, *, interval, count=100, now=None, timeout=15):
 
 def bootstrap(symbol, *, now=None):
     now=time.time() if now is None else now
-    return {interval:load(symbol,interval=interval,now=now) for interval in (60,300)}
+    return {interval:load(symbol,interval=interval,now=now,timeout=3) for interval in (60,300)}

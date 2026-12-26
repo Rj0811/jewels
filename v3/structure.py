@@ -2,17 +2,29 @@
 import math
 from statistics import median
 
+def closed_suffix(bars, interval, now):
+    """Discard pre-gap structure, not the valid history after the gap."""
+    if interval<=0:
+        raise ValueError("invalid interval")
+    result=[]
+    for b in bars:
+        if b.ts+interval>now:
+            continue
+        if not all(math.isfinite(x) for x in (b.ts,b.open,b.high,b.low,b.close)) or not 0<b.low<=min(b.open,b.close)<=max(b.open,b.close)<=b.high:
+            raise ValueError("invalid bar")
+        if result and b.ts<=result[-1].ts:
+            raise ValueError("unordered bar")
+        if result and abs(b.ts-result[-1].ts-interval)>1e-6:
+            result=[]
+        result.append(b)
+    return result
+
 def structure(bars, now, interval=60, wing=2, displacement_ratio=1.5):
     if interval<=0 or wing<1 or displacement_ratio<=0:
         raise ValueError("invalid settings")
-    closed=[b for b in bars if b.ts+interval<=now]
-    for b in closed:
-        if not all(math.isfinite(x) for x in (b.ts,b.open,b.high,b.low,b.close)) or not 0<b.low<=min(b.open,b.close)<=max(b.open,b.close)<=b.high:
-            raise ValueError("invalid bar")
+    closed=closed_suffix(bars,interval,now)
     out={"ready":False,"bias":"unknown","swings":[],"events":[]}
     if len(closed)<2*wing+2 or now-closed[-1].ts>=2*interval:
-        return out
-    if any(abs(b.ts-a.ts-interval)>1e-6 for a,b in zip(closed,closed[1:])):
         return out
     out["ready"]=True
     active={}

@@ -4,8 +4,8 @@ import math
 from engine import Engine, Trade
 from liquidity import Liquidity
 from regime import Bar, classify
-from structure import structure, alignment
-from evidence import evidence
+from structure import structure, alignment, closed_suffix
+from evidence import evidence, RESEARCH_DEFAULTS, research_settings, research_evidence
 from auction import profile
 from strategy import evaluate
 
@@ -89,9 +89,11 @@ class Pipeline:
 
     def parameter_snapshot(self,variants):
         """Offline-only shared feature calculation; no runtime variant knobs."""
-        allowed={"target","stop","cost_points","min_delta_fraction","min_depth_imbalance","min_stack_count","max_event_age"}
-        if not isinstance(variants,dict) or not variants or any(set(settings)-allowed for settings in variants.values()):
+        allowed={"target","stop","cost_points","min_delta_fraction","min_depth_imbalance","min_stack_count","max_event_age"}|set(RESEARCH_DEFAULTS)
+        if not isinstance(variants,dict) or not variants or any(not isinstance(settings,dict) or set(settings)-allowed for settings in variants.values()):
             raise ValueError("invalid offline parameter keys")
+        for settings in variants.values():
+            research_settings({k:v for k,v in settings.items() if k in RESEARCH_DEFAULTS})
         return self._snapshot(parameter_variants=variants)
 
     def _snapshot(self,*,comparisons=False,parameter_variants=None):
@@ -114,6 +116,7 @@ class Pipeline:
             result["readiness"][f"bars_{interval}_contiguous"]=bool(bars) and all(
                 b.ts-a.ts==interval for a,b in zip(bars,list(bars)[1:]))
             result["readiness"][f"bars_{interval}_fresh"]=bool(bars) and 0<=now-(bars[-1].ts+interval)<interval
+            result["readiness"][f"bars_{interval}_contiguous_suffix_count"]=len(closed_suffix(bars,interval,now))
         if self.started is None or now-self.started<self.profile_seconds or not base["quote_fresh"]:
             result["reason"]="warming up or stale quote"
             return result
@@ -137,8 +140,15 @@ class Pipeline:
         if parameter_variants is not None:
             from strategy import _evaluate
             parameter_candidates={}
+            cached={tuple(RESEARCH_DEFAULTS.values()):e}
             for name,settings in parameter_variants.items():
-                alt=_evaluate(**dict(args,**settings))["candidate"]
+                features=research_settings({k:v for k,v in settings.items() if k in RESEARCH_DEFAULTS})
+                key=tuple(features[k] for k in RESEARCH_DEFAULTS)
+                if key not in cached:
+                    cached[key]=research_evidence(trades,now,self.tick,features)
+                alt_e=cached[key]
+                strategy_settings={k:v for k,v in settings.items() if k not in RESEARCH_DEFAULTS}
+                alt=_evaluate(**dict(args,**strategy_settings,flow=alt_e["current"],evidence=alt_e))["candidate"]
                 if alt is not None:
                     alt["observed_ts"]=now
                 parameter_candidates[name]=alt

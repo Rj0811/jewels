@@ -61,9 +61,31 @@ requests those ranges through the existing public REST history loader in the
 background, validates the entire requested range, and appends recovered bars
 with source `historical_rest_repair` at receipt time. Later completed live bars
 wait until the missing prefix is recovered, then are journaled in order.
-Failed or incomplete requests leave gaps unresolved and retry; resets discard
-pending repair state. No synthetic trades or candles are generated. Candle
-continuity and freshness are reported separately from trade-profile readiness.
+Failed or incomplete requests retry by timeframe. In recording-only mode,
+after three failed repair attempts for an interval, if actual completed live
+bars are queued, the recorder can resume at the earliest such bar, leaving
+the gap visible in the journal. The structure engine rebuilds from the last
+contiguous closed suffix, never bridges a gap, and requires its normal pivot
+warmup; regime classification still requires 61 contiguous 1m closed candles.
+Both full-deque continuity and contiguous-suffix counts are reported. No
+synthetic trades, midpoint candles or fabricated zero-volume candles enter
+traded OHLC. The supervised paper path retains the strict repair behavior.
+Resets discard pending repair state. Candle continuity and freshness remain
+separate from trade-profile readiness.
+
+The bootstrap fetch has a six-second wait budget before connecting. A failed
+fetch in recording-only mode falls back to ordinary live candle warmup and
+tries a fresh bootstrap on the next connection; it can still repair gaps
+between recorded live bars. Paper bootstrap failures remain fail-closed.
+This does not reconstruct prehistory after the fallback or eliminate the
+15-minute trade-profile warmup. REST and socket close/open can extend the
+total recovery time. The WebSocket uses 5s ping interval/timeout and separate
+8s monotonic watchdogs for all messages and validated book receipts, including
+when trades or control messages continue. Book exchange times older than 5s
+are rejected; quiet trades alone never cause a disconnect. INFO logs record
+connection, stall reason, recovery-to-first-valid-book time, bootstrap, repair
+and readiness changes in the existing recording log. These are detection
+budgets, not a guaranteed recovery SLA.
 
 This is an opt-in research warm-up mechanism, not verification that the
 exchange reports every trade. Existing recordings are unchanged.
@@ -971,7 +993,7 @@ python v3/automation.py --config v3/automation.example.json
 
 The first command is a dry plan: no network, subprocesses or database
 writes. The second runs in the foreground. The sample enables the
-research recorder, local loopback dashboard, periodic health report,
+research recorder with historical bootstrap, local loopback dashboard, periodic health report,
 verified backups and UTC daily summaries. It explicitly disables paper
 entries, scheduled research and external notifications. Stop any
 existing cooperating recorder using the same journal before switching
@@ -3058,3 +3080,67 @@ test **this** frozen proposal only. These observations are quote-based, not
 depth-fill simulations, realized trading returns or readiness certification.
 No live or paper configuration, risk parameter, allocation, governance rule,
 probability estimate, automatic promotion or order path is modified.
+
+### XAUTUSD offline order-flow and feed reliability validation
+
+`xautusd_flow_sensitivity.example.json` is an illustrative, prespecified
+one-factor, 12-variant plan extending the existing parameter sensitivity
+study. Copy it and match the native recording target, stop, selection cost and
+explicit outcome cost before running. The baseline retains the 60s window,
+20 trades, 20 size units, 60% absorption delta, 2 raw-tick absorption range,
+one-tick footprint, 3:1 imbalance and minimum imbalance volume of 5.
+Offline-only alternatives include 120/180s windows, 5/10-tick footprint
+buckets (0.05/0.10 only if the verified exchange tick is 0.01), count and
+volume thresholds, absorption delta/range and imbalance ratios. Optional
+`footprint_min_volume` also supports a separately prespecified study.
+Footprint buckets are anchored to integer exchange ticks and aggregate adjacent
+price levels without changing actual market prices, traded volume, VWAP,
+delta, raw price progress, auction profile, entry tick or execution settings.
+Each variant recomputes evidence and only identical feature settings share
+cached evidence; normal runtime snapshots still use native defaults.
+
+Example, on a pinned recording backup after enough data exists:
+
+```sh
+python v3/parameter_sensitivity.py --db RECORDING_BACKUP.sqlite --symbol XAUTUSD --tick VERIFIED_TICK --plan REVIEWED_FLOW_PLAN.json --out NEW_FLOW_REPORT.json --start START_EPOCH --end END_EPOCH
+```
+
+The 12-variant plan uses the same audited, segmented, purged, chronological
+development-selection and frozen holdout process as existing entry sensitivity.
+Compare counts, complete/censored outcomes, net expectancy, mean favorable/
+adverse excursions and completed-only drawdown. The dashboard's sensitivity
+panel displays the actual evidence settings and completed drawdown for extended
+studies. Counts are not a proven missed-trade rate or paired opportunity
+comparison. Re-run a separately prespecified cost-stress study if required;
+do not choose thresholds after examining the holdout. The analysis may be
+insufficient if the baseline or any variant has too few complete observations.
+No variant is automatically promoted. Replayed candidates under this revision
+may differ from candidates persisted before this continuity change; record the
+revision and do not treat mixed-version comparisons as prospective validation.
+
+On an existing Ubuntu VM, stop the managed services, preserve the previous
+config and recording journal, pull the reviewed branch, then edit only
+`recording.historical_bootstrap` to `true` in the existing
+`v3/automation.local.json`. Leave `paper`, tick, risk, account, paths and
+other settings unchanged. Validate the actual exchange tick at startup. A
+config edit changes the configuration identity: preserve earlier reports and
+check any active prospective or paper campaign before restarting; do not
+relabel old evidence as belonging to the changed config.
+
+```sh
+python v3/deployment.py stop --config v3/automation.local.json
+git pull --ff-only origin jewels-v3-clean
+# Back up the config and edit recording.historical_bootstrap as described.
+python v3/deployment.py check --config v3/automation.local.json
+python v3/deployment.py start --config v3/automation.local.json
+python v3/deployment.py status --config v3/automation.local.json
+```
+
+Use the actual configured virtual environment's Python. Inspect the recording
+log under the configured work directory for bootstrap success/fallback,
+watchdog resets, repair outcomes and first-valid-book recovery times. In the
+dashboard check recent contiguous candle counts and independent profile,
+quote and evidence readiness; compare reset rate and scan/candidate rejection
+rates on comparable periods. A feed reset must still censor crossing outcomes.
+Hardware/network/exchange behavior and the real deployment need independent
+confirmation; offline tests are not profitability or live readiness proof.
