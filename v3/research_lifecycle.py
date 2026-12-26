@@ -276,6 +276,14 @@ def daily(c,*,now=None):
     live_clock=now is None
     now=time.time() if live_clock else now
     root=owned(c);folder=root/DAYS;folder.mkdir(exist_ok=True)
+    # Independent mature-day report can become available after 01:00 IST.
+    # Check before the historical daily report's immutable early return.
+    from trade_postmortem import check as check_postmortem
+    try:
+        postmortem=check_postmortem(c,now=now,once=True)
+        postmortem_status=postmortem["status"]
+    except ERRORS:
+        postmortem_status="check_failed"
     day=local_day(now)-timedelta(days=1);path=folder/(day.isoformat()+".json")
     with writer_lease(root/"research-lifecycle-daily"):
         if path.exists() or path.is_symlink():
@@ -283,6 +291,7 @@ def daily(c,*,now=None):
             validate_daily(r,c["symbol"],day.isoformat())
             return r
         alerts=[]
+        if postmortem_status in ("attention","check_failed"):alerts.append("trade_postmortem_"+postmortem_status)
         try: regimes=regime_summary(c,day)
         except ERRORS:
             regimes=None;alerts.append("regime_observations_unavailable")
@@ -304,7 +313,7 @@ def daily(c,*,now=None):
         if result["status"]=="qualification_unavailable" or any(x["status"]=="unavailable" for x in (g,s,q)):
             alerts.append("research_artifact_unavailable")
         r=dict(**base(c,checked),day=day.isoformat(),status="attention" if alerts else "reviewed",
-               qualification_review=result,context_review=context_result,position_review=position_result,regimes=regimes,alerts=alerts,
+               qualification_review=result,context_review=context_result,position_review=position_result,trade_postmortem_status=postmortem_status,regimes=regimes,alerts=alerts,
                governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
                effective_research_policy=g["effective_research_policy"],
                shadow_metrics=s.get("metrics"),monitor_metrics=(g.get("monitor") or {}).get("metrics"))

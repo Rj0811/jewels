@@ -699,6 +699,21 @@ async function refreshAdaptive(){
     try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
     finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
 }
+let tradePostmortemBusy=false;
+function renderTradePostmortem(r){
+    const sources=obj(r.sources),entries=Object.entries(sources);
+    text("tradePostmortemStatus",label(r.status??"unavailable")+(r.date?" · completed IST day "+r.date:"")+" · hypothetical / paper only");
+    facts("tradePostmortemFacts",r.date?[["Seven-day window",istStamp(r.start)+" → "+istStamp(r.end)],["Paper configured",r.paper_configured?"Yes":"No"],["Ledger integrity",sources.paper?.ledger_integrity_verified===true?"Reconciled":sources.paper?"Not verified":"Not configured"],["Unlinked paper entries",fmt(sources.paper?.unlinked_paper_entries,0)],["Alerts",arr(r.alerts).map(label).join(" · ")||"None"]]:[]);
+    rows("tradePostmortemSummary",entries.flatMap(([source,s])=>["daily","weekly"].filter(k=>s[k]).map(k=>{const m=s[k];return [label(source)+" / "+label(k),fmt(m.unique_candidates,0)+" / "+fmt(m.candidates,0),fmt(m.reference_complete,0)+" / "+fmt(m.reference_positive,0),source==="paper"?fmt(m.paper_closed,0)+" / "+fmt(m.paper_positive,0):"Not applicable",fmt(m.comparable_pairs,0),fmt(m.mean_paper_minus_reference_points,3),fmt(m.mean_adverse_entry_difference_points,3)+" / "+fmt(m.mean_adverse_exit_difference_points,3)]})));
+    rows("tradePostmortemReasons",entries.flatMap(([source,s])=>[...Object.entries(obj(s.weekly?.observations)),...Object.entries(obj(s.weekly?.risk_denials)).map(([k,v])=>["Risk denied: "+k,v])].map(([k,v])=>[label(source),label(k),fmt(v,0)])));
+    rows("tradePostmortemGroups",entries.flatMap(([source,s])=>Object.entries(obj(s.groups)).map(([k,v])=>[label(source)+" / "+label(k),fmt(v.reference_complete,0),fmt(v.paper_closed,0),fmt(v.comparable_pairs,0),fmt(v.mean_paper_minus_reference_points,3)])));
+    rows("tradePostmortemTrades",entries.flatMap(([source,s])=>arr(s.details).map(d=>[istStamp(d.observed_ts),label(source)+" / "+label(d.model)+" / "+d.side,label(d.reference?.status)+" / "+fmt(d.reference?.net_points),d.paper?label(d.paper.status)+" / "+fmt(d.paper.net_points):"Not applicable",fmt(d.paper?.entry_delay_seconds,3)+" / "+fmt(d.paper?.exit_delay_seconds,3),fmt(d.paper?.excursion?.mfe_points,3)+" / "+fmt(d.paper?.excursion?.mae_points,3),[d.reference?.reason,d.paper?.risk_reason,...arr(d.observations)].filter(Boolean).map(label).join(" · ")])));
+}
+async function refreshTradePostmortem(){
+    if(tradePostmortemBusy)return;tradePostmortemBusy=true;el("reloadTradePostmortem").disabled=true;
+    try{renderTradePostmortem(await get("/trade-postmortem"))}catch{renderTradePostmortem({status:"unavailable"})}
+    finally{tradePostmortemBusy=false;el("reloadTradePostmortem").disabled=false}
+}
 let executionReadinessBusy=false;
 function renderExecutionReadiness(r){
     const market=obj(r.market),a=obj(market.previous),b=obj(market.current),p=obj(r.performance),m=obj(p.recent),ref=obj(p.reference);
@@ -856,7 +871,7 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness();refreshTradePostmortem()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
@@ -867,6 +882,7 @@ el("reloadAdaptiveShadow").addEventListener("click",refreshAdaptiveShadow);
 el("reloadGovernance").addEventListener("click",refreshGovernance);
 el("reloadLifecycle").addEventListener("click",refreshLifecycle);
 el("reloadContext").addEventListener("click",refreshContext);
+el("reloadTradePostmortem").addEventListener("click",refreshTradePostmortem);
 el("reloadExecutionReadiness").addEventListener("click",refreshExecutionReadiness);
 el("reloadDepthResearch").addEventListener("click",refreshDepth);
 el("reloadPositionResearch").addEventListener("click",refreshPositionResearch);
@@ -898,4 +914,4 @@ refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);
-setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness()}},60000);
+setInterval(()=>{if(!el("signalsView").hidden){refreshAdaptiveShadow();refreshGovernance();refreshLifecycle();refreshContext();refreshPositionResearch();refreshDepth();refreshExecutionReadiness();refreshTradePostmortem()}},60000);

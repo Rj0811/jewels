@@ -2959,3 +2959,50 @@ Thresholds are diagnostic defaults, not statistically validated rules. Receipt
 age is not actual order round-trip latency; displayed depth cannot establish
 queue position, fills, liquidity replenishment or realized trade profitability.
 Both paper and live readiness flags remain false even on a passed report.
+
+### Daily and weekly trade post-mortem / paper calibration
+
+The opt-in research lifecycle's hourly daily-review job publishes a mature-day
+post-mortem independently of the immutable historical qualification report. It
+uses the last **completed IST day with a full 3,610-second follow-up window**,
+and a trailing seven-calendar-day cohort ending on that day. Manually run:
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/trade_postmortem.py --config v3/automation.local.json --check
+.\.jewels-venv\Scripts\python.exe v3/trade_postmortem.py --config v3/automation.local.json --status
+.\.jewels-venv\Scripts\python.exe v3/trade_postmortem.py --config v3/automation.local.json --check --date 2026-12-24
+```
+
+The latest mature report is `trade-postmortem.json`; dated snapshots are in
+`trade-postmortem-days/YYYY-MM-DD.json`. A historical request does not replace the
+latest dashboard report. The read-only endpoint is `/trade-postmortem` on the
+Signals view. No paper configuration is needed for the recording-only analysis.
+
+Regular and structure candidates in the recorder have hypothetical quote
+outcomes based on the first subsequent receipt, absolute stop/target, a 2:1
+minimum net reward/risk and the recording cost assumption. Paper signals are
+instead assessed only within the separate supervised paper ledger, using its
+recorded session cost. They are matched by the exact runtime candidate identity,
+causal ordering, unchanged levels, validated risk approval and reconciled ledger
+fills; matching is never based on similar timestamps across journals.
+Duplicate identities are excluded from return summaries. Cost or entry timing
+that cannot be verified precludes a paired comparison. Risk-denied positive
+reference outcomes are not necessarily mistakes; candidates with no recorded
+attempt have unknown reasons. Research-positive signals are not missed paper
+trades. Unlinked entries, unverified ledgers and censored reference paths stay
+explicit rather than receiving invented outcomes.
+
+The report compares net points, adverse entry and exit price differences,
+recorded simulated wait times and weighted exit slippage, including partial
+exits. On a contiguous paper holding path it calculates top-of-book favorable
+and adverse price excursions and peak-to-weighted-exit difference; these
+are price observations, **not** marked-to-market returns for partially closed
+positions. The daily/weekly aggregates, model/regime and diagnostic counts are
+descriptive, not independent samples or portfolio backtests. Evidence is pinned
+to the cohort cutoff; subsequently received exits are not credited within that
+snapshot. Caps on candidates, path events and detailed examples are explicit;
+a capped source is unavailable or censored rather than silently truncated.
+
+No actual exchange fills, causal explanations, profitability, capital
+allocation, live/paper execution readiness, or automatic strategy changes are
+established by this report.

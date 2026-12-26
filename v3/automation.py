@@ -25,6 +25,17 @@ from launcher_control import stop_requested,request as request_stop
 
 BASE=Path(__file__).resolve().parent
 
+def research_daily_needed(c,now):
+    """Qualification and mature postmortem have independent day boundaries."""
+    from research_lifecycle import local_day,DAYS
+    from trade_postmortem import read_report as postmortem_report
+    from datetime import timedelta
+    root=Path(c["work_dir"])
+    if not (root/DAYS/((local_day(now)-timedelta(days=1)).isoformat()+".json")).exists():return True
+    r=postmortem_report(root,c["symbol"],c["configuration_id"],now=now)
+    return r["status"] not in ("available","attention") or any(x.endswith("_source_unavailable") for x in r.get("alerts",[]))
+
+
 def command(script,*args):
     return [sys.executable,"-u",str(BASE/script),*(str(a) for a in args)]
 
@@ -252,11 +263,11 @@ def supervise(c):
                                       ("recovery",c["recovery"]["interval_seconds"] if c.get("recovery") else None)):
                     if interval is None or now-last_attempt.get(name,-float("inf"))<interval:
                         continue
-                    if name=="research-lifecycle":
-                        from research_lifecycle import local_day,DAYS
-                        from datetime import timedelta
-                        if (root/DAYS/((local_day(time.time())-timedelta(days=1)).isoformat()+".json")).exists():
-                            continue
+                    if name=="research-lifecycle" and not research_daily_needed(c,time.time()):
+                        # Avoid parsing the postmortem report on every supervisor
+                        # loop; reconsider at the normal hourly job cadence.
+                        last_attempt[name]=now
+                        continue
                     if name=="daily" and (root/"daily"/(report_day(time.time())+".json")).exists():
                         continue
                     if name not in ("paper-acceptance","recovery") and not journal_available(c["recording"]["db"]):

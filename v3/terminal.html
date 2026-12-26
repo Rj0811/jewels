@@ -160,6 +160,19 @@
       <div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model / side</th><th>Regime</th><th>Quote / depth status</th><th>Quote / managed R</th><th>Entry / requested qty</th><th>Managed / fixed remaining qty</th><th>Evidence / reason</th></tr></thead><tbody id="executionReadinessTrades"></tbody></table></div>
       <p class="small">Fixed diagnostic thresholds, not optimized trading rules. Source timestamp age is not order latency. Snapshot liquidity does not guarantee fillability. Unknown or incomplete evidence is not a pass; no live or paper authorization.</p>
     </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Trade post-mortem and paper calibration</h2><button id="reloadTradePostmortem" class="action">Reload post-mortem</button></div>
+      <p class="muted" id="tradePostmortemStatus">No completed-day report yet.</p>
+      <dl id="tradePostmortemFacts" class="facts"></dl>
+      <div class="table-scroll"><table><thead><tr><th>Source / period</th><th>Unique / recorded</th><th>Reference complete / positive</th><th>Paper closed / positive</th><th>Comparable pairs</th><th>Paper minus reference pts</th><th>Adverse entry / exit pts</th></tr></thead><tbody id="tradePostmortemSummary"></tbody></table></div>
+      <h3>Recurring observations (seven days)</h3>
+      <div class="table-scroll"><table><thead><tr><th>Source</th><th>Observation</th><th>Count</th></tr></thead><tbody id="tradePostmortemReasons"></tbody></table></div>
+      <h3>By model and recorded regime</h3>
+      <div class="table-scroll"><table><thead><tr><th>Source / group</th><th>Reference complete</th><th>Paper closed</th><th>Comparable pairs</th><th>Mean paired difference</th></tr></thead><tbody id="tradePostmortemGroups"></tbody></table></div>
+      <h3>Recent diagnostic records</h3>
+      <div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Source / model / side</th><th>Reference status / pts</th><th>Paper status / pts</th><th>Entry / exit delay (s)</th><th>Paper quote MFE / MAE</th><th>Observation / reason</th></tr></thead><tbody id="tradePostmortemTrades"></tbody></table></div>
+      <p class="small">Separate recording and paper journals. Positive research-only signals are not missed paper trades. Reference values use fixed levels and subsequent quotes, not depth fills. Unknown attempts, incomplete evidence and unverified timing/cost are excluded from paired comparisons.</p>
+    </section>
     <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Evidence score / 100</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
     <div class="grid equal">
       <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>

@@ -1,7 +1,7 @@
 """Read-only reconciliation of supervised snapshot paper execution; never order authority."""
 import argparse
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, nullcontext
 from decimal import Decimal
 import json
 import math
@@ -38,11 +38,11 @@ def aligned(value,step):
     return number(value)>0 and number(step)>0 and number(value)%number(step)==0
 
 
-def review(path,symbol,now=None):
+def review(path,symbol,now=None,*,connection=None,through_seq=None):
     now=time.time() if now is None else now
     result=dict(symbol=symbol,checked_at=now,status="waiting_for_evidence",execution_enabled=False,
                 live_probability=None,model="displayed_snapshot_only",minimum_closed=MIN_CLOSED,
-                counts={},issues=[],missing_evidence=[],metrics={},supervisor=None)
+                counts={},issues=[],missing_evidence=[],metrics={},supervisor=None,ledger_integrity_verified=False)
     counts=Counter()
     missing=Counter()
     quote_ages=[]
@@ -52,9 +52,13 @@ def review(path,symbol,now=None):
     issues=result["issues"]
     try:
         require(math.isfinite(now) and now>0,"invalid review time")
-        with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
-            db.execute("BEGIN")
+        with (closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) if connection is None else nullcontext(connection)) as db:
+            if connection is None:db.execute("BEGIN")
+            else:require(db.in_transaction,"shared review requires pinned transaction")
             bound=db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE symbol=?",(symbol,)).fetchone()[0]
+            if through_seq is not None:
+                require(type(through_seq) is int and 0<=through_seq<=bound,"invalid review prefix")
+                bound=through_seq
             result["through_seq"]=bound
             def events(kinds):
                 sql="SELECT seq,kind,exchange_ts,observed_ts,payload FROM events WHERE symbol=? AND seq<=? AND kind IN ("+",".join("?" for _ in kinds)+") ORDER BY seq"
@@ -242,6 +246,7 @@ def review(path,symbol,now=None):
                 missing["minimum_closed_trades"]+=1
             if not counts["paper_partial_exit"]:
                 missing["partial_exit_example"]+=1
+            result["ledger_integrity_verified"]=True
     except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.Error,OSError,AttributeError) as exc:
         issues.append(str(exc))
     result["counts"]=dict(counts)
