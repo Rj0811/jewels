@@ -699,6 +699,22 @@ async function refreshAdaptive(){
     try{renderAdaptive(await get("/adaptive-qualification"))}catch{renderAdaptive({status:"unavailable"})}
     finally{adaptiveBusy=false;el("reloadAdaptive").disabled=false}
 }
+let adaptiveShadowBusy=false;
+function renderAdaptiveShadow(r){
+    const m=obj(r.metrics),n=obj(r.counts),o=obj(r.outcomes);
+    text("adaptiveShadowStatus",r.campaign_id?label(r.status)+" · "+(r.finalized?"Final research result":"Provisional until campaign ends")+" · checked "+istStamp(r.checked_at)+" IST":"Saved shadow campaign: "+label(r.status??"unavailable"));
+    el("adaptiveShadowProgress").value=finite(r.progress_fraction)?r.progress_fraction:0;
+    facts("adaptiveShadowFacts",r.campaign_id?[["Frozen rule",label(r.policy)],["Start IST",istStamp(r.start)],["End IST",istStamp(r.end)],["Source checkpoint",fmt(r.start_seq,0)+" → "+fmt(r.cursor,0)],["Scans / expected minutes",fmt(r.scan_count,0)+" / "+fmt(r.expected_scan_minutes,0)],["Usable scans / fraction",fmt(r.eligible_scan_count,0)+" / "+pct(r.scan_fraction)],["Candidates / overlap / purged",[n.total_candidates,n.skipped_overlap,n.purged].map(v=>fmt(v,0)).join(" / ")],["Resets",fmt(n.resets,0)],["Campaign",r.campaign_id.slice(0,12)]]:[]);
+    facts("adaptiveShadowMetrics",r.campaign_id?[["Completed / selected",fmt(m.complete,0)+" / "+fmt(m.selected_complete,0)],["Target / stop / timeout",[o.target??0,o.stop??0,o.timeout??0].map(v=>fmt(v,0)).join(" / ")],["Pending / censored / invalid",[o.pending??0,o.censored??0,o.invalid_entry??0].map(v=>fmt(v,0)).join(" / ")],["Retention",pct(m.retention)],["Paired improvement R",fmt(m.paired_mean_delta_r,3)],["Stressed improvement R",fmt(m.paired_stressed_delta_r,3)],["Baseline / selected drawdown R",fmt(m.baseline_drawdown_r,3)+" / "+fmt(m.selected_drawdown_r,3)]]:[]);
+    const gates=r.campaign_id?{...obj(m.gates),usable_scan_fraction:r.scan_coverage_gate}:{};
+    rows("adaptiveShadowGates",Object.entries(gates).map(([k,v])=>[label(k),sample(v)+(r.finalized?"":" (provisional)")]));
+    rows("adaptiveShadowDays",Object.entries(obj(m.daily)).map(([day,v])=>[day,fmt(v.complete,0),fmt(v.delta_r,3),fmt(v.stressed_delta_r,3)]));
+}
+async function refreshAdaptiveShadow(){
+    if(adaptiveShadowBusy)return;adaptiveShadowBusy=true;el("reloadAdaptiveShadow").disabled=true;
+    try{renderAdaptiveShadow(await get("/adaptive-shadow"))}catch{renderAdaptiveShadow({status:"unavailable"})}
+    finally{adaptiveShadowBusy=false;el("reloadAdaptiveShadow").disabled=false}
+}
 async function refreshSignals(){
     if(signalsBusy)return;
     const day=el("signalDate").value,cost=el("signalCost").valueAsNumber;
@@ -742,13 +758,14 @@ function selectView(view){
     }
     if(researchView){refreshResearch();refreshMonitor();refreshQualification();refreshStress();refreshOptimization();refreshSensitivity();refreshRegimeOpt();refreshFeasibility();refreshQualityValidation();refreshShadowFilter();refreshShadowWalk();refreshAllocation();refreshPortfolio();refreshPipeline();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}
     if(view==="production")refreshProduction();
-    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive()}
+    if(view==="signals"){refreshSignals();refreshTrends();refreshOpportunity();refreshAdaptive();refreshAdaptiveShadow()}
 }
 el("signalDate").value=istDate(Date.now());
 el("signalsTab").addEventListener("click",()=>selectView("signals"));
 el("reloadSignals").addEventListener("click",refreshSignals);
 el("reloadOpportunity").addEventListener("click",refreshOpportunity);
 el("reloadAdaptive").addEventListener("click",refreshAdaptive);
+el("reloadAdaptiveShadow").addEventListener("click",refreshAdaptiveShadow);
 el("opportunityPartition").addEventListener("change",renderOpportunity);
 el("reloadTrends").addEventListener("click",refreshTrends);
 el("trendDays").addEventListener("change",refreshTrends);
@@ -776,3 +793,4 @@ refreshMarket();setInterval(refreshMarket,3000);
 setInterval(()=>{if(!el("researchView").hidden){refreshMonitor();refreshSystemQual();refreshPaperReview();refreshPaperAcceptance();refreshForwardShadow();refreshOperations()}},30000);
 
 setInterval(()=>{if(!el("productionView").hidden)refreshProduction()},15000);
+setInterval(()=>{if(!el("signalsView").hidden)refreshAdaptiveShadow()},60000);

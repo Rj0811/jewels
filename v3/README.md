@@ -2514,3 +2514,69 @@ These are conservative research thresholds and a hypothetical stress
 assumption, not calibrated probabilities or verified market-data
 completeness. Changing thresholds or policy definitions requires a new
 version and independently reserved evaluation windows.
+
+### Prospective adaptive shadow campaign
+
+This independent watcher uses the **newly recorded** `structure_candidate`
+and `structure_scan` journal events, not a retrospective replay. It is
+available only after `adaptive_qualification.py` saves a result of
+`eligible_for_prospective_shadow_review`.
+
+From the repository root, using the existing recording configuration:
+
+```powershell
+python v3/adaptive_shadow.py --config v3/automation.local.json --start
+python v3/adaptive_shadow.py --config v3/automation.local.json --watch
+```
+
+The first command freezes one qualified rule, its plan, source symbol/path,
+tick, cost, activation timestamp, current journal sequence and checkpoint
+fingerprint. The second refreshes the independent shadow state every minute
+until the fixed 14-day campaign ends. Run it alongside, not instead of,
+the existing recording service. To catch up once or restart the watcher:
+
+```powershell
+python v3/adaptive_shadow.py --config v3/automation.local.json --update
+```
+
+The recorder and paper ledger remain untouched. The watcher is explicitly
+started rather than automatically authorized by the deployment supervisor.
+It can catch up from committed journal records if it is stopped, provided
+the source checkpoint remains intact. Keep `adaptive-shadow.json` and its
+history directory in the configured work directory; do not delete them to
+restart a failed test. The API reads the saved state only. Open
+**Signals → Prospective adaptive shadow** and reload if necessary.
+
+- Only post-activation receipts and closed-bar triggers qualify. Prior
+  source records, late pre-activation history, and duplicate observations
+  are excluded. Conflicting duplicates, source checkpoint changes,
+  regressed clocks, or incompatible settings fail closed.
+- The selected rule is frozen even if a later historical qualification
+  changes. The common one-opportunity-per-3610-second schedule reserves
+  the interval whether the challenger takes or skips the candidate. The
+  final 3610 seconds of the campaign are purged. Outcomes use the first
+  subsequent observed bid/ask, absolute structural stop and target, the
+  existing one-hour horizon and five-second gap/reset censorship.
+  Resolution is persisted only once its full forward window has elapsed;
+  it is not rerun to improve an outcome.
+- The same prespecified evidence gates, paired R-normalized comparison,
+  stress penalty and day-stability checks apply. A separate conservative
+  coverage gate requires at least 50% of expected calendar-minute scans
+  to have no recorded warm-up, stale/wide-quote or structure-not-ready
+  block. These scan counts are only recorded readiness evidence, not
+  verified market completeness or exchange uptime.
+- Dashboard metrics remain provisional until the fixed window ends.
+  Only then can the result be `eligible_for_manual_research_review` or
+  `completed_rejected`. Passing does not authorize paper orders, live
+  trading, allocation changes, or automatic strategy promotion.
+- Restarting `--start` while a campaign is active returns the same campaign.
+  A completed campaign is immutable by convention; a different qualified
+  report can start a new campaign after finalization, with the previous
+  result archived in `adaptive-shadow-history/`. A qualification already
+  used in the local archive cannot be reused. The local history and source
+  fingerprints are not tamper-proof or proof that the historical
+  qualification originated from a specific exchange feed.
+
+The watcher reads the recording database in pinned read-only transactions
+and writes an atomic separate research state under a local writer lease.
+No active trading logic, configuration or journal schema changes.
