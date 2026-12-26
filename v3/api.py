@@ -98,6 +98,9 @@ def handler(path,symbol,report_paths=None,readiness_path=None,qualification_path
                 if url.path=="/dashboard":
                     tick=float(q["tick"][0]) if "tick" in q else None
                     self.reply(200,market_snapshot(path,symbol,tick))
+                elif url.path=="/improvement-research":
+                    from improvement_research import read_report
+                    self.reply(200,read_report(production_dir,symbol))
                 elif url.path=="/trade-postmortem":
                     from trade_postmortem import read_report
                     self.reply(200,read_report(production_dir,symbol,configuration_id))

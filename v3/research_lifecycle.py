@@ -171,6 +171,19 @@ def tick(c,*,now=None):
                 alerts.append("depth_artifact_unavailable")
         except ERRORS:
             depth_status="check_failed";alerts.append("depth_forward_check_failed")
+        # The hypothesis has no execution authority; update only an explicitly
+        # started prospective campaign, never select or change it here.
+        from improvement_research import read_report as improvement_report, update as update_improvement
+        improvement_status="not_started"
+        try:
+            ir=improvement_report(root,c["symbol"])
+            improvement_status=(ir["forward"] or {}).get("status","not_started")
+            if improvement_status=="collecting":
+                improvement_status=update_improvement(c,now=now)["status"]
+            if improvement_status=="unavailable" or (ir["proposal"] or {}).get("status")=="unavailable":
+                alerts.append("improvement_artifact_unavailable")
+        except ERRORS:
+            improvement_status="check_failed";alerts.append("improvement_forward_check_failed")
         # Diagnose the locked depth campaign after updating it. Never approve,
         # suspend, allocate or alter execution based on these observations.
         from execution_readiness import check as check_readiness
@@ -191,7 +204,7 @@ def tick(c,*,now=None):
         if outstanding(g,s,now)=="awaiting_manual_approval": alerts.append("manual_approval_pending")
         result=dict(**base(c,now),status="attention" if alerts else "observing",action=action,alerts=alerts,
                     governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
-                    context_forward_status=context_status,position_forward_status=position_status,depth_forward_status=depth_status,execution_readiness_status=readiness_status,effective_research_policy=g["effective_research_policy"],
+                    context_forward_status=context_status,position_forward_status=position_status,depth_forward_status=depth_status,improvement_forward_status=improvement_status,execution_readiness_status=readiness_status,effective_research_policy=g["effective_research_policy"],
                     campaign_id=s.get("campaign_id"),version_id=g.get("version_id"))
         write_json(root/REPORT,result)
         return result
@@ -284,6 +297,14 @@ def daily(c,*,now=None):
         postmortem_status=postmortem["status"]
     except ERRORS:
         postmortem_status="check_failed"
+    # Only the fixed dated development window is eligible; the proposal is
+    # immutable once evaluated. No automatic prospective start or promotion.
+    from improvement_research import propose as propose_improvement
+    try:
+        improvement_result=propose_improvement(c,now=now)
+        improvement_status=improvement_result["status"]
+    except ERRORS:
+        improvement_status="check_failed"
     day=local_day(now)-timedelta(days=1);path=folder/(day.isoformat()+".json")
     with writer_lease(root/"research-lifecycle-daily"):
         if path.exists() or path.is_symlink():
@@ -292,6 +313,7 @@ def daily(c,*,now=None):
             return r
         alerts=[]
         if postmortem_status in ("attention","check_failed"):alerts.append("trade_postmortem_"+postmortem_status)
+        if improvement_status=="check_failed":alerts.append("improvement_proposal_check_failed")
         try: regimes=regime_summary(c,day)
         except ERRORS:
             regimes=None;alerts.append("regime_observations_unavailable")
@@ -313,7 +335,7 @@ def daily(c,*,now=None):
         if result["status"]=="qualification_unavailable" or any(x["status"]=="unavailable" for x in (g,s,q)):
             alerts.append("research_artifact_unavailable")
         r=dict(**base(c,checked),day=day.isoformat(),status="attention" if alerts else "reviewed",
-               qualification_review=result,context_review=context_result,position_review=position_result,trade_postmortem_status=postmortem_status,regimes=regimes,alerts=alerts,
+               qualification_review=result,context_review=context_result,position_review=position_result,trade_postmortem_status=postmortem_status,improvement_proposal_status=improvement_status,regimes=regimes,alerts=alerts,
                governance_status=g["status"],shadow_status=s["status"],qualification_status=q["status"],
                effective_research_policy=g["effective_research_policy"],
                shadow_metrics=s.get("metrics"),monitor_metrics=(g.get("monitor") or {}).get("metrics"))

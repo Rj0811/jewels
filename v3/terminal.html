@@ -173,6 +173,17 @@
       <div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Source / model / side</th><th>Reference status / pts</th><th>Paper status / pts</th><th>Entry / exit delay (s)</th><th>Paper quote MFE / MAE</th><th>Observation / reason</th></tr></thead><tbody id="tradePostmortemTrades"></tbody></table></div>
       <p class="small">Separate recording and paper journals. Positive research-only signals are not missed paper trades. Reference values use fixed levels and subsequent quotes, not depth fills. Unknown attempts, incomplete evidence and unverified timing/cost are excluded from paired comparisons.</p>
     </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Adaptive improvement research</h2><button id="reloadImprovementResearch" class="action">Reload improvement research</button></div>
+      <p class="muted" id="improvementStatus">Waiting for a complete fixed development fortnight.</p>
+      <dl id="improvementFacts" class="facts"></dl>
+      <h3>Historical adverse-condition hypotheses</h3>
+      <div class="table-scroll"><table><thead><tr><th>Hypothesis</th><th>Excluded complete</th><th>Excluded mean R</th><th>Excluded loss / profit count</th><th>Kept complete</th><th>Stressed paired Δ R</th><th>Known condition</th><th>Development gates</th></tr></thead><tbody id="improvementHypotheses"></tbody></table></div>
+      <h3>Frozen prospective validation</h3>
+      <div class="table-scroll"><table><thead><tr><th>Window IST</th><th>Complete / kept / excluded</th><th>Excluded mean R</th><th>Stressed Δ R</th><th>Scan coverage</th><th>Gates</th></tr></thead><tbody id="improvementFolds"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Gate</th><th>Week 1</th><th>Week 2</th></tr></thead><tbody id="improvementGates"></tbody></table></div>
+      <p class="small">One fixed catalog hypothesis selected on completed development only. Unknown condition retains baseline; overlapping opportunities are reserved before outcomes, with fold-boundary purge. Both future weeks must pass unchanged. Quote counterfactuals, not portfolio/actual fills or trading authorization.</p>
+    </section>
     <section class="panel"><h2>Recorded candidates</h2><div class="table-scroll"><table><thead><tr><th>Recorded IST</th><th>Model</th><th>Side</th><th>Regime</th><th>Evidence score / 100</th><th>Entry ref.</th><th>Stop ref.</th><th>Target ref.</th><th>Simulated entry</th><th>Outcome / reason</th><th>Net pts</th><th>MFE</th><th>MAE</th><th>Elapsed s</th><th>Issue IST</th><th>Gap s</th></tr></thead><tbody id="signalRows"></tbody></table></div><p class="small">Excursions for censored and pending signals are partial and excluded from summary averages.</p></section>
     <div class="grid equal">
       <section class="panel"><h2>By strategy</h2><div class="table-scroll"><table><thead><tr><th>Model</th><th>Total</th><th>Complete</th><th>Censored</th><th>Target %</th><th>Mean net pts</th></tr></thead><tbody id="signalModels"></tbody></table></div></section>

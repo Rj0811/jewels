@@ -15,7 +15,7 @@ from structure_discovery import MIN_RR, VERSION
 COMPLETE = {"target","stop","timeout"}
 
 
-def outcome(db,symbol,seq,received,p,now,cost):
+def outcome(db,symbol,seq,received,p,now,cost,*,through_seq=None):
     bull = p["side"] == "BUY"
     stop,target = p["stop_reference"],p["target_reference"]
     last = received
@@ -32,7 +32,8 @@ def outcome(db,symbol,seq,received,p,now,cost):
 
     for kind,ts,raw in db.execute(
         "SELECT kind,observed_ts,payload FROM events WHERE symbol=? AND seq>? "
-        "AND kind IN ('book','quote','feed_reset') ORDER BY seq",(symbol,seq)):
+        "AND kind IN ('book','quote','feed_reset')"+(" AND seq<=?" if through_seq is not None else "")+" ORDER BY seq",
+        (symbol,seq,through_seq) if through_seq is not None else (symbol,seq)):
         if ts>now or ts>received+HORIZON+2*MAX_GAP:
             break
         if kind=="feed_reset":

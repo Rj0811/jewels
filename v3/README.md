@@ -3006,3 +3006,55 @@ a capped source is unavailable or censored rather than silently truncated.
 No actual exchange fills, causal explanations, profitability, capital
 allocation, live/paper execution readiness, or automatic strategy changes are
 established by this report.
+
+### Adaptive strategy improvement research (adverse conditions)
+
+The research lifecycle's daily job evaluates a **fixed 14-day IST calendar
+development block**, anchored to Monday fortnight boundaries (not a movable
+last-N-trades window), only when the journal spans the whole block. It uses
+native recorded `structure_candidate` and `structure_scan` events, never
+reconstructs missed signals, and reserves the same non-overlapping opportunity
+schedule before observing quote outcomes. Both development weeks must have at
+least 50% eligible minute scans. Incomplete spans remain waiting; a completed
+block is recorded once, including rejection. The fixed, predeclared catalog
+contains single adverse-condition exclusions (opposed higher-timeframe bias,
+unfavorable displayed depth, choppy/transition regimes, expansion/compression,
+wide spreads and specified model-conditioned comparisons). No thresholds or
+cross-products are optimized.
+
+```powershell
+.\.jewels-venv\Scripts\python.exe v3/improvement_research.py --config v3/automation.local.json --propose
+.\.jewels-venv\Scripts\python.exe v3/improvement_research.py --config v3/automation.local.json --status
+# Only with an eligible proposal, explicitly freeze a separate future campaign:
+.\.jewels-venv\Scripts\python.exe v3/improvement_research.py --config v3/automation.local.json --start
+```
+
+Unknown conditions retain baseline. Each hypothesis must have at least 12
+completed excluded observations across three days, negative excluded expectancy,
+repeated negative days, adequate context and low unresolved fractions. The
+existing paired opportunity, cost-stressed improvement, sample, drawdown and
+stability gates also apply, including at least 30 completed retained signals
+across three days. For model-conditioned hypotheses the known-condition fraction
+is assessed within the applicable model, not diluted by other models. One passing
+rule (if any) is chosen on stressed paired improvement with deterministic
+tie-breaking. The proposal is not a statistical proof of a causal loss mechanism.
+
+A manual start requires an eligible fresh proposal and a fresh quote. The
+prospective validation lasts 14 days from that start, split into two fixed
+seven-day folds. A boundary-crossing outcome is purged without replacing the
+reserved opportunity. No interim re-selection, early pass, reused prospective
+window or strategy promotion. Both folds independently need the same gates and
+scan coverage. After completion, new development cannot overlap a previous
+forward period. The pinned source checkpoints and configuration are verified
+before collection; quote outcomes are bounded to the observed database prefix.
+
+The existing watchdog advances a manually started campaign; alternatively use
+`--watch` or `--update`. Reports: `improvement-proposal.json`,
+`improvement-forward.json` and their respective history directories. The
+read-only API `/improvement-research` and Signals dashboard show hypotheses,
+retained/excluded performance and separate forward gates. Development evidence
+is retrospective and may overlap other experiments; the two forward folds
+test **this** frozen proposal only. These observations are quote-based, not
+depth-fill simulations, realized trading returns or readiness certification.
+No live or paper configuration, risk parameter, allocation, governance rule,
+probability estimate, automatic promotion or order path is modified.
