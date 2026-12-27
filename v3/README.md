@@ -3362,3 +3362,51 @@ Run targeted tests:
 ```powershell
 & $py -m unittest discover -s v3 -p "test_historical_refinement.py"
 ```
+
+### Historical missed-opportunity audit (research only)
+
+On the historical branch, use the same original one-minute CSV and the
+original failed development/validation reports. The audit reconciles
+every native decision with the saved original trades, then independently
+replays **all** rejected candidates, not only the first 100 overlap
+examples. Per reason it separates strict-policy counterfactuals from a
+standardized structural-stop gross-2R reference, including cost stress,
+unscorable paths and censored paths. Each rejected candidate is in the
+ledger. Independent overlapping results are not additive P&L.
+
+Windows PowerShell (replace the paths with your existing directories):
+
+```powershell
+$py = ".\.jewels-venv\Scripts\python.exe"
+$csv = "D:\data\XAUUSD_1m.csv"
+$prior = "historical-results-xauusd"
+$out = "historical-missed-xauusd"
+& $py v3/historical_missed_opportunities.py --phase audit --csv $csv --prior-dir $prior --out-dir $out
+& $py v3/historical_missed_opportunities.py --phase explore --csv $csv --prior-dir $prior --out-dir $out
+```
+
+Exploration checks three fixed causal alternatives (range sweep/reclaim,
+displaced range breakout, and aligned trend pullback/reclaim) missing a
+same-side native signal on that candle. It compares a one-position
+native gross-2R control against native plus one novel family over three
+already-seen folds. No future price movement is used to generate a signal.
+The original sealed holdout is not scanned, traded or used for selection.
+The research requires positive normal and stressed results, improvement
+over control, controlled drawdown, minimum completed samples and positive
+novel results in every fold. No eligible candidate means stop.
+
+Only if exploration selects a candidate, use a genuinely unseen,
+nonoverlapping new 1m file from the same provider, instrument and timestamp
+convention, starting at or after the **end** of the original CSV (not
+the beginning of its holdout), with at least 14 calendar days:
+
+```powershell
+& $py v3/historical_missed_opportunities.py --phase validate --fresh-csv "D:\data\XAUUSD_fresh_1m.csv" --confirm-unseen --prior-dir $prior --out-dir $out
+```
+
+This validates only the frozen choice against the control on two fresh
+folds. Do not rerun with other data to rescue a failed candidate. The
+freshness attestation is the user's responsibility. Reports
+`audit.json`, `explore.json` and `validate.json` are write-once.
+All results are OHLCV reference research, not verified executable orders,
+order-flow features, live probabilities, or permission to enable trading.
