@@ -3410,3 +3410,54 @@ freshness attestation is the user's responsibility. Reports
 `audit.json`, `explore.json` and `validate.json` are write-once.
 All results are OHLCV reference research, not verified executable orders,
 order-flow features, live probabilities, or permission to enable trading.
+
+### Cost-aware research (after failed refinement and missed discovery)
+
+This follow-up verifies the original, refinement and missed-opportunity
+reports, without reusing the sealed original holdout. It is standalone
+research, never a runtime or live-execution change. There are two matched
+gross-2R controls (native and trend-pullback-only) and seven fixed
+hypotheses. Cost-aware entries require structural risk of at least five
+times stressed round-trip cost, a target of at least **net 2R at stressed
+cost**, and a target distance no greater than the last 60 contiguous
+closed minutes' high-low range. The latter is only a feasibility proxy,
+not a predicted target or verified liquidity pool. Context variants test
+5m/15m/1h alignment and avoid choppy/compressed/unknown environments;
+one explicit exploratory variant also excludes 08–13 UTC. Protection
+variants move the stop to cover stressed cost only after a fully held
+bar closes at least 1R in favour, effective the next bar. Gaps may still
+cause losses. No automatic parameter search or training is performed.
+
+PowerShell (replace paths with your actual files):
+
+```powershell
+$py = ".\.jewels-venv\Scripts\python.exe"
+$csv = "D:\data\XAUUSD_1m.csv"
+$argsCommon = @("--prior-dir", "historical-results-xauusd",
+    "--refinement-dir", "historical-refinement-xauusd",
+    "--missed-dir", "historical-missed-xauusd",
+    "--out-dir", "historical-cost-aware-xauusd")
+& $py v3/historical_cost_aware.py --phase diagnose @argsCommon
+& $py v3/historical_cost_aware.py --phase explore --csv $csv @argsCommon
+```
+
+`diagnose.json` needs no raw CSV and describes cost break-even, favourable
+excursions and zone/regime/alignment/session groups. `explore.json` includes
+full admitted trade ledgers, cost scenario metrics, skips and fold gates.
+All three already-seen chronological folds must pass against the matched
+control, including positive stressed points and expectancy, minimum
+sample, censor and drawdown limits. Holdout bars are physically excluded
+from replay. If no hypothesis qualifies, stop.
+
+Only if a hypothesis qualifies, validate it once on genuinely unseen 1m
+data starting at or after the original file's end, at least 14 calendar
+days, same provider/instrument/convention, split into two fresh folds.
+Never expose the reserved original holdout to this campaign:
+
+```powershell
+& $py v3/historical_cost_aware.py --phase validate --fresh-csv "D:\data\XAUUSD_fresh_1m.csv" --confirm-unseen @argsCommon
+```
+
+Reports are write-once and frozen validation rechecks the chosen
+hypothesis, metrics, predecessor hashes and code revision. Results
+are reference simulations, not exchange fills or order-flow evidence.
