@@ -1,0 +1,27 @@
+name: JEWEL five-point V3 November research
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v3]
+    paths: ['research/jewel_five/v3/**', '.github/workflows/jewel-five-v3.yml']
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five -p 'test_*.py'
+      - run: python -m unittest discover -s research/jewel_five/v2 -p 'test_*.py'
+      - run: python -m unittest discover -s research/jewel_five/v3 -p 'test_*.py'
+      - run: python research/jewel_five/download.py --out binance-nov2026
+      - run: python research/jewel_five/v3/run.py --data binance-nov2026 --out jewel-v3-results --tick-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-v3-results
+          path: jewel-v3-results/
