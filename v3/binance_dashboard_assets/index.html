@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JEWELS | Replay inspector</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body>
+<header><div><strong>JEWELS</strong><span class="muted"> / Research</span><h1>Trade replay inspector</h1></div><span class="readonly">Read-only · historical reference prices</span></header>
+<main>
+<section class="toolbar panel"><label>Report<select id="report"></select></label><label>UTC date<select id="day"></select></label><label>Policy<select id="policy"><option>control</option><option>delta</option><option>depth</option><option>delta_depth</option><option>stacked_delta_depth</option></select></label><label>Display time<select id="tz"><option value="Asia/Kolkata">IST (UTC+5:30)</option><option value="UTC">UTC</option></select></label></section>
+<div id="error" role="alert" hidden></div><div id="status" role="status">Loading reports…</div>
+<section id="metrics" class="metrics"></section>
+<div class="workspace">
+<aside class="panel candidates"><h2>Candidates <span id="count" class="muted"></span></h2><div class="filters"><label>Disposition<select id="filter"><option value="all">All candidates</option><option value="admitted">Admitted</option><option value="rejected">Rejected / missed</option></select></label><label>Outcome<select id="result"><option value="all">All outcomes</option><option value="win">Net positive</option><option value="loss">Net negative</option><option value="target">Target</option><option value="stop">Stop</option><option value="timeout">Timeout</option><option value="censored">Censored</option><option value="skipped">Skipped</option></select></label><label>Model / zone<input id="search" placeholder="e.g. IFVG"></label></div><div class="table-scroll"><table><thead><tr><th>Time / side</th><th>Setup / decision</th><th>Net pts</th></tr></thead><tbody id="rows"></tbody></table></div></aside>
+<section class="detail">
+<div class="panel chart-panel"><div class="section-head"><div><h2 id="tradeTitle">Select a candidate</h2><p id="tradeSubtitle" class="muted"></p></div><div class="buttons"><button id="prev" aria-label="Previous candidate">←</button><button id="next" aria-label="Next candidate">→</button></div></div>
+<div id="legend" class="legend"></div><canvas id="chart" aria-label="Historical candlestick replay chart"></canvas>
+<div class="playback"><button id="reset">At signal</button><button id="play" class="primary">Play</button><button id="step">Step</button><button id="finish">End</button><label>Speed<select id="speed"><option value="1">1×</option><option value="10">10×</option><option value="60" selected>60×</option><option value="300">300×</option></select></label><label class="check"><input type="checkbox" id="reveal">Reveal final outcome</label></div><label class="timeline"><span id="clock">—</span><input type="range" id="seek" min="0" max="1" value="0" step="1"><span id="elapsed">—</span></label><p id="chartNote" class="muted"></p></div>
+<div class="two"><section class="panel"><h2>Trade logic & risk</h2><div id="logic"></div></section><section class="panel"><h2>Policy decisions</h2><div id="decisions"></div></section></div>
+<div class="two"><section class="panel"><h2>Order flow at signal</h2><div id="flow"></div></section><section class="panel"><h2>Depth at signal</h2><div id="depth"></div></section></div>
+<section class="panel"><h2>Outcome & review</h2><div id="review"></div></section>
+<details class="panel"><summary>Data provenance & limitations</summary><div id="provenance"></div></details>
+</section></div></main></body></html>
