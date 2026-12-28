@@ -1,0 +1,224 @@
+{
+  "version": "V2",
+  "candidates": 28,
+  "eligible_count": 0,
+  "selection": {
+    "rule": "sweep_displacement_structure",
+    "horizon": 60,
+    "discovery": {
+      "trades": 164,
+      "net_points": -206.716,
+      "mean_net": -1.2605,
+      "profit_factor": 0.579,
+      "win_rate": 53.05,
+      "targets": 82,
+      "drawdown": 242.926,
+      "ambiguous": 1
+    },
+    "validation": {
+      "trades": 91,
+      "net_points": -85.916,
+      "mean_net": -0.9441,
+      "profit_factor": 0.67,
+      "win_rate": 54.95,
+      "targets": 50,
+      "drawdown": 119.387,
+      "ambiguous": 0
+    }
+  },
+  "results": {
+    "discovery": {
+      "0": {
+        "trades": 164,
+        "net_points": 56.95,
+        "mean_net": 0.3473,
+        "profit_factor": 1.155,
+        "win_rate": 54.27,
+        "targets": 82,
+        "drawdown": 57.0,
+        "ambiguous": 1
+      },
+      "1": {
+        "trades": 164,
+        "net_points": -74.883,
+        "mean_net": -0.4566,
+        "profit_factor": 0.825,
+        "win_rate": 53.66,
+        "targets": 82,
+        "drawdown": 142.276,
+        "ambiguous": 1
+      },
+      "2": {
+        "trades": 164,
+        "net_points": -206.716,
+        "mean_net": -1.2605,
+        "profit_factor": 0.579,
+        "win_rate": 53.05,
+        "targets": 82,
+        "drawdown": 242.926,
+        "ambiguous": 1
+      },
+      "4": {
+        "trades": 164,
+        "net_points": -470.383,
+        "mean_net": -2.8682,
+        "profit_factor": 0.239,
+        "win_rate": 50.61,
+        "targets": 82,
+        "drawdown": 475.994,
+        "ambiguous": 1
+      }
+    },
+    "validation": {
+      "0": {
+        "trades": 91,
+        "net_points": 51.16,
+        "mean_net": 0.5622,
+        "profit_factor": 1.257,
+        "win_rate": 54.95,
+        "targets": 50,
+        "drawdown": 50.0,
+        "ambiguous": 0
+      },
+      "1": {
+        "trades": 91,
+        "net_points": -17.378,
+        "mean_net": -0.191,
+        "profit_factor": 0.924,
+        "win_rate": 54.95,
+        "targets": 50,
+        "drawdown": 67.921,
+        "ambiguous": 0
+      },
+      "2": {
+        "trades": 91,
+        "net_points": -85.916,
+        "mean_net": -0.9441,
+        "profit_factor": 0.67,
+        "win_rate": 54.95,
+        "targets": 50,
+        "drawdown": 119.387,
+        "ambiguous": 0
+      },
+      "4": {
+        "trades": 91,
+        "net_points": -222.992,
+        "mean_net": -2.4505,
+        "profit_factor": 0.308,
+        "win_rate": 54.95,
+        "targets": 50,
+        "drawdown": 234.922,
+        "ambiguous": 0
+      }
+    },
+    "holdout": {
+      "0": {
+        "trades": 101,
+        "net_points": 71.39,
+        "mean_net": 0.7068,
+        "profit_factor": 1.339,
+        "win_rate": 57.43,
+        "targets": 54,
+        "drawdown": 53.04,
+        "ambiguous": 0
+      },
+      "1": {
+        "trades": 101,
+        "net_points": -1.62,
+        "mean_net": -0.016,
+        "profit_factor": 0.993,
+        "win_rate": 56.44,
+        "targets": 54,
+        "drawdown": 78.889,
+        "ambiguous": 0
+      },
+      "2": {
+        "trades": 101,
+        "net_points": -74.629,
+        "mean_net": -0.7389,
+        "profit_factor": 0.727,
+        "win_rate": 56.44,
+        "targets": 54,
+        "drawdown": 104.738,
+        "ambiguous": 0
+      },
+      "4": {
+        "trades": 101,
+        "net_points": -220.648,
+        "mean_net": -2.1846,
+        "profit_factor": 0.346,
+        "win_rate": 55.45,
+        "targets": 54,
+        "drawdown": 220.648,
+        "ambiguous": 0
+      }
+    }
+  },
+  "tick_audit": {
+    "checks": {
+      "minutes": 196,
+      "missing_trades": 0,
+      "entry_mismatches": 0,
+      "changed_exits": 18,
+      "unmatched_exits": 0
+    },
+    "cost_sensitivity": {
+      "0": {
+        "trades": 101,
+        "net_points": 71.1,
+        "mean_net": 0.704,
+        "profit_factor": 1.338,
+        "win_rate": 57.43,
+        "targets": 54,
+        "drawdown": 53.15,
+        "ambiguous": 0
+      },
+      "1": {
+        "trades": 101,
+        "net_points": -1.91,
+        "mean_net": -0.0189,
+        "profit_factor": 0.992,
+        "win_rate": 56.44,
+        "targets": 54,
+        "drawdown": 78.999,
+        "ambiguous": 0
+      },
+      "2": {
+        "trades": 101,
+        "net_points": -74.919,
+        "mean_net": -0.7418,
+        "profit_factor": 0.726,
+        "win_rate": 56.44,
+        "targets": 54,
+        "drawdown": 104.848,
+        "ambiguous": 0
+      },
+      "4": {
+        "trades": 101,
+        "net_points": -220.938,
+        "mean_net": -2.1875,
+        "profit_factor": 0.345,
+        "win_rate": 55.45,
+        "targets": 54,
+        "drawdown": 220.938,
+        "ambiguous": 0
+      }
+    }
+  },
+  "folds": {
+    "discovery": [
+      "2026-11-01",
+      "2026-11-15"
+    ],
+    "validation": [
+      "2026-11-15",
+      "2026-11-22"
+    ],
+    "holdout": [
+      "2026-11-22",
+      "2026-12-01"
+    ]
+  },
+  "promotion_allowed": false,
+  "note": "November-only retrospective comparison; previously examined V1 holdout, not independent. Fixed 5-point target and stop; same costs as V1."
+}
