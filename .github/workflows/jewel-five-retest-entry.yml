@@ -1,0 +1,25 @@
+name: JEWEL November V2 retest entry
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-retest-entry]
+    paths: ['research/jewel_five/retest_entry/**', '.github/workflows/jewel-five-retest-entry.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/retest_entry -p 'test_*.py'
+      - run: python research/jewel_five/download.py --out binance-nov2026
+      - run: python research/jewel_five/retest_entry/run.py --data binance-nov2026 --out jewel-retest-results --tick-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-retest-results
+          path: jewel-retest-results/
