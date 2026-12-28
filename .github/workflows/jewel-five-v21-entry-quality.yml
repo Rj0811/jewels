@@ -1,0 +1,29 @@
+name: JEWEL V2.1 entry quality
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v21-entry-quality]
+    paths: ['research/jewel_five/v21_entry_quality/**', '.github/workflows/jewel-five-v21-entry-quality.yml']
+permissions:
+  contents: read
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-08', '2026-09', '2026-10', '2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v21_entry_quality -p 'test_*.py'
+      - run: python research/jewel_five/v21_entry_quality/download_inputs.py --out binance-data --month ${{ matrix.month }}
+      - run: python research/jewel_five/v21_entry_quality/run.py --data binance-data --month ${{ matrix.month }} --out v21-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-v21-${{ matrix.month }}
+          path: v21-results/
