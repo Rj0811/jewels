@@ -1,0 +1,29 @@
+name: JEWEL frozen V2 session and runner
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v2-combined]
+    paths: ['research/jewel_five/v2_combined/**', '.github/workflows/jewel-five-v2-combined.yml']
+permissions:
+  contents: read
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-09', '2026-10', '2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v2_combined -p 'test_*.py'
+      - run: python research/jewel_five/v2_combined/download_inputs.py --out binance-data --month ${{ matrix.month }}
+      - run: python research/jewel_five/v2_combined/run.py --data binance-data --month ${{ matrix.month }} --out jewel-combined-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-combined-${{ matrix.month }}
+          path: jewel-combined-results/
