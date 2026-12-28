@@ -3461,3 +3461,50 @@ Never expose the reserved original holdout to this campaign:
 Reports are write-once and frozen validation rechecks the chosen
 hypothesis, metrics, predecessor hashes and code revision. Results
 are reference simulations, not exchange fills or order-flow evidence.
+
+### Binance historical trade and depth research (separate branch)
+
+Standalone public USD-M archive research for XAUUSDT and XAUTUSDT. It
+does not connect to an account or affect Delta collection/execution.
+Use the original ZIPs and published SHA-256 sidecars. The downloader
+reports 404s separately from errors and never silently replaces corrupt
+files. Raw trades are preferred when present; aggregated trades are a
+separately identified reference source, not exact constituent ticks.
+
+PowerShell from repository root:
+
+```powershell
+$py = ".\.jewels-venv\Scripts\python.exe"
+& $py v3/binance_archive.py --root binance-data --symbol XAUUSDT --start 2026-12-24 --end 2026-12-27 --manifest binance-download.json
+& $py v3/binance_replay.py --root binance-data --symbol XAUUSDT --start 2026-12-24 --end 2026-12-27 --tick .01 --cost-points .2 --stress-cost-points .4 --out binance-replay.json
+```
+
+Use explicit hypothetical costs and tick size appropriate to the research
+instrument. The two cost values above are scenarios, not Binance fee quotes.
+A replay requires all dates' trade (raw or aggregate), bookDepth and 1m
+kline ZIPs; if a required archive is missing, select a smaller verified
+range or acquire the missing archive. Replay at most 31 days per report.
+The downloader also requests metrics, mark/index/premium candles and bookTicker;
+these are retained for future research, not yet used in signals or fills.
+
+Trade records reconcile with 1m OHLC, base volume, aggressive-buy volume
+and, for raw prints, count. ID discontinuities are reported, never taken
+alone as proof of missing trades. Reconciliation mismatches make
+affected features unavailable and censor outcome paths. The strategy
+uses closed candles only, a trailing 120-second footprint, UTC-day CVD
+(null after an unreconciled minute), and the last historical depth
+snapshot **strictly before** the trigger, age limited to 45 seconds.
+Band depths are not price-level L2. Archive times are not receipt times.
+
+Five prespecified policies compare native candle candidates with delta,
+depth, joint confirmation, and stacked imbalance confirmation. A
+hypothetical next trade print after 250ms latency is the reference entry;
+the structural stop and gross 2R target are evaluated on observed prints,
+with no timely entry skipped and stale/unreconciled paths censored.
+Reports contain per-candidate features, reference outcomes, per-policy
+admission decisions, rejection counterfactuals and normal/stress costs.
+Independent counterfactuals overlap and are not additive profits.
+Sessions reset daily in UTC; no overnight trades or cross-day warmup.
+No bid/ask execution claim, funding model, ML training, independent
+qualification or runtime settings promotion. Keep Delta and Binance
+data isolated.
