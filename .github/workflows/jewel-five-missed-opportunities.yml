@@ -1,0 +1,30 @@
+name: JEWEL November missed opportunity audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-missed-opportunities]
+    paths: ['research/jewel_five/missed_opportunities/**', '.github/workflows/jewel-five-missed-opportunities.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: jewels-v3-binance-research
+          path: original-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/missed_opportunities -p 'test_*.py'
+      - run: cd original-source/v3 && python -m unittest -q test_historical_missed_opportunities
+      - run: python research/jewel_five/download.py --out binance-nov2026
+      - run: python research/jewel_five/missed_opportunities/run.py --data binance-nov2026 --original-dir original-source/v3 --out jewel-missed-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-missed-results
+          path: jewel-missed-results/
