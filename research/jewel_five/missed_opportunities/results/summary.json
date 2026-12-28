@@ -1,0 +1,424 @@
+{
+  "weekday_bars": 30240,
+  "eligible_signal_minutes": 29940,
+  "hypothetical_directions": 59880,
+  "disposition": {
+    "executed": {
+      "candidates": 356,
+      "targets": 186,
+      "stops": 151,
+      "timeouts": 19,
+      "net_positive": 194,
+      "target_rate": 52.25,
+      "mean_net": -1.0316,
+      "ambiguous": 1
+    },
+    "no_signal": {
+      "candidates": 58748,
+      "targets": 27014,
+      "stops": 27088,
+      "timeouts": 4646,
+      "net_positive": 28360,
+      "target_rate": 45.98,
+      "mean_net": -1.5418,
+      "ambiguous": 74
+    },
+    "opposite_signal": {
+      "candidates": 566,
+      "targets": 251,
+      "stops": 285,
+      "timeouts": 30,
+      "net_positive": 260,
+      "target_rate": 44.35,
+      "mean_net": -1.8765,
+      "ambiguous": 1
+    },
+    "overlap_blocked": {
+      "candidates": 210,
+      "targets": 98,
+      "stops": 101,
+      "timeouts": 11,
+      "net_positive": 105,
+      "target_rate": 46.67,
+      "mean_net": -1.5634,
+      "ambiguous": 0
+    }
+  },
+  "no_same_side_gate_breakdown": {
+    "no_confirmed_structure_break": {
+      "candidates": 310,
+      "targets": 156,
+      "stops": 123,
+      "timeouts": 31,
+      "net_positive": 162,
+      "target_rate": 50.32,
+      "mean_net": -1.0156,
+      "ambiguous": 0
+    },
+    "no_displacement": {
+      "candidates": 11749,
+      "targets": 5779,
+      "stops": 5267,
+      "timeouts": 703,
+      "net_positive": 5987,
+      "target_rate": 49.19,
+      "mean_net": -1.3196,
+      "ambiguous": 28
+    },
+    "no_recent_60m_sweep": {
+      "candidates": 47255,
+      "targets": 21330,
+      "stops": 21983,
+      "timeouts": 3942,
+      "net_positive": 22471,
+      "target_rate": 45.14,
+      "mean_net": -1.6045,
+      "ambiguous": 47
+    }
+  },
+  "original_scanner": {
+    "original_native_scan_reasons": {
+      "no_recent_displaced_break": 4907,
+      "no_fresh_zone_retest": 21884,
+      "candidate": 2543,
+      "no_qualified_setup": 606
+    },
+    "same_side_suppressed": 255,
+    "original_catalog": {
+      "range_sweep_reclaim": "Sweep prior 20-bar extreme and close back inside with directional body",
+      "displaced_range_break": "Close beyond prior 20-bar extreme with body >= 1.5x median prior body",
+      "trend_pullback_reclaim": "5m/15m aligned, three-bar pullback then close beyond prior bar extreme"
+    },
+    "original_native_candidates": 3436,
+    "original_native_unique_minute_side": 2543,
+    "missed_catalog_candidates": 4676,
+    "missed_catalog_unique_minute_side": 4579,
+    "verified_original_source_files": 18
+  },
+  "original_missed_catalog": {
+    "displaced_range_break": {
+      "candidates": 2383,
+      "targets": 1073,
+      "stops": 1153,
+      "timeouts": 157,
+      "net_positive": 1117,
+      "target_rate": 45.03,
+      "mean_net": -1.699,
+      "ambiguous": 2
+    },
+    "range_sweep_reclaim": {
+      "candidates": 1415,
+      "targets": 691,
+      "stops": 640,
+      "timeouts": 84,
+      "net_positive": 709,
+      "target_rate": 48.83,
+      "mean_net": -1.3654,
+      "ambiguous": 1
+    },
+    "trend_pullback_reclaim": {
+      "candidates": 878,
+      "targets": 386,
+      "stops": 421,
+      "timeouts": 71,
+      "net_positive": 401,
+      "target_rate": 43.96,
+      "mean_net": -1.7907,
+      "ambiguous": 0
+    }
+  },
+  "original_native_catalog": {
+    "consolidation_raid_reversal": {
+      "candidates": 176,
+      "targets": 84,
+      "stops": 84,
+      "timeouts": 8,
+      "net_positive": 88,
+      "target_rate": 47.73,
+      "mean_net": -1.436,
+      "ambiguous": 0
+    },
+    "htf_raid_fvg_proxy": {
+      "candidates": 24,
+      "targets": 10,
+      "stops": 14,
+      "timeouts": 0,
+      "net_positive": 10,
+      "target_rate": 41.67,
+      "mean_net": -2.3745,
+      "ambiguous": 0
+    },
+    "liquidity_raid_reversal": {
+      "candidates": 181,
+      "targets": 75,
+      "stops": 92,
+      "timeouts": 14,
+      "net_positive": 81,
+      "target_rate": 41.44,
+      "mean_net": -1.9233,
+      "ambiguous": 0
+    },
+    "structure_continuation": {
+      "candidates": 1097,
+      "targets": 455,
+      "stops": 560,
+      "timeouts": 82,
+      "net_positive": 481,
+      "target_rate": 41.48,
+      "mean_net": -2.0025,
+      "ambiguous": 4
+    },
+    "trend_pullback_proxy": {
+      "candidates": 98,
+      "targets": 41,
+      "stops": 49,
+      "timeouts": 8,
+      "net_positive": 42,
+      "target_rate": 41.84,
+      "mean_net": -2.0339,
+      "ambiguous": 0
+    },
+    "zone_flip_retest": {
+      "candidates": 1860,
+      "targets": 831,
+      "stops": 893,
+      "timeouts": 136,
+      "net_positive": 869,
+      "target_rate": 44.68,
+      "mean_net": -1.695,
+      "ambiguous": 3
+    }
+  },
+  "original_native_unique": {
+    "candidates": 2543,
+    "targets": 1113,
+    "stops": 1249,
+    "timeouts": 181,
+    "net_positive": 1168,
+    "target_rate": 43.77,
+    "mean_net": -1.7909,
+    "ambiguous": 5
+  },
+  "v2_baseline": {
+    "discovery": {
+      "trades": 164,
+      "gross_points": 56.95,
+      "net_points": -206.716,
+      "mean_net": -1.2605,
+      "profit_factor": 0.579,
+      "win_rate": 53.05,
+      "targets": 82,
+      "tp2": 0,
+      "drawdown": 242.926,
+      "ambiguous": 1
+    },
+    "validation": {
+      "trades": 91,
+      "gross_points": 51.16,
+      "net_points": -85.916,
+      "mean_net": -0.9441,
+      "profit_factor": 0.67,
+      "win_rate": 54.95,
+      "targets": 50,
+      "tp2": 0,
+      "drawdown": 119.387,
+      "ambiguous": 0
+    },
+    "holdout": {
+      "trades": 101,
+      "gross_points": 71.39,
+      "net_points": -74.629,
+      "mean_net": -0.7389,
+      "profit_factor": 0.727,
+      "win_rate": 56.44,
+      "targets": 54,
+      "tp2": 0,
+      "drawdown": 104.738,
+      "ambiguous": 0
+    }
+  },
+  "v2_plus_catalog_schedules": {
+    "displaced_range_break": {
+      "discovery": {
+        "trades": 598,
+        "gross_points": -117.47,
+        "net_points": -1079.06,
+        "mean_net": -1.8044,
+        "profit_factor": 0.464,
+        "win_rate": 46.49,
+        "targets": 274,
+        "tp2": 0,
+        "drawdown": 1079.06,
+        "ambiguous": 2
+      },
+      "validation": {
+        "trades": 376,
+        "gross_points": 63.48,
+        "net_points": -498.996,
+        "mean_net": -1.3271,
+        "profit_factor": 0.574,
+        "win_rate": 51.06,
+        "targets": 191,
+        "tp2": 0,
+        "drawdown": 512.083,
+        "ambiguous": 1
+      },
+      "holdout": {
+        "trades": 432,
+        "gross_points": -135.06,
+        "net_points": -758.464,
+        "mean_net": -1.7557,
+        "profit_factor": 0.481,
+        "win_rate": 46.53,
+        "targets": 196,
+        "tp2": 0,
+        "drawdown": 758.464,
+        "ambiguous": 0
+      }
+    },
+    "range_sweep_reclaim": {
+      "discovery": {
+        "trades": 461,
+        "gross_points": 91.03,
+        "net_points": -649.864,
+        "mean_net": -1.4097,
+        "profit_factor": 0.545,
+        "win_rate": 50.33,
+        "targets": 227,
+        "tp2": 0,
+        "drawdown": 675.128,
+        "ambiguous": 1
+      },
+      "validation": {
+        "trades": 307,
+        "gross_points": -5.46,
+        "net_points": -465.341,
+        "mean_net": -1.5158,
+        "profit_factor": 0.532,
+        "win_rate": 49.51,
+        "targets": 151,
+        "tp2": 0,
+        "drawdown": 493.216,
+        "ambiguous": 1
+      },
+      "holdout": {
+        "trades": 327,
+        "gross_points": 149.61,
+        "net_points": -322.235,
+        "mean_net": -0.9854,
+        "profit_factor": 0.656,
+        "win_rate": 53.52,
+        "targets": 170,
+        "tp2": 0,
+        "drawdown": 322.936,
+        "ambiguous": 0
+      }
+    },
+    "trend_pullback_reclaim": {
+      "discovery": {
+        "trades": 365,
+        "gross_points": 5.32,
+        "net_points": -581.067,
+        "mean_net": -1.592,
+        "profit_factor": 0.501,
+        "win_rate": 48.49,
+        "targets": 169,
+        "tp2": 0,
+        "drawdown": 584.505,
+        "ambiguous": 1
+      },
+      "validation": {
+        "trades": 205,
+        "gross_points": -18.84,
+        "net_points": -326.777,
+        "mean_net": -1.594,
+        "profit_factor": 0.517,
+        "win_rate": 48.78,
+        "targets": 100,
+        "tp2": 0,
+        "drawdown": 351.287,
+        "ambiguous": 0
+      },
+      "holdout": {
+        "trades": 222,
+        "gross_points": 2.07,
+        "net_points": -318.843,
+        "mean_net": -1.4362,
+        "profit_factor": 0.544,
+        "win_rate": 49.1,
+        "targets": 106,
+        "tp2": 0,
+        "drawdown": 328.463,
+        "ambiguous": 0
+      }
+    }
+  },
+  "limitations": [
+    "November retrospective, not independent. OHLC stop-first labels, no raw trade replay in this run.",
+    "Every eligible minute/direction includes overlapping hypothetical trades; a target label is not proof of a feasible or detectable opportunity.",
+    "Original scanner is imported from jewels-v3-binance-research, adapted to V2 native sides and fixed five-point labels; original contract CLI not rerun.",
+    "Cost assumes 2 bps per side; no queue, latency, funding or market impact. V2 priority and one position in combined schedules. No promotion."
+  ],
+  "original_native_zones_without_v2_same_side": {
+    "BPR": {
+      "candidates": 611,
+      "targets": 265,
+      "stops": 287,
+      "timeouts": 59,
+      "net_positive": 279,
+      "target_rate": 43.37,
+      "mean_net": -1.7254,
+      "ambiguous": 2
+    },
+    "FVG": {
+      "candidates": 701,
+      "targets": 284,
+      "stops": 363,
+      "timeouts": 54,
+      "net_positive": 300,
+      "target_rate": 40.51,
+      "mean_net": -2.09,
+      "ambiguous": 3
+    },
+    "IFVG": {
+      "candidates": 756,
+      "targets": 335,
+      "stops": 378,
+      "timeouts": 43,
+      "net_positive": 345,
+      "target_rate": 44.31,
+      "mean_net": -1.8085,
+      "ambiguous": 1
+    },
+    "OB": {
+      "candidates": 234,
+      "targets": 98,
+      "stops": 121,
+      "timeouts": 15,
+      "net_positive": 103,
+      "target_rate": 41.88,
+      "mean_net": -1.9549,
+      "ambiguous": 0
+    },
+    "breaker": {
+      "candidates": 435,
+      "targets": 208,
+      "stops": 197,
+      "timeouts": 30,
+      "net_positive": 220,
+      "target_rate": 47.82,
+      "mean_net": -1.387,
+      "ambiguous": 0
+    }
+  },
+  "missed_catalog_unique": {
+    "candidates": 4579,
+    "targets": 2103,
+    "stops": 2171,
+    "timeouts": 305,
+    "net_positive": 2177,
+    "target_rate": 45.93,
+    "mean_net": -1.6203,
+    "ambiguous": 3
+  }
+}
