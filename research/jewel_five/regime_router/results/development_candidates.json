@@ -1,0 +1,182 @@
+[
+  {
+    "config": {
+      "filter": "simple",
+      "management": "fixed_full5"
+    },
+    "discovery": {
+      "trades": 357,
+      "gross_points": -7.44,
+      "net_points": -580.898,
+      "mean_net": -1.6272,
+      "profit_factor": 0.496,
+      "win_rate": 48.18,
+      "targets": 166,
+      "tp2": 0,
+      "drawdown": 592.508,
+      "ambiguous": 0
+    },
+    "validation": {
+      "trades": 203,
+      "gross_points": -81.56,
+      "net_points": -385.51,
+      "mean_net": -1.8991,
+      "profit_factor": 0.453,
+      "win_rate": 45.32,
+      "targets": 90,
+      "tp2": 0,
+      "drawdown": 405.16,
+      "ambiguous": 0
+    }
+  },
+  {
+    "config": {
+      "filter": "simple",
+      "management": "fixed_half"
+    },
+    "discovery": {
+      "trades": 318,
+      "gross_points": -38.992,
+      "net_points": -549.533,
+      "mean_net": -1.7281,
+      "profit_factor": 0.461,
+      "win_rate": 48.74,
+      "targets": 149,
+      "tp2": 37,
+      "drawdown": 560.897,
+      "ambiguous": 39
+    },
+    "validation": {
+      "trades": 188,
+      "gross_points": -111.811,
+      "net_points": -393.127,
+      "mean_net": -2.0911,
+      "profit_factor": 0.397,
+      "win_rate": 45.21,
+      "targets": 84,
+      "tp2": 19,
+      "drawdown": 413.74,
+      "ambiguous": 25
+    }
+  },
+  {
+    "config": {
+      "filter": "simple",
+      "management": "structural_1r"
+    },
+    "discovery": {
+      "trades": 150,
+      "gross_points": -104.362,
+      "net_points": -345.549,
+      "mean_net": -2.3037,
+      "profit_factor": 0.304,
+      "win_rate": 42.0,
+      "targets": 61,
+      "tp2": 14,
+      "drawdown": 345.549,
+      "ambiguous": 27
+    },
+    "validation": {
+      "trades": 63,
+      "gross_points": -80.58,
+      "net_points": -175.113,
+      "mean_net": -2.7796,
+      "profit_factor": 0.236,
+      "win_rate": 36.51,
+      "targets": 18,
+      "tp2": 5,
+      "drawdown": 185.571,
+      "ambiguous": 10
+    }
+  },
+  {
+    "config": {
+      "filter": "flow",
+      "management": "fixed_full5"
+    },
+    "discovery": {
+      "trades": 168,
+      "gross_points": 31.09,
+      "net_points": -238.928,
+      "mean_net": -1.4222,
+      "profit_factor": 0.536,
+      "win_rate": 50.0,
+      "targets": 79,
+      "tp2": 0,
+      "drawdown": 238.928,
+      "ambiguous": 1
+    },
+    "validation": {
+      "trades": 65,
+      "gross_points": -50.51,
+      "net_points": -147.959,
+      "mean_net": -2.2763,
+      "profit_factor": 0.386,
+      "win_rate": 41.54,
+      "targets": 26,
+      "tp2": 0,
+      "drawdown": 151.402,
+      "ambiguous": 0
+    }
+  },
+  {
+    "config": {
+      "filter": "flow",
+      "management": "fixed_half"
+    },
+    "discovery": {
+      "trades": 159,
+      "gross_points": -6.956,
+      "net_points": -262.512,
+      "mean_net": -1.651,
+      "profit_factor": 0.481,
+      "win_rate": 48.43,
+      "targets": 73,
+      "tp2": 22,
+      "drawdown": 270.201,
+      "ambiguous": 22
+    },
+    "validation": {
+      "trades": 65,
+      "gross_points": -79.637,
+      "net_points": -177.091,
+      "mean_net": -2.7245,
+      "profit_factor": 0.284,
+      "win_rate": 40.0,
+      "targets": 26,
+      "tp2": 4,
+      "drawdown": 180.279,
+      "ambiguous": 8
+    }
+  },
+  {
+    "config": {
+      "filter": "flow",
+      "management": "structural_1r"
+    },
+    "discovery": {
+      "trades": 87,
+      "gross_points": 1.605,
+      "net_points": -138.152,
+      "mean_net": -1.588,
+      "profit_factor": 0.469,
+      "win_rate": 47.13,
+      "targets": 40,
+      "tp2": 9,
+      "drawdown": 138.152,
+      "ambiguous": 15
+    },
+    "validation": {
+      "trades": 25,
+      "gross_points": -37.546,
+      "net_points": -75.53,
+      "mean_net": -3.0212,
+      "profit_factor": 0.246,
+      "win_rate": 40.0,
+      "targets": 7,
+      "tp2": 2,
+      "drawdown": 75.53,
+      "ambiguous": 1
+    }
+  }
+]
