@@ -1,0 +1,25 @@
+{
+  "repository": "Rj0811/jewels",
+  "branch": "jewels-v3-binance-research",
+  "directory": "v3",
+  "git_blob_shas": {
+    "historical_missed_opportunities.py": "855cac1f0bd2381bba0df4822f925a8e680347ba",
+    "test_historical_missed_opportunities.py": "8bf8ea4031e60fa4a4e3275abc5943191b534a91",
+    "historical_diagnostics.py": "d4d63808bd1f03210c944260c8330246951ac197",
+    "historical_backtest.py": "cfd146c736fb408adc8e4484a587fbd02d1f4dab",
+    "historical_execution.py": "cec26491cc14755c87fc3ed84ce9d95d46da4e61",
+    "historical_import.py": "4d06bd890ceb7e9e15bd13c5948ac41a2af61513",
+    "historical_refinement.py": "cf48029de7bf14f003c19175463615d9ce400c35",
+    "historical_reporting.py": "b6b4a8e075207a541426813fe47cb3be0886a6b5",
+    "historical_strategy.py": "93b18a77d6f95dcfff0e9c93fe32a4b9fcbba720",
+    "historical_timeframes.py": "ad8fd962dd2e3b434346d2a9860fd28523488f7f",
+    "regime.py": "775ee37a8083652b36da48893f0edac1b613bc5b",
+    "structure.py": "a98a970e16317df64acc178dd642c4c4f12e365a",
+    "structure_discovery.py": "335626e93309e1d9f7a63785246b39c5d802eb98",
+    "historical_optimization.py": "f924b598bd76eec6744337dcaebe91cc05142064",
+    "historical_refinement_execution.py": "8ba7b6487c806dd98de1222e448e359ce9b068a9",
+    "test_historical_backtest.py": "2a0d8e7f9cb4122cd5544ce4ddee221aa591b388",
+    "market_context.py": "ac0838f7eef07d07b44cbc7068b965c057294598",
+    "production_status.py": "6801e5a211acf96f4c4ecb4c6c257c9494409086"
+  }
+}
