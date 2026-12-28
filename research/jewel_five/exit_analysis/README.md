@@ -1,0 +1,13 @@
+# November V2 loss forensics and 1R half-booking
+Raw tape analysis of November 2026 only. No live engine changes.
+```bash
+python -m pip install numpy pandas scikit-learn
+python research/jewel_five/download.py --out binance-nov2026
+python -m unittest discover -s research/jewel_five/exit_analysis -p 'test_*.py'
+python research/jewel_five/exit_analysis/run.py --data binance-nov2026 --out jewel-exit-results
+```
+Lock V2 sweep/displacement/structure entry, five-point initial stop (1R), next-minute open, weekdays UTC, at most one position, 60min timeout, same November fold boundaries. Full raw tape contains all 16,195 possible minutes / 23,287,487 trade records of possible windows. Verify strict trade ID order and match entry to candle open.
+Exit methods: full 1R; half at 1R and remainder fee-adjusted CTC/2R cap; half at 1R with CTC then three-point trailing stop and 2R cap; same but uncapped. CTC equation long entry*(1+f)/(1-f), short entry*(1-f)/(1+f); f = 2 bps per side. After TP1, stop activates at subsequent raw print (assumed no latency); optional trailing updates only after completed one-minute candle. Stop fill first observed crossing, target assumed filled at limit. Weighted return per original position, exit fees charged per partial size. Different holding periods change non-overlapping entries; matched TP1 diagnostic separately replays each original winning entry, ignoring overlap, not a tradable portfolio.
+Of 356 baseline trades, 162 net losses: 151 stops and 11 timeouts, 89 never reached +2 points before exit; 73 did; 18 reached +4 to less than +5; 47 exited within five minutes; 3 gross-positive but net-negative. Baseline gross +178.84, net -367.922 (fees assumed). Session and entry feature summaries are descriptive, not proof of cause.
+Full month net/mean (points): full 1R -367.922/-1.0335 (356), half CTC 2R -343.595/-1.1013 (312), half CTC trail 2R -354.849/-1.102 (322), uncapped trail -358.990/-1.136 (316). Lower total loss due to fewer trades, not better net expectancy. All alternatives worse on Nov 22–30 than full exit. Among 186 matched original 1R target hits, 72 reached 2R before CTC/timeout when using CTC-only runner, 105 runner stops, 9 timeouts. Matched capped trail +13.871 incremental net points vs baseline on these 186 winners, but all-trades non-overlap replay still worse per trade. Uncapped peak +27.68 points, not a realized return.
+November has been repeatedly examined, no independent validation. No order queue, latency, market impact, actual verified fee profile, funding cash flows, or bid/ask decomposition. Five unit tests passed. No promotion.
