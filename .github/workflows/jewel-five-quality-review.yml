@@ -1,0 +1,25 @@
+name: JEWEL November V2 quality and cost audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-quality-review]
+    paths: ['research/jewel_five/quality_review/**', '.github/workflows/jewel-five-quality-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/quality_review -p 'test_*.py'
+      - run: python research/jewel_five/download.py --out binance-nov2026
+      - run: python research/jewel_five/quality_review/run.py --data binance-nov2026 --out jewel-quality-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-quality-results
+          path: jewel-quality-results/
