@@ -1,0 +1,44 @@
+name: JEWELS V3 replay lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v3-replay]
+    paths: ['research/jewel_five/v3_replay/**', 'run_v3_replay.ps1', '.github/workflows/jewel-five-v3-replay.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-07','2026-08','2026-09','2026-10','2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v3_replay -p 'test_*.py'
+      - run: node --check research/jewel_five/v3_replay/dashboard/app.js
+      - run: node research/jewel_five/v3_replay/dashboard/test_app.cjs
+      - run: python research/jewel_five/v21_review/download_inputs.py --out binance-data --month ${{ matrix.month }}
+      - run: python research/jewel_five/v3_replay/run.py --data binance-data --month ${{ matrix.month }} --out replay-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-v3-replay-${{ matrix.month }}
+          path: replay-results/
+      - if: matrix.month == '2026-11'
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python research/jewel_five/v3_replay/smoke_dashboard.py --bundle replay-results/2026-11.json --screenshot dashboard.png
+      - if: matrix.month == '2026-11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jewel-v3-dashboard-screenshot
+          path: dashboard.png
