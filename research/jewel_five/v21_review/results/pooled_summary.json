@@ -1,0 +1,4827 @@
+{
+  "reviewed": {
+    "control": {
+      "costs": {
+        "0": {
+          "trades": 144,
+          "gross_points": 8.279,
+          "net_points": 8.279,
+          "mean_net": 0.0575,
+          "profit_factor": 1.025,
+          "win_rate": 50.69,
+          "targets": 69,
+          "tp2": 21,
+          "drawdown": 85.192,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 144,
+          "gross_points": 8.279,
+          "net_points": -132.841,
+          "mean_net": -0.9225,
+          "profit_factor": 0.671,
+          "win_rate": 50.0,
+          "targets": 69,
+          "tp2": 21,
+          "drawdown": 170.244,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 144,
+          "gross_points": 8.279,
+          "net_points": -171.111,
+          "mean_net": -1.1883,
+          "profit_factor": 0.595,
+          "win_rate": 49.31,
+          "targets": 69,
+          "tp2": 21,
+          "drawdown": 193.309,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 144,
+          "gross_points": 8.279,
+          "net_points": -230.908,
+          "mean_net": -1.6035,
+          "profit_factor": 0.491,
+          "win_rate": 49.31,
+          "targets": 69,
+          "tp2": 21,
+          "drawdown": 235.942,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 144,
+          "gross_points": 8.279,
+          "net_points": -470.095,
+          "mean_net": -3.2645,
+          "profit_factor": 0.184,
+          "win_rate": 48.61,
+          "targets": 69,
+          "tp2": 21,
+          "drawdown": 473.664,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": 0.0692
+    },
+    "actual": {
+      "costs": {
+        "0": {
+          "trades": 79,
+          "gross_points": 100.068,
+          "net_points": 100.068,
+          "mean_net": 1.2667,
+          "profit_factor": 1.722,
+          "win_rate": 62.03,
+          "targets": 46,
+          "tp2": 18,
+          "drawdown": 20.0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 79,
+          "gross_points": 100.068,
+          "net_points": 23.11,
+          "mean_net": 0.2925,
+          "profit_factor": 1.137,
+          "win_rate": 60.76,
+          "targets": 46,
+          "tp2": 18,
+          "drawdown": 40.437,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 79,
+          "gross_points": 100.068,
+          "net_points": 2.24,
+          "mean_net": 0.0283,
+          "profit_factor": 1.013,
+          "win_rate": 60.76,
+          "targets": 46,
+          "tp2": 18,
+          "drawdown": 51.158,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 79,
+          "gross_points": 100.068,
+          "net_points": -30.37,
+          "mean_net": -0.3844,
+          "profit_factor": 0.84,
+          "win_rate": 60.76,
+          "targets": 46,
+          "tp2": 18,
+          "drawdown": 67.91,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 79,
+          "gross_points": 100.068,
+          "net_points": -160.808,
+          "mean_net": -2.0355,
+          "profit_factor": 0.334,
+          "win_rate": 59.49,
+          "targets": 46,
+          "tp2": 18,
+          "drawdown": 168.903,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": 1.5343
+    },
+    "path": {
+      "stops": 25,
+      "mfe_lt1": 13,
+      "mfe_ge1": 12,
+      "mfe_ge2": 5,
+      "mfe_ge3": 2,
+      "mfe_ge4": 1,
+      "within_5min": 3,
+      "recovery_tp1": 3,
+      "recovery_entry": 9,
+      "median_mfe": 0.99,
+      "median_horizon_mae": 10.47
+    },
+    "by_month": {
+      "2026-08": {
+        "actual": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "path": {
+          "stops": 7,
+          "mfe_lt1": 2,
+          "mfe_ge1": 5,
+          "mfe_ge2": 3,
+          "mfe_ge3": 2,
+          "mfe_ge4": 1,
+          "within_5min": 2,
+          "recovery_tp1": 1,
+          "recovery_entry": 3,
+          "median_mfe": 1.43,
+          "median_horizon_mae": 10.17
+        }
+      },
+      "2026-09": {
+        "actual": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "path": {
+          "stops": 4,
+          "mfe_lt1": 1,
+          "mfe_ge1": 3,
+          "mfe_ge2": 1,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 0,
+          "recovery_tp1": 0,
+          "recovery_entry": 1,
+          "median_mfe": 1.345,
+          "median_horizon_mae": 11.445
+        }
+      },
+      "2026-10": {
+        "actual": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "path": {
+          "stops": 6,
+          "mfe_lt1": 5,
+          "mfe_ge1": 1,
+          "mfe_ge2": 0,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 1,
+          "recovery_tp1": 1,
+          "recovery_entry": 3,
+          "median_mfe": 0.27,
+          "median_horizon_mae": 11.045
+        }
+      },
+      "2026-11": {
+        "actual": {
+          "trades": 27,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 29.6,
+          "net": 11.047,
+          "mean": 0.409,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        },
+        "path": {
+          "stops": 8,
+          "mfe_lt1": 5,
+          "mfe_ge1": 3,
+          "mfe_ge2": 1,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 0,
+          "recovery_tp1": 1,
+          "recovery_entry": 2,
+          "median_mfe": 0.925,
+          "median_horizon_mae": 10.89
+        }
+      }
+    },
+    "matched": {
+      "omitted": {
+        "trades": 70,
+        "stops": 39,
+        "losses": 42,
+        "stop_pct": 55.7,
+        "net": -141.161,
+        "mean": -2.017,
+        "winners": 28,
+        "tp1": 27,
+        "tp2": 5
+      },
+      "new": {
+        "trades": 5,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 20.0,
+        "net": 14.789,
+        "mean": 2.958,
+        "winners": 4,
+        "tp1": 4,
+        "tp2": 2
+      },
+      "omitted_reasons": {
+        "flow_rejected_free": {
+          "trades": 70,
+          "stops": 39,
+          "losses": 42,
+          "stop_pct": 55.7,
+          "net": -141.161,
+          "mean": -2.017,
+          "winners": 28,
+          "tp1": 27,
+          "tp2": 5
+        }
+      }
+    },
+    "opportunities": {
+      "blocked_allowed": {
+        "trades": 24,
+        "stops": 11,
+        "losses": 12,
+        "stop_pct": 45.8,
+        "net": -23.667,
+        "mean": -0.986,
+        "winners": 12,
+        "tp1": 11,
+        "tp2": 2
+      },
+      "flow_rejected_busy": {
+        "trades": 11,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 45.5,
+        "net": -6.593,
+        "mean": -0.599,
+        "winners": 6,
+        "tp1": 5,
+        "tp2": 2
+      },
+      "flow_rejected_free": {
+        "trades": 81,
+        "stops": 48,
+        "losses": 51,
+        "stop_pct": 59.3,
+        "net": -188.529,
+        "mean": -2.328,
+        "winners": 30,
+        "tp1": 29,
+        "tp2": 5
+      },
+      "taken": {
+        "trades": 79,
+        "stops": 25,
+        "losses": 31,
+        "stop_pct": 31.6,
+        "net": 23.11,
+        "mean": 0.293,
+        "winners": 48,
+        "tp1": 46,
+        "tp2": 18
+      }
+    },
+    "regimes": {
+      "ER >=0.25": {
+        "all": {
+          "trades": 10,
+          "stops": 3,
+          "losses": 5,
+          "stop_pct": 30.0,
+          "net": -10.61,
+          "mean": -1.061,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.738,
+          "mean": 2.738,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.783,
+          "mean": 2.783,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 40.0,
+          "net": -7.354,
+          "mean": -1.471,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": -8.776,
+          "mean": -2.925,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "ER <0.25": {
+        "all": {
+          "trades": 69,
+          "stops": 22,
+          "losses": 26,
+          "stop_pct": 31.9,
+          "net": 33.719,
+          "mean": 0.489,
+          "winners": 43,
+          "tp1": 41,
+          "tp2": 18
+        },
+        "2026-08": {
+          "trades": 14,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 50.0,
+          "net": -18.872,
+          "mean": -1.348,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": 0.697,
+          "mean": 0.07,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 21,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 19.0,
+          "net": 32.071,
+          "mean": 1.527,
+          "winners": 15,
+          "tp1": 14,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 24,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 29.2,
+          "net": 19.823,
+          "mean": 0.826,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "ATR >= prior daily median": {
+        "all": {
+          "trades": 36,
+          "stops": 12,
+          "losses": 15,
+          "stop_pct": 33.3,
+          "net": 3.095,
+          "mean": 0.086,
+          "winners": 21,
+          "tp1": 19,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 7,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 42.9,
+          "net": -1.719,
+          "mean": -0.246,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 3,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 66.7,
+          "net": -6.514,
+          "mean": -2.171,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 14,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 28.6,
+          "net": 3.639,
+          "mean": 0.26,
+          "winners": 8,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-11": {
+          "trades": 12,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 25.0,
+          "net": 7.69,
+          "mean": 0.641,
+          "winners": 8,
+          "tp1": 7,
+          "tp2": 3
+        }
+      },
+      "ATR < prior daily median": {
+        "all": {
+          "trades": 42,
+          "stops": 13,
+          "losses": 16,
+          "stop_pct": 31.0,
+          "net": 17.203,
+          "mean": 0.41,
+          "winners": 26,
+          "tp1": 26,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 8,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 50.0,
+          "net": -14.415,
+          "mean": -1.802,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 8,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 25.0,
+          "net": 9.994,
+          "mean": 1.249,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 11,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 18.2,
+          "net": 18.266,
+          "mean": 1.661,
+          "winners": 8,
+          "tp1": 8,
+          "tp2": 2
+        },
+        "2026-11": {
+          "trades": 15,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 33.3,
+          "net": 3.357,
+          "mean": 0.224,
+          "winners": 9,
+          "tp1": 9,
+          "tp2": 4
+        }
+      },
+      "ATR unavailable": {
+        "all": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.811,
+          "mean": 2.811,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.811,
+          "mean": 2.811,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "M15 aligned": {
+        "all": {
+          "trades": 35,
+          "stops": 12,
+          "losses": 17,
+          "stop_pct": 34.3,
+          "net": -6.753,
+          "mean": -0.193,
+          "winners": 18,
+          "tp1": 17,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 10,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 60.0,
+          "net": -23.768,
+          "mean": -2.377,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.484,
+          "mean": 2.097,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 10,
+          "stops": 1,
+          "losses": 3,
+          "stop_pct": 10.0,
+          "net": 24.811,
+          "mean": 2.481,
+          "winners": 7,
+          "tp1": 6,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 40.0,
+          "net": -18.279,
+          "mean": -1.828,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        }
+      },
+      "M15 opposed": {
+        "all": {
+          "trades": 43,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 30.2,
+          "net": 27.051,
+          "mean": 0.629,
+          "winners": 29,
+          "tp1": 28,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 7.634,
+          "mean": 1.527,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -7.004,
+          "mean": -1.167,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 15,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 33.3,
+          "net": -2.905,
+          "mean": -0.194,
+          "winners": 9,
+          "tp1": 9,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 17,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 23.5,
+          "net": 29.326,
+          "mean": 1.725,
+          "winners": 13,
+          "tp1": 12,
+          "tp2": 6
+        }
+      },
+      "H1 aligned": {
+        "all": {
+          "trades": 38,
+          "stops": 13,
+          "losses": 18,
+          "stop_pct": 34.2,
+          "net": -10.002,
+          "mean": -0.263,
+          "winners": 20,
+          "tp1": 19,
+          "tp2": 8
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 54.5,
+          "net": -20.975,
+          "mean": -1.907,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.484,
+          "mean": 2.097,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 13,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 15.4,
+          "net": 24.466,
+          "mean": 1.882,
+          "winners": 9,
+          "tp1": 8,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 44.4,
+          "net": -23.978,
+          "mean": -2.664,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 0
+        }
+      },
+      "H1 opposed": {
+        "all": {
+          "trades": 41,
+          "stops": 12,
+          "losses": 13,
+          "stop_pct": 29.3,
+          "net": 33.112,
+          "mean": 0.808,
+          "winners": 28,
+          "tp1": 27,
+          "tp2": 10
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 25.0,
+          "net": 4.841,
+          "mean": 1.21,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -7.004,
+          "mean": -1.167,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 13,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 30.8,
+          "net": 0.251,
+          "mean": 0.019,
+          "winners": 8,
+          "tp1": 8,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 22.2,
+          "net": 35.025,
+          "mean": 1.946,
+          "winners": 14,
+          "tp1": 13,
+          "tp2": 7
+        }
+      },
+      "Sweep age <=5": {
+        "all": {
+          "trades": 29,
+          "stops": 12,
+          "losses": 13,
+          "stop_pct": 41.4,
+          "net": -4.926,
+          "mean": -0.17,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 50.0,
+          "net": -1.047,
+          "mean": -0.262,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 40.0,
+          "net": 1.764,
+          "mean": 0.353,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 36.4,
+          "net": 2.079,
+          "mean": 0.189,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 44.4,
+          "net": -7.723,
+          "mean": -0.858,
+          "winners": 5,
+          "tp1": 4,
+          "tp2": 1
+        }
+      },
+      "Sweep age >5": {
+        "all": {
+          "trades": 50,
+          "stops": 13,
+          "losses": 18,
+          "stop_pct": 26.0,
+          "net": 28.036,
+          "mean": 0.561,
+          "winners": 32,
+          "tp1": 31,
+          "tp2": 9
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 45.5,
+          "net": -15.088,
+          "mean": -1.372,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": 1.715,
+          "mean": 0.286,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 15,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 13.3,
+          "net": 22.638,
+          "mean": 1.509,
+          "winners": 11,
+          "tp1": 10,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 22.2,
+          "net": 18.77,
+          "mean": 1.043,
+          "winners": 12,
+          "tp1": 12,
+          "tp2": 6
+        }
+      },
+      "Sweep depth >=1": {
+        "all": {
+          "trades": 3,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 100.0,
+          "net": -17.868,
+          "mean": -5.956,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 1,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 100.0,
+          "net": -5.972,
+          "mean": -5.972,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -11.895,
+          "mean": -5.948,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Sweep depth <1": {
+        "all": {
+          "trades": 76,
+          "stops": 22,
+          "losses": 28,
+          "stop_pct": 28.9,
+          "net": 40.977,
+          "mean": 0.539,
+          "winners": 48,
+          "tp1": 46,
+          "tp2": 18
+        },
+        "2026-08": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 25,
+          "stops": 5,
+          "losses": 8,
+          "stop_pct": 20.0,
+          "net": 30.689,
+          "mean": 1.228,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 25,
+          "stops": 6,
+          "losses": 8,
+          "stop_pct": 24.0,
+          "net": 22.943,
+          "mean": 0.918,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        }
+      },
+      "Displacement >2 ATR": {
+        "all": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 40.0,
+          "net": -10.131,
+          "mean": -1.013,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 2
+        },
+        "2026-08": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 40.0,
+          "net": 1.696,
+          "mean": 0.339,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.792,
+          "mean": 2.792,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 4,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -14.619,
+          "mean": -3.655,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "Displacement <=2 ATR": {
+        "all": {
+          "trades": 69,
+          "stops": 21,
+          "losses": 26,
+          "stop_pct": 30.4,
+          "net": 33.241,
+          "mean": 0.482,
+          "winners": 43,
+          "tp1": 41,
+          "tp2": 16
+        },
+        "2026-08": {
+          "trades": 10,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 50.0,
+          "net": -17.83,
+          "mean": -1.783,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": 0.688,
+          "mean": 0.069,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 23,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 26.1,
+          "net": 25.667,
+          "mean": 1.116,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "Opposing level within 5": {
+        "all": {
+          "trades": 11,
+          "stops": 2,
+          "losses": 5,
+          "stop_pct": 18.2,
+          "net": 11.615,
+          "mean": 1.056,
+          "winners": 6,
+          "tp1": 5,
+          "tp2": 5
+        },
+        "2026-08": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": -1.837,
+          "mean": -0.612,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 5.487,
+          "mean": 5.487,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 2,
+          "stops": 0,
+          "losses": 1,
+          "stop_pct": 0.0,
+          "net": 5.34,
+          "mean": 2.67,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 20.0,
+          "net": 2.625,
+          "mean": 0.525,
+          "winners": 3,
+          "tp1": 2,
+          "tp2": 2
+        }
+      },
+      "No nearby opposing level": {
+        "all": {
+          "trades": 68,
+          "stops": 23,
+          "losses": 26,
+          "stop_pct": 33.8,
+          "net": 11.495,
+          "mean": 0.169,
+          "winners": 42,
+          "tp1": 41,
+          "tp2": 13
+        },
+        "2026-08": {
+          "trades": 12,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 50.0,
+          "net": -14.297,
+          "mean": -1.191,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": -2.007,
+          "mean": -0.201,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 24,
+          "stops": 6,
+          "losses": 8,
+          "stop_pct": 25.0,
+          "net": 19.377,
+          "mean": 0.807,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 22,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 31.8,
+          "net": 8.423,
+          "mean": 0.383,
+          "winners": 14,
+          "tp1": 14,
+          "tp2": 5
+        }
+      },
+      "ATR >2.5": {
+        "all": {
+          "trades": 4,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 13.807,
+          "mean": 3.452,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 3,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 10.926,
+          "mean": 3.642,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.881,
+          "mean": 2.881,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "ATR <=2.5": {
+        "all": {
+          "trades": 75,
+          "stops": 25,
+          "losses": 31,
+          "stop_pct": 33.3,
+          "net": 9.303,
+          "mean": 0.124,
+          "winners": 44,
+          "tp1": 42,
+          "tp2": 17
+        },
+        "2026-08": {
+          "trades": 12,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 58.3,
+          "net": -27.06,
+          "mean": -2.255,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 26,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 30.8,
+          "net": 8.167,
+          "mean": 0.314,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "Directional taker ratio >58%": {
+        "all": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Directional taker ratio <=58%": {
+        "all": {
+          "trades": 79,
+          "stops": 25,
+          "losses": 31,
+          "stop_pct": 31.6,
+          "net": 23.11,
+          "mean": 0.293,
+          "winners": 48,
+          "tp1": 46,
+          "tp2": 18
+        },
+        "2026-08": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 27,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 29.6,
+          "net": 11.047,
+          "mean": 0.409,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        }
+      },
+      "London": {
+        "all": {
+          "trades": 59,
+          "stops": 17,
+          "losses": 21,
+          "stop_pct": 28.8,
+          "net": 33.953,
+          "mean": 0.575,
+          "winners": 38,
+          "tp1": 37,
+          "tp2": 15
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 54.5,
+          "net": -17.024,
+          "mean": -1.548,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 9,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 22.2,
+          "net": 15.536,
+          "mean": 1.726,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 17,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 11.8,
+          "net": 35.335,
+          "mean": 2.079,
+          "winners": 13,
+          "tp1": 13,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 22,
+          "stops": 7,
+          "losses": 9,
+          "stop_pct": 31.8,
+          "net": 0.105,
+          "mean": 0.005,
+          "winners": 13,
+          "tp1": 12,
+          "tp2": 5
+        }
+      },
+      "Overlap": {
+        "all": {
+          "trades": 20,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 40.0,
+          "net": -10.843,
+          "mean": -0.542,
+          "winners": 10,
+          "tp1": 9,
+          "tp2": 3
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 25.0,
+          "net": 0.89,
+          "mean": 0.222,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -12.056,
+          "mean": -6.028,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 44.4,
+          "net": -10.619,
+          "mean": -1.18,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.942,
+          "mean": 2.188,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        }
+      },
+      "Long": {
+        "all": {
+          "trades": 45,
+          "stops": 14,
+          "losses": 17,
+          "stop_pct": 31.1,
+          "net": 13.839,
+          "mean": 0.308,
+          "winners": 28,
+          "tp1": 26,
+          "tp2": 10
+        },
+        "2026-08": {
+          "trades": 8,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 50.0,
+          "net": -4.968,
+          "mean": -0.621,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 7,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 14.3,
+          "net": 16.068,
+          "mean": 2.295,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 12,
+          "stops": 3,
+          "losses": 5,
+          "stop_pct": 25.0,
+          "net": 3.199,
+          "mean": 0.267,
+          "winners": 7,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 33.3,
+          "net": -0.46,
+          "mean": -0.026,
+          "winners": 11,
+          "tp1": 10,
+          "tp2": 3
+        }
+      },
+      "Short": {
+        "all": {
+          "trades": 34,
+          "stops": 11,
+          "losses": 14,
+          "stop_pct": 32.4,
+          "net": 9.271,
+          "mean": 0.273,
+          "winners": 20,
+          "tp1": 20,
+          "tp2": 8
+        },
+        "2026-08": {
+          "trades": 7,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 42.9,
+          "net": -11.166,
+          "mean": -1.595,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 4,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 75.0,
+          "net": -12.588,
+          "mean": -3.147,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 14,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 21.4,
+          "net": 21.518,
+          "mean": 1.537,
+          "winners": 10,
+          "tp1": 10,
+          "tp2": 3
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 22.2,
+          "net": 11.507,
+          "mean": 1.279,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 4
+        }
+      }
+    },
+    "exits": {
+      "ctc": {
+        "trades": 22,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 61.902,
+        "mean": 2.814,
+        "winners": 22,
+        "tp1": 22,
+        "tp2": 0
+      },
+      "stop": {
+        "trades": 25,
+        "stops": 25,
+        "losses": 25,
+        "stop_pct": 100.0,
+        "net": -149.718,
+        "mean": -5.989,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "timeout": {
+        "trades": 14,
+        "stops": 0,
+        "losses": 6,
+        "stop_pct": 0.0,
+        "net": 11.384,
+        "mean": 0.813,
+        "winners": 8,
+        "tp1": 6,
+        "tp2": 0
+      },
+      "tp2": {
+        "trades": 18,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 99.542,
+        "mean": 5.53,
+        "winners": 18,
+        "tp1": 18,
+        "tp2": 18
+      }
+    }
+  },
+  "transfer": {
+    "control": {
+      "costs": {
+        "0": {
+          "trades": 36,
+          "gross_points": -75.337,
+          "net_points": -75.337,
+          "mean_net": -2.0927,
+          "profit_factor": 0.385,
+          "win_rate": 30.56,
+          "targets": 9,
+          "tp2": 2,
+          "drawdown": 83.119,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 36,
+          "gross_points": -75.337,
+          "net_points": -110.011,
+          "mean_net": -3.0558,
+          "profit_factor": 0.25,
+          "win_rate": 30.56,
+          "targets": 9,
+          "tp2": 2,
+          "drawdown": 113.905,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 36,
+          "gross_points": -75.337,
+          "net_points": -119.414,
+          "mean_net": -3.317,
+          "profit_factor": 0.222,
+          "win_rate": 25.0,
+          "targets": 9,
+          "tp2": 2,
+          "drawdown": 122.453,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 36,
+          "gross_points": -75.337,
+          "net_points": -134.106,
+          "mean_net": -3.7252,
+          "profit_factor": 0.185,
+          "win_rate": 25.0,
+          "targets": 9,
+          "tp2": 2,
+          "drawdown": 135.904,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 36,
+          "gross_points": -75.337,
+          "net_points": -192.874,
+          "mean_net": -5.3576,
+          "profit_factor": 0.075,
+          "win_rate": 25.0,
+          "targets": 9,
+          "tp2": 2,
+          "drawdown": 192.874,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": -2.5638
+    },
+    "actual": {
+      "costs": {
+        "0": {
+          "trades": 19,
+          "gross_points": -55.959,
+          "net_points": -55.959,
+          "mean_net": -2.9452,
+          "profit_factor": 0.228,
+          "win_rate": 21.05,
+          "targets": 3,
+          "tp2": 1,
+          "drawdown": 55.959,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 19,
+          "gross_points": -55.959,
+          "net_points": -74.254,
+          "mean_net": -3.9081,
+          "profit_factor": 0.146,
+          "win_rate": 21.05,
+          "targets": 3,
+          "tp2": 1,
+          "drawdown": 74.254,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 19,
+          "gross_points": -55.959,
+          "net_points": -79.215,
+          "mean_net": -4.1692,
+          "profit_factor": 0.13,
+          "win_rate": 15.79,
+          "targets": 3,
+          "tp2": 1,
+          "drawdown": 79.215,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 19,
+          "gross_points": -55.959,
+          "net_points": -86.968,
+          "mean_net": -4.5772,
+          "profit_factor": 0.109,
+          "win_rate": 15.79,
+          "targets": 3,
+          "tp2": 1,
+          "drawdown": 86.968,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 19,
+          "gross_points": -55.959,
+          "net_points": -117.976,
+          "mean_net": -6.2093,
+          "profit_factor": 0.046,
+          "win_rate": 15.79,
+          "targets": 3,
+          "tp2": 1,
+          "drawdown": 117.976,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": -3.6093
+    },
+    "path": {
+      "stops": 14,
+      "mfe_lt1": 4,
+      "mfe_ge1": 10,
+      "mfe_ge2": 7,
+      "mfe_ge3": 5,
+      "mfe_ge4": 3,
+      "within_5min": 0,
+      "recovery_tp1": 2,
+      "recovery_entry": 8,
+      "median_mfe": 2.36,
+      "median_horizon_mae": 8.32
+    },
+    "by_month": {
+      "2026-07": {
+        "actual": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "path": {
+          "stops": 14,
+          "mfe_lt1": 4,
+          "mfe_ge1": 10,
+          "mfe_ge2": 7,
+          "mfe_ge3": 5,
+          "mfe_ge4": 3,
+          "within_5min": 0,
+          "recovery_tp1": 2,
+          "recovery_entry": 8,
+          "median_mfe": 2.36,
+          "median_horizon_mae": 8.32
+        }
+      }
+    },
+    "matched": {
+      "omitted": {
+        "trades": 19,
+        "stops": 12,
+        "losses": 12,
+        "stop_pct": 63.2,
+        "net": -47.701,
+        "mean": -2.511,
+        "winners": 7,
+        "tp1": 6,
+        "tp2": 1
+      },
+      "new": {
+        "trades": 2,
+        "stops": 2,
+        "losses": 2,
+        "stop_pct": 100.0,
+        "net": -11.945,
+        "mean": -5.972,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "omitted_reasons": {
+        "flow_rejected_free": {
+          "trades": 19,
+          "stops": 12,
+          "losses": 12,
+          "stop_pct": 63.2,
+          "net": -47.701,
+          "mean": -2.511,
+          "winners": 7,
+          "tp1": 6,
+          "tp2": 1
+        }
+      }
+    },
+    "opportunities": {
+      "blocked_allowed": {
+        "trades": 4,
+        "stops": 2,
+        "losses": 4,
+        "stop_pct": 50.0,
+        "net": -16.345,
+        "mean": -4.086,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "flow_rejected_busy": {
+        "trades": 1,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 100.0,
+        "net": -5.97,
+        "mean": -5.97,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "flow_rejected_free": {
+        "trades": 26,
+        "stops": 15,
+        "losses": 15,
+        "stop_pct": 57.7,
+        "net": -50.405,
+        "mean": -1.939,
+        "winners": 11,
+        "tp1": 10,
+        "tp2": 1
+      },
+      "taken": {
+        "trades": 19,
+        "stops": 14,
+        "losses": 15,
+        "stop_pct": 73.7,
+        "net": -74.254,
+        "mean": -3.908,
+        "winners": 4,
+        "tp1": 3,
+        "tp2": 1
+      }
+    },
+    "regimes": {
+      "ER >=0.25": {
+        "all": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "ER <0.25": {
+        "all": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "ATR >= prior daily median": {
+        "all": {
+          "trades": 10,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 70.0,
+          "net": -29.171,
+          "mean": -2.917,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 10,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 70.0,
+          "net": -29.171,
+          "mean": -2.917,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "ATR < prior daily median": {
+        "all": {
+          "trades": 9,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 77.8,
+          "net": -45.083,
+          "mean": -5.009,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 9,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 77.8,
+          "net": -45.083,
+          "mean": -5.009,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "ATR unavailable": {
+        "all": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "M15 aligned": {
+        "all": {
+          "trades": 7,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 85.7,
+          "net": -35.73,
+          "mean": -5.104,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 7,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 85.7,
+          "net": -35.73,
+          "mean": -5.104,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "M15 opposed": {
+        "all": {
+          "trades": 12,
+          "stops": 8,
+          "losses": 9,
+          "stop_pct": 66.7,
+          "net": -38.524,
+          "mean": -3.21,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 12,
+          "stops": 8,
+          "losses": 9,
+          "stop_pct": 66.7,
+          "net": -38.524,
+          "mean": -3.21,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "H1 aligned": {
+        "all": {
+          "trades": 8,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 87.5,
+          "net": -41.715,
+          "mean": -5.214,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 8,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 87.5,
+          "net": -41.715,
+          "mean": -5.214,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "H1 opposed": {
+        "all": {
+          "trades": 11,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 63.6,
+          "net": -32.54,
+          "mean": -2.958,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 11,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 63.6,
+          "net": -32.54,
+          "mean": -2.958,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "Sweep age <=5": {
+        "all": {
+          "trades": 8,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 62.5,
+          "net": -30.343,
+          "mean": -3.793,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 8,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 62.5,
+          "net": -30.343,
+          "mean": -3.793,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "Sweep age >5": {
+        "all": {
+          "trades": 11,
+          "stops": 9,
+          "losses": 9,
+          "stop_pct": 81.8,
+          "net": -43.911,
+          "mean": -3.992,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 11,
+          "stops": 9,
+          "losses": 9,
+          "stop_pct": 81.8,
+          "net": -43.911,
+          "mean": -3.992,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        }
+      },
+      "Sweep depth >=1": {
+        "all": {
+          "trades": 2,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 50.0,
+          "net": -1.686,
+          "mean": -0.843,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 2,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 50.0,
+          "net": -1.686,
+          "mean": -0.843,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "Sweep depth <1": {
+        "all": {
+          "trades": 17,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 76.5,
+          "net": -72.568,
+          "mean": -4.269,
+          "winners": 3,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 17,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 76.5,
+          "net": -72.568,
+          "mean": -4.269,
+          "winners": 3,
+          "tp1": 2,
+          "tp2": 1
+        }
+      },
+      "Displacement >2 ATR": {
+        "all": {
+          "trades": 1,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 100.0,
+          "net": -5.986,
+          "mean": -5.986,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 1,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 100.0,
+          "net": -5.986,
+          "mean": -5.986,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Displacement <=2 ATR": {
+        "all": {
+          "trades": 18,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 72.2,
+          "net": -68.268,
+          "mean": -3.793,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 18,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 72.2,
+          "net": -68.268,
+          "mean": -3.793,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "Opposing level within 5": {
+        "all": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 33.3,
+          "net": -3.054,
+          "mean": -1.018,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 33.3,
+          "net": -3.054,
+          "mean": -1.018,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "No nearby opposing level": {
+        "all": {
+          "trades": 16,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 81.2,
+          "net": -71.2,
+          "mean": -4.45,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 16,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 81.2,
+          "net": -71.2,
+          "mean": -4.45,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        }
+      },
+      "ATR >2.5": {
+        "all": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -11.952,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -11.952,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "ATR <=2.5": {
+        "all": {
+          "trades": 17,
+          "stops": 12,
+          "losses": 13,
+          "stop_pct": 70.6,
+          "net": -62.302,
+          "mean": -3.665,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 17,
+          "stops": 12,
+          "losses": 13,
+          "stop_pct": 70.6,
+          "net": -62.302,
+          "mean": -3.665,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "Directional taker ratio >58%": {
+        "all": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Directional taker ratio <=58%": {
+        "all": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "London": {
+        "all": {
+          "trades": 15,
+          "stops": 10,
+          "losses": 11,
+          "stop_pct": 66.7,
+          "net": -50.348,
+          "mean": -3.357,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 15,
+          "stops": 10,
+          "losses": 11,
+          "stop_pct": 66.7,
+          "net": -50.348,
+          "mean": -3.357,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      },
+      "Overlap": {
+        "all": {
+          "trades": 4,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 100.0,
+          "net": -23.906,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 4,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 100.0,
+          "net": -23.906,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Long": {
+        "all": {
+          "trades": 7,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 100.0,
+          "net": -41.705,
+          "mean": -5.958,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 7,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 100.0,
+          "net": -41.705,
+          "mean": -5.958,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Short": {
+        "all": {
+          "trades": 12,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 58.3,
+          "net": -32.549,
+          "mean": -2.712,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 12,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 58.3,
+          "net": -32.549,
+          "mean": -2.712,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        }
+      }
+    },
+    "exits": {
+      "ctc": {
+        "trades": 1,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 2.821,
+        "mean": 2.821,
+        "winners": 1,
+        "tp1": 1,
+        "tp2": 0
+      },
+      "stop": {
+        "trades": 14,
+        "stops": 14,
+        "losses": 14,
+        "stop_pct": 100.0,
+        "net": -83.566,
+        "mean": -5.969,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "timeout": {
+        "trades": 3,
+        "stops": 0,
+        "losses": 1,
+        "stop_pct": 0.0,
+        "net": 0.959,
+        "mean": 0.32,
+        "winners": 2,
+        "tp1": 1,
+        "tp2": 0
+      },
+      "tp2": {
+        "trades": 1,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 5.532,
+        "mean": 5.532,
+        "winners": 1,
+        "tp1": 1,
+        "tp2": 1
+      }
+    }
+  },
+  "all": {
+    "control": {
+      "costs": {
+        "0": {
+          "trades": 180,
+          "gross_points": -67.058,
+          "net_points": -67.058,
+          "mean_net": -0.3725,
+          "profit_factor": 0.853,
+          "win_rate": 46.67,
+          "targets": 78,
+          "tp2": 23,
+          "drawdown": 167.291,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 180,
+          "gross_points": -67.058,
+          "net_points": -242.852,
+          "mean_net": -1.3492,
+          "profit_factor": 0.559,
+          "win_rate": 46.11,
+          "targets": 78,
+          "tp2": 23,
+          "drawdown": 284.089,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 180,
+          "gross_points": -67.058,
+          "net_points": -290.525,
+          "mean_net": -1.614,
+          "profit_factor": 0.496,
+          "win_rate": 44.44,
+          "targets": 78,
+          "tp2": 23,
+          "drawdown": 315.762,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 180,
+          "gross_points": -67.058,
+          "net_points": -365.014,
+          "mean_net": -2.0279,
+          "profit_factor": 0.409,
+          "win_rate": 44.44,
+          "targets": 78,
+          "tp2": 23,
+          "drawdown": 371.847,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 180,
+          "gross_points": -67.058,
+          "net_points": -662.969,
+          "mean_net": -3.6832,
+          "profit_factor": 0.155,
+          "win_rate": 43.89,
+          "targets": 78,
+          "tp2": 23,
+          "drawdown": 666.538,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": -0.4501
+    },
+    "actual": {
+      "costs": {
+        "0": {
+          "trades": 98,
+          "gross_points": 44.109,
+          "net_points": 44.109,
+          "mean_net": 0.4501,
+          "profit_factor": 1.209,
+          "win_rate": 54.08,
+          "targets": 49,
+          "tp2": 19,
+          "drawdown": 66.289,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 98,
+          "gross_points": 44.109,
+          "net_points": -51.144,
+          "mean_net": -0.5219,
+          "profit_factor": 0.8,
+          "win_rate": 53.06,
+          "targets": 49,
+          "tp2": 19,
+          "drawdown": 114.691,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 98,
+          "gross_points": 44.109,
+          "net_points": -76.976,
+          "mean_net": -0.7855,
+          "profit_factor": 0.712,
+          "win_rate": 52.04,
+          "targets": 49,
+          "tp2": 19,
+          "drawdown": 130.374,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 98,
+          "gross_points": 44.109,
+          "net_points": -117.338,
+          "mean_net": -1.1973,
+          "profit_factor": 0.591,
+          "win_rate": 52.04,
+          "targets": 49,
+          "tp2": 19,
+          "drawdown": 154.877,
+          "ambiguous": 0
+        },
+        "4.0": {
+          "trades": 98,
+          "gross_points": 44.109,
+          "net_points": -278.784,
+          "mean_net": -2.8447,
+          "profit_factor": 0.236,
+          "win_rate": 51.02,
+          "targets": 49,
+          "tp2": 19,
+          "drawdown": 286.879,
+          "ambiguous": 0
+        }
+      },
+      "break_even_bps_per_side": 0.5464
+    },
+    "path": {
+      "stops": 39,
+      "mfe_lt1": 17,
+      "mfe_ge1": 22,
+      "mfe_ge2": 12,
+      "mfe_ge3": 7,
+      "mfe_ge4": 4,
+      "within_5min": 3,
+      "recovery_tp1": 5,
+      "recovery_entry": 17,
+      "median_mfe": 1.07,
+      "median_horizon_mae": 9.99
+    },
+    "by_month": {
+      "2026-07": {
+        "actual": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "path": {
+          "stops": 14,
+          "mfe_lt1": 4,
+          "mfe_ge1": 10,
+          "mfe_ge2": 7,
+          "mfe_ge3": 5,
+          "mfe_ge4": 3,
+          "within_5min": 0,
+          "recovery_tp1": 2,
+          "recovery_entry": 8,
+          "median_mfe": 2.36,
+          "median_horizon_mae": 8.32
+        }
+      },
+      "2026-08": {
+        "actual": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "path": {
+          "stops": 7,
+          "mfe_lt1": 2,
+          "mfe_ge1": 5,
+          "mfe_ge2": 3,
+          "mfe_ge3": 2,
+          "mfe_ge4": 1,
+          "within_5min": 2,
+          "recovery_tp1": 1,
+          "recovery_entry": 3,
+          "median_mfe": 1.43,
+          "median_horizon_mae": 10.17
+        }
+      },
+      "2026-09": {
+        "actual": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "path": {
+          "stops": 4,
+          "mfe_lt1": 1,
+          "mfe_ge1": 3,
+          "mfe_ge2": 1,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 0,
+          "recovery_tp1": 0,
+          "recovery_entry": 1,
+          "median_mfe": 1.345,
+          "median_horizon_mae": 11.445
+        }
+      },
+      "2026-10": {
+        "actual": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "path": {
+          "stops": 6,
+          "mfe_lt1": 5,
+          "mfe_ge1": 1,
+          "mfe_ge2": 0,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 1,
+          "recovery_tp1": 1,
+          "recovery_entry": 3,
+          "median_mfe": 0.27,
+          "median_horizon_mae": 11.045
+        }
+      },
+      "2026-11": {
+        "actual": {
+          "trades": 27,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 29.6,
+          "net": 11.047,
+          "mean": 0.409,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        },
+        "path": {
+          "stops": 8,
+          "mfe_lt1": 5,
+          "mfe_ge1": 3,
+          "mfe_ge2": 1,
+          "mfe_ge3": 0,
+          "mfe_ge4": 0,
+          "within_5min": 0,
+          "recovery_tp1": 1,
+          "recovery_entry": 2,
+          "median_mfe": 0.925,
+          "median_horizon_mae": 10.89
+        }
+      }
+    },
+    "matched": {
+      "omitted": {
+        "trades": 89,
+        "stops": 51,
+        "losses": 54,
+        "stop_pct": 57.3,
+        "net": -188.863,
+        "mean": -2.122,
+        "winners": 35,
+        "tp1": 33,
+        "tp2": 6
+      },
+      "new": {
+        "trades": 7,
+        "stops": 3,
+        "losses": 3,
+        "stop_pct": 42.9,
+        "net": 2.845,
+        "mean": 0.406,
+        "winners": 4,
+        "tp1": 4,
+        "tp2": 2
+      },
+      "omitted_reasons": {
+        "flow_rejected_free": {
+          "trades": 89,
+          "stops": 51,
+          "losses": 54,
+          "stop_pct": 57.3,
+          "net": -188.863,
+          "mean": -2.122,
+          "winners": 35,
+          "tp1": 33,
+          "tp2": 6
+        }
+      }
+    },
+    "opportunities": {
+      "blocked_allowed": {
+        "trades": 28,
+        "stops": 13,
+        "losses": 16,
+        "stop_pct": 46.4,
+        "net": -40.012,
+        "mean": -1.429,
+        "winners": 12,
+        "tp1": 11,
+        "tp2": 2
+      },
+      "flow_rejected_busy": {
+        "trades": 12,
+        "stops": 6,
+        "losses": 6,
+        "stop_pct": 50.0,
+        "net": -12.563,
+        "mean": -1.047,
+        "winners": 6,
+        "tp1": 5,
+        "tp2": 2
+      },
+      "flow_rejected_free": {
+        "trades": 107,
+        "stops": 63,
+        "losses": 66,
+        "stop_pct": 58.9,
+        "net": -238.934,
+        "mean": -2.233,
+        "winners": 41,
+        "tp1": 39,
+        "tp2": 6
+      },
+      "taken": {
+        "trades": 98,
+        "stops": 39,
+        "losses": 46,
+        "stop_pct": 39.8,
+        "net": -51.144,
+        "mean": -0.522,
+        "winners": 52,
+        "tp1": 49,
+        "tp2": 19
+      }
+    },
+    "regimes": {
+      "ER >=0.25": {
+        "all": {
+          "trades": 10,
+          "stops": 3,
+          "losses": 5,
+          "stop_pct": 30.0,
+          "net": -10.61,
+          "mean": -1.061,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.738,
+          "mean": 2.738,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.783,
+          "mean": 2.783,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 40.0,
+          "net": -7.354,
+          "mean": -1.471,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": -8.776,
+          "mean": -2.925,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "ER <0.25": {
+        "all": {
+          "trades": 88,
+          "stops": 36,
+          "losses": 41,
+          "stop_pct": 40.9,
+          "net": -40.535,
+          "mean": -0.461,
+          "winners": 47,
+          "tp1": 44,
+          "tp2": 19
+        },
+        "2026-07": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 14,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 50.0,
+          "net": -18.872,
+          "mean": -1.348,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": 0.697,
+          "mean": 0.07,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 21,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 19.0,
+          "net": 32.071,
+          "mean": 1.527,
+          "winners": 15,
+          "tp1": 14,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 24,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 29.2,
+          "net": 19.823,
+          "mean": 0.826,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "ATR >= prior daily median": {
+        "all": {
+          "trades": 46,
+          "stops": 19,
+          "losses": 22,
+          "stop_pct": 41.3,
+          "net": -26.076,
+          "mean": -0.567,
+          "winners": 24,
+          "tp1": 22,
+          "tp2": 10
+        },
+        "2026-07": {
+          "trades": 10,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 70.0,
+          "net": -29.171,
+          "mean": -2.917,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 7,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 42.9,
+          "net": -1.719,
+          "mean": -0.246,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 3,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 66.7,
+          "net": -6.514,
+          "mean": -2.171,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 14,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 28.6,
+          "net": 3.639,
+          "mean": 0.26,
+          "winners": 8,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-11": {
+          "trades": 12,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 25.0,
+          "net": 7.69,
+          "mean": 0.641,
+          "winners": 8,
+          "tp1": 7,
+          "tp2": 3
+        }
+      },
+      "ATR < prior daily median": {
+        "all": {
+          "trades": 51,
+          "stops": 20,
+          "losses": 24,
+          "stop_pct": 39.2,
+          "net": -27.88,
+          "mean": -0.547,
+          "winners": 27,
+          "tp1": 26,
+          "tp2": 9
+        },
+        "2026-07": {
+          "trades": 9,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 77.8,
+          "net": -45.083,
+          "mean": -5.009,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 8,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 50.0,
+          "net": -14.415,
+          "mean": -1.802,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 8,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 25.0,
+          "net": 9.994,
+          "mean": 1.249,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 11,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 18.2,
+          "net": 18.266,
+          "mean": 1.661,
+          "winners": 8,
+          "tp1": 8,
+          "tp2": 2
+        },
+        "2026-11": {
+          "trades": 15,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 33.3,
+          "net": 3.357,
+          "mean": 0.224,
+          "winners": 9,
+          "tp1": 9,
+          "tp2": 4
+        }
+      },
+      "ATR unavailable": {
+        "all": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.811,
+          "mean": 2.811,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.811,
+          "mean": 2.811,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "M15 aligned": {
+        "all": {
+          "trades": 42,
+          "stops": 18,
+          "losses": 23,
+          "stop_pct": 42.9,
+          "net": -42.482,
+          "mean": -1.011,
+          "winners": 19,
+          "tp1": 17,
+          "tp2": 9
+        },
+        "2026-07": {
+          "trades": 7,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 85.7,
+          "net": -35.73,
+          "mean": -5.104,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 10,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 60.0,
+          "net": -23.768,
+          "mean": -2.377,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.484,
+          "mean": 2.097,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 10,
+          "stops": 1,
+          "losses": 3,
+          "stop_pct": 10.0,
+          "net": 24.811,
+          "mean": 2.481,
+          "winners": 7,
+          "tp1": 6,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 40.0,
+          "net": -18.279,
+          "mean": -1.828,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        }
+      },
+      "M15 opposed": {
+        "all": {
+          "trades": 55,
+          "stops": 21,
+          "losses": 23,
+          "stop_pct": 38.2,
+          "net": -11.474,
+          "mean": -0.209,
+          "winners": 32,
+          "tp1": 31,
+          "tp2": 10
+        },
+        "2026-07": {
+          "trades": 12,
+          "stops": 8,
+          "losses": 9,
+          "stop_pct": 66.7,
+          "net": -38.524,
+          "mean": -3.21,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 7.634,
+          "mean": 1.527,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -7.004,
+          "mean": -1.167,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 15,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 33.3,
+          "net": -2.905,
+          "mean": -0.194,
+          "winners": 9,
+          "tp1": 9,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 17,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 23.5,
+          "net": 29.326,
+          "mean": 1.725,
+          "winners": 13,
+          "tp1": 12,
+          "tp2": 6
+        }
+      },
+      "H1 aligned": {
+        "all": {
+          "trades": 46,
+          "stops": 20,
+          "losses": 25,
+          "stop_pct": 43.5,
+          "net": -51.717,
+          "mean": -1.124,
+          "winners": 21,
+          "tp1": 19,
+          "tp2": 8
+        },
+        "2026-07": {
+          "trades": 8,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 87.5,
+          "net": -41.715,
+          "mean": -5.214,
+          "winners": 1,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 54.5,
+          "net": -20.975,
+          "mean": -1.907,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.484,
+          "mean": 2.097,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 13,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 15.4,
+          "net": 24.466,
+          "mean": 1.882,
+          "winners": 9,
+          "tp1": 8,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 44.4,
+          "net": -23.978,
+          "mean": -2.664,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 0
+        }
+      },
+      "H1 opposed": {
+        "all": {
+          "trades": 52,
+          "stops": 19,
+          "losses": 21,
+          "stop_pct": 36.5,
+          "net": 0.572,
+          "mean": 0.011,
+          "winners": 31,
+          "tp1": 30,
+          "tp2": 11
+        },
+        "2026-07": {
+          "trades": 11,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 63.6,
+          "net": -32.54,
+          "mean": -2.958,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 25.0,
+          "net": 4.841,
+          "mean": 1.21,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -7.004,
+          "mean": -1.167,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 13,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 30.8,
+          "net": 0.251,
+          "mean": 0.019,
+          "winners": 8,
+          "tp1": 8,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 22.2,
+          "net": 35.025,
+          "mean": 1.946,
+          "winners": 14,
+          "tp1": 13,
+          "tp2": 7
+        }
+      },
+      "Sweep age <=5": {
+        "all": {
+          "trades": 37,
+          "stops": 17,
+          "losses": 19,
+          "stop_pct": 45.9,
+          "net": -35.269,
+          "mean": -0.953,
+          "winners": 18,
+          "tp1": 16,
+          "tp2": 9
+        },
+        "2026-07": {
+          "trades": 8,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 62.5,
+          "net": -30.343,
+          "mean": -3.793,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 50.0,
+          "net": -1.047,
+          "mean": -0.262,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 40.0,
+          "net": 1.764,
+          "mean": 0.353,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 36.4,
+          "net": 2.079,
+          "mean": 0.189,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 44.4,
+          "net": -7.723,
+          "mean": -0.858,
+          "winners": 5,
+          "tp1": 4,
+          "tp2": 1
+        }
+      },
+      "Sweep age >5": {
+        "all": {
+          "trades": 61,
+          "stops": 22,
+          "losses": 27,
+          "stop_pct": 36.1,
+          "net": -15.875,
+          "mean": -0.26,
+          "winners": 34,
+          "tp1": 33,
+          "tp2": 10
+        },
+        "2026-07": {
+          "trades": 11,
+          "stops": 9,
+          "losses": 9,
+          "stop_pct": 81.8,
+          "net": -43.911,
+          "mean": -3.992,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 45.5,
+          "net": -15.088,
+          "mean": -1.372,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 6,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": 1.715,
+          "mean": 0.286,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 15,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 13.3,
+          "net": 22.638,
+          "mean": 1.509,
+          "winners": 11,
+          "tp1": 10,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 4,
+          "losses": 6,
+          "stop_pct": 22.2,
+          "net": 18.77,
+          "mean": 1.043,
+          "winners": 12,
+          "tp1": 12,
+          "tp2": 6
+        }
+      },
+      "Sweep depth >=1": {
+        "all": {
+          "trades": 5,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 80.0,
+          "net": -19.554,
+          "mean": -3.911,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 2,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 50.0,
+          "net": -1.686,
+          "mean": -0.843,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 1,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 100.0,
+          "net": -5.972,
+          "mean": -5.972,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -11.895,
+          "mean": -5.948,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Sweep depth <1": {
+        "all": {
+          "trades": 93,
+          "stops": 35,
+          "losses": 42,
+          "stop_pct": 37.6,
+          "net": -31.591,
+          "mean": -0.34,
+          "winners": 51,
+          "tp1": 48,
+          "tp2": 19
+        },
+        "2026-07": {
+          "trades": 17,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 76.5,
+          "net": -72.568,
+          "mean": -4.269,
+          "winners": 3,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 25,
+          "stops": 5,
+          "losses": 8,
+          "stop_pct": 20.0,
+          "net": 30.689,
+          "mean": 1.228,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 25,
+          "stops": 6,
+          "losses": 8,
+          "stop_pct": 24.0,
+          "net": 22.943,
+          "mean": 0.918,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        }
+      },
+      "Displacement >2 ATR": {
+        "all": {
+          "trades": 11,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 45.5,
+          "net": -16.118,
+          "mean": -1.465,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 2
+        },
+        "2026-07": {
+          "trades": 1,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 100.0,
+          "net": -5.986,
+          "mean": -5.986,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 5,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 40.0,
+          "net": 1.696,
+          "mean": 0.339,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.792,
+          "mean": 2.792,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 4,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 50.0,
+          "net": -14.619,
+          "mean": -3.655,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "Displacement <=2 ATR": {
+        "all": {
+          "trades": 87,
+          "stops": 34,
+          "losses": 40,
+          "stop_pct": 39.1,
+          "net": -35.027,
+          "mean": -0.403,
+          "winners": 47,
+          "tp1": 44,
+          "tp2": 17
+        },
+        "2026-07": {
+          "trades": 18,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 72.2,
+          "net": -68.268,
+          "mean": -3.793,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 10,
+          "stops": 5,
+          "losses": 6,
+          "stop_pct": 50.0,
+          "net": -17.83,
+          "mean": -1.783,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": 0.688,
+          "mean": 0.069,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 23,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 26.1,
+          "net": 25.667,
+          "mean": 1.116,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "Opposing level within 5": {
+        "all": {
+          "trades": 14,
+          "stops": 3,
+          "losses": 6,
+          "stop_pct": 21.4,
+          "net": 8.56,
+          "mean": 0.611,
+          "winners": 8,
+          "tp1": 6,
+          "tp2": 5
+        },
+        "2026-07": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 33.3,
+          "net": -3.054,
+          "mean": -1.018,
+          "winners": 2,
+          "tp1": 1,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 3,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": -1.837,
+          "mean": -0.612,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 5.487,
+          "mean": 5.487,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 2,
+          "stops": 0,
+          "losses": 1,
+          "stop_pct": 0.0,
+          "net": 5.34,
+          "mean": 2.67,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-11": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 20.0,
+          "net": 2.625,
+          "mean": 0.525,
+          "winners": 3,
+          "tp1": 2,
+          "tp2": 2
+        }
+      },
+      "No nearby opposing level": {
+        "all": {
+          "trades": 84,
+          "stops": 36,
+          "losses": 40,
+          "stop_pct": 42.9,
+          "net": -59.705,
+          "mean": -0.711,
+          "winners": 44,
+          "tp1": 43,
+          "tp2": 14
+        },
+        "2026-07": {
+          "trades": 16,
+          "stops": 13,
+          "losses": 14,
+          "stop_pct": 81.2,
+          "net": -71.2,
+          "mean": -4.45,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 12,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 50.0,
+          "net": -14.297,
+          "mean": -1.191,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 10,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 40.0,
+          "net": -2.007,
+          "mean": -0.201,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 24,
+          "stops": 6,
+          "losses": 8,
+          "stop_pct": 25.0,
+          "net": 19.377,
+          "mean": 0.807,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 4
+        },
+        "2026-11": {
+          "trades": 22,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 31.8,
+          "net": 8.423,
+          "mean": 0.383,
+          "winners": 14,
+          "tp1": 14,
+          "tp2": 5
+        }
+      },
+      "ATR >2.5": {
+        "all": {
+          "trades": 6,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 33.3,
+          "net": 1.854,
+          "mean": 0.309,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 1
+        },
+        "2026-07": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -11.952,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 3,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 10.926,
+          "mean": 3.642,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 1,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": 0.0,
+          "net": 2.881,
+          "mean": 2.881,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 0
+        }
+      },
+      "ATR <=2.5": {
+        "all": {
+          "trades": 92,
+          "stops": 37,
+          "losses": 44,
+          "stop_pct": 40.2,
+          "net": -52.999,
+          "mean": -0.576,
+          "winners": 48,
+          "tp1": 45,
+          "tp2": 18
+        },
+        "2026-07": {
+          "trades": 17,
+          "stops": 12,
+          "losses": 13,
+          "stop_pct": 70.6,
+          "net": -62.302,
+          "mean": -3.665,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 12,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 58.3,
+          "net": -27.06,
+          "mean": -2.255,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 26,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 30.8,
+          "net": 8.167,
+          "mean": 0.314,
+          "winners": 16,
+          "tp1": 15,
+          "tp2": 7
+        }
+      },
+      "Directional taker ratio >58%": {
+        "all": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-07": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 0,
+          "stops": 0,
+          "losses": 0,
+          "stop_pct": null,
+          "net": 0.0,
+          "mean": null,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        }
+      },
+      "Directional taker ratio <=58%": {
+        "all": {
+          "trades": 98,
+          "stops": 39,
+          "losses": 46,
+          "stop_pct": 39.8,
+          "net": -51.144,
+          "mean": -0.522,
+          "winners": 52,
+          "tp1": 49,
+          "tp2": 19
+        },
+        "2026-07": {
+          "trades": 19,
+          "stops": 14,
+          "losses": 15,
+          "stop_pct": 73.7,
+          "net": -74.254,
+          "mean": -3.908,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 15,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 46.7,
+          "net": -16.134,
+          "mean": -1.076,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 11,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 36.4,
+          "net": 3.48,
+          "mean": 0.316,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 26,
+          "stops": 6,
+          "losses": 9,
+          "stop_pct": 23.1,
+          "net": 24.717,
+          "mean": 0.951,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 27,
+          "stops": 8,
+          "losses": 10,
+          "stop_pct": 29.6,
+          "net": 11.047,
+          "mean": 0.409,
+          "winners": 17,
+          "tp1": 16,
+          "tp2": 7
+        }
+      },
+      "London": {
+        "all": {
+          "trades": 74,
+          "stops": 27,
+          "losses": 32,
+          "stop_pct": 36.5,
+          "net": -16.396,
+          "mean": -0.222,
+          "winners": 42,
+          "tp1": 40,
+          "tp2": 16
+        },
+        "2026-07": {
+          "trades": 15,
+          "stops": 10,
+          "losses": 11,
+          "stop_pct": 66.7,
+          "net": -50.348,
+          "mean": -3.357,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 11,
+          "stops": 6,
+          "losses": 6,
+          "stop_pct": 54.5,
+          "net": -17.024,
+          "mean": -1.548,
+          "winners": 5,
+          "tp1": 5,
+          "tp2": 2
+        },
+        "2026-09": {
+          "trades": 9,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 22.2,
+          "net": 15.536,
+          "mean": 1.726,
+          "winners": 7,
+          "tp1": 7,
+          "tp2": 3
+        },
+        "2026-10": {
+          "trades": 17,
+          "stops": 2,
+          "losses": 4,
+          "stop_pct": 11.8,
+          "net": 35.335,
+          "mean": 2.079,
+          "winners": 13,
+          "tp1": 13,
+          "tp2": 5
+        },
+        "2026-11": {
+          "trades": 22,
+          "stops": 7,
+          "losses": 9,
+          "stop_pct": 31.8,
+          "net": 0.105,
+          "mean": 0.005,
+          "winners": 13,
+          "tp1": 12,
+          "tp2": 5
+        }
+      },
+      "Overlap": {
+        "all": {
+          "trades": 24,
+          "stops": 12,
+          "losses": 14,
+          "stop_pct": 50.0,
+          "net": -34.749,
+          "mean": -1.448,
+          "winners": 10,
+          "tp1": 9,
+          "tp2": 3
+        },
+        "2026-07": {
+          "trades": 4,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 100.0,
+          "net": -23.906,
+          "mean": -5.976,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 4,
+          "stops": 1,
+          "losses": 2,
+          "stop_pct": 25.0,
+          "net": 0.89,
+          "mean": 0.222,
+          "winners": 2,
+          "tp1": 2,
+          "tp2": 1
+        },
+        "2026-09": {
+          "trades": 2,
+          "stops": 2,
+          "losses": 2,
+          "stop_pct": 100.0,
+          "net": -12.056,
+          "mean": -6.028,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-10": {
+          "trades": 9,
+          "stops": 4,
+          "losses": 5,
+          "stop_pct": 44.4,
+          "net": -10.619,
+          "mean": -1.18,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 0
+        },
+        "2026-11": {
+          "trades": 5,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 20.0,
+          "net": 10.942,
+          "mean": 2.188,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 2
+        }
+      },
+      "Long": {
+        "all": {
+          "trades": 52,
+          "stops": 21,
+          "losses": 24,
+          "stop_pct": 40.4,
+          "net": -27.866,
+          "mean": -0.536,
+          "winners": 28,
+          "tp1": 26,
+          "tp2": 10
+        },
+        "2026-07": {
+          "trades": 7,
+          "stops": 7,
+          "losses": 7,
+          "stop_pct": 100.0,
+          "net": -41.705,
+          "mean": -5.958,
+          "winners": 0,
+          "tp1": 0,
+          "tp2": 0
+        },
+        "2026-08": {
+          "trades": 8,
+          "stops": 4,
+          "losses": 4,
+          "stop_pct": 50.0,
+          "net": -4.968,
+          "mean": -0.621,
+          "winners": 4,
+          "tp1": 4,
+          "tp2": 3
+        },
+        "2026-09": {
+          "trades": 7,
+          "stops": 1,
+          "losses": 1,
+          "stop_pct": 14.3,
+          "net": 16.068,
+          "mean": 2.295,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-10": {
+          "trades": 12,
+          "stops": 3,
+          "losses": 5,
+          "stop_pct": 25.0,
+          "net": 3.199,
+          "mean": 0.267,
+          "winners": 7,
+          "tp1": 6,
+          "tp2": 2
+        },
+        "2026-11": {
+          "trades": 18,
+          "stops": 6,
+          "losses": 7,
+          "stop_pct": 33.3,
+          "net": -0.46,
+          "mean": -0.026,
+          "winners": 11,
+          "tp1": 10,
+          "tp2": 3
+        }
+      },
+      "Short": {
+        "all": {
+          "trades": 46,
+          "stops": 18,
+          "losses": 22,
+          "stop_pct": 39.1,
+          "net": -23.278,
+          "mean": -0.506,
+          "winners": 24,
+          "tp1": 23,
+          "tp2": 9
+        },
+        "2026-07": {
+          "trades": 12,
+          "stops": 7,
+          "losses": 8,
+          "stop_pct": 58.3,
+          "net": -32.549,
+          "mean": -2.712,
+          "winners": 4,
+          "tp1": 3,
+          "tp2": 1
+        },
+        "2026-08": {
+          "trades": 7,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 42.9,
+          "net": -11.166,
+          "mean": -1.595,
+          "winners": 3,
+          "tp1": 3,
+          "tp2": 0
+        },
+        "2026-09": {
+          "trades": 4,
+          "stops": 3,
+          "losses": 3,
+          "stop_pct": 75.0,
+          "net": -12.588,
+          "mean": -3.147,
+          "winners": 1,
+          "tp1": 1,
+          "tp2": 1
+        },
+        "2026-10": {
+          "trades": 14,
+          "stops": 3,
+          "losses": 4,
+          "stop_pct": 21.4,
+          "net": 21.518,
+          "mean": 1.537,
+          "winners": 10,
+          "tp1": 10,
+          "tp2": 3
+        },
+        "2026-11": {
+          "trades": 9,
+          "stops": 2,
+          "losses": 3,
+          "stop_pct": 22.2,
+          "net": 11.507,
+          "mean": 1.279,
+          "winners": 6,
+          "tp1": 6,
+          "tp2": 4
+        }
+      }
+    },
+    "exits": {
+      "ctc": {
+        "trades": 23,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 64.723,
+        "mean": 2.814,
+        "winners": 23,
+        "tp1": 23,
+        "tp2": 0
+      },
+      "stop": {
+        "trades": 39,
+        "stops": 39,
+        "losses": 39,
+        "stop_pct": 100.0,
+        "net": -233.284,
+        "mean": -5.982,
+        "winners": 0,
+        "tp1": 0,
+        "tp2": 0
+      },
+      "timeout": {
+        "trades": 17,
+        "stops": 0,
+        "losses": 7,
+        "stop_pct": 0.0,
+        "net": 12.343,
+        "mean": 0.726,
+        "winners": 10,
+        "tp1": 7,
+        "tp2": 0
+      },
+      "tp2": {
+        "trades": 19,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 105.074,
+        "mean": 5.53,
+        "winners": 19,
+        "tp1": 19,
+        "tp2": 19
+      }
+    }
+  },
+  "limitations": [
+    "July locked before examining outcomes; earlier transfer not forward validation. No thresholds selected or changed.",
+    "Independent opportunity outcomes can overlap; only actual/control schedule totals are realizable under the replay assumptions.",
+    "Binance raw prints, Delta fee assumption 1.18 bps/side; no spread, slippage, queue, funding, latency or impact beyond modeled stop crossing.",
+    "Regime splits are descriptive, not causal evidence; missing warmup values are not imputed."
+  ]
+}
