@@ -155,6 +155,10 @@ class Inspector:
         if e != row["evidence"] or ref != row["reference"]:
             raise ValueError("selected candidate evidence or outcome differs from report")
         frames, resolution, gap = replay_frames(tape, c, ref, bad, end, cfg)
+        # Pure, independent counterfactuals; original reference remains unchanged.
+        from binance_exit_research import EXITS, RULES, alternative, post_stop
+        alternatives = {mode:alternative(tape,bars,bad,c,ref,cfg,mode) for mode in EXITS}
+        post = post_stop(tape,bad,c,ref,cfg,include_frames=True)
         context = [dict(ts=b.ts*1000, open=b.open, high=b.high, low=b.low, close=b.close,
                         unreconciled=b.ts*1000 in bad) for b in bars if trigger-30*60000 <= b.ts*1000 < trigger]
         setup = c["setup"]; bull = c["side"] == "BUY"
@@ -166,7 +170,8 @@ class Inspector:
                     context=context, frames=frames, resolution_ms=resolution, gap_ms=gap,
                     end_ms=min(end, ref.get("exit_ms", trigger+cfg["horizon_minutes"]*60000)),
                     stop_extreme=extreme, verification="Source hashes, reconciliation, candidate generation and selected evidence/outcome reproduced",
-                    tape_kind=d["tape_kind"], execution_enabled=False)
+                    tape_kind=d["tape_kind"], exit_alternatives=alternatives,
+                    exit_rules=RULES, post_stop=post, execution_enabled=False)
 
 
 def handler(inspector):

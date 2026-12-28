@@ -60,3 +60,9 @@ cumulative percentage bands, not price-level L2. Cost is modeled; funding, actua
 slippage and queue priority are absent. No ML training, optimization, policy promotion,
 or trading authorization occurs. Use separate development and untouched holdout samples
 before any rule change. A five-day positive result does not establish live profitability.
+
+## Exit research extension
+
+The inspector also supports verified post-stop continuation and independent
+exit-policy comparisons. For the full month with rescheduled admissions and
+matched original-entry comparisons, see [Binance adaptive exit research](BINANCE_EXIT_RESEARCH.md).
