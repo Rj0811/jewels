@@ -1,0 +1,29 @@
+name: JEWEL transfer London concepts to V2
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v2-transfer]
+    paths: ['research/jewel_five/v2_transfer/**', '.github/workflows/jewel-five-v2-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-11', '2026-10']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v2_transfer -p 'test_*.py'
+      - run: python research/jewel_five/direct_audit/download_inputs.py --out binance-data --month ${{ matrix.month }}
+      - run: python research/jewel_five/v2_transfer/run.py --data binance-data --month ${{ matrix.month }} --out jewel-transfer-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-transfer-${{ matrix.month }}
+          path: jewel-transfer-results/
