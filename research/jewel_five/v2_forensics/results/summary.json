@@ -1,0 +1,834 @@
+{
+  "overall": {
+    "trades": 113,
+    "stops": 45,
+    "losses": 53,
+    "stop_pct": 39.8,
+    "net": -66.874,
+    "mean": -0.592
+  },
+  "winners": 60,
+  "stop_medians": {
+    "sweep_age": 7.0,
+    "sweep_depth": 0.28,
+    "entry_distance": 3.92,
+    "body_atr": 1.177,
+    "atr_prior": 1.298,
+    "flow": 0.187,
+    "room60": 7.54,
+    "m15_bias": -7.988,
+    "hour_bias": -3.96
+  },
+  "winner_medians": {
+    "sweep_age": 7.0,
+    "sweep_depth": 0.23,
+    "entry_distance": 3.615,
+    "body_atr": 1.189,
+    "atr_prior": 1.327,
+    "flow": 0.129,
+    "room60": 9.435,
+    "m15_bias": -5.504,
+    "hour_bias": -2.659
+  },
+  "exit_reasons": {
+    "ctc": {
+      "trades": 30,
+      "stops": 0,
+      "losses": 0,
+      "stop_pct": 0.0,
+      "net": 84.666,
+      "mean": 2.822
+    },
+    "stop": {
+      "trades": 45,
+      "stops": 45,
+      "losses": 45,
+      "stop_pct": 100.0,
+      "net": -268.832,
+      "mean": -5.974
+    },
+    "timeout": {
+      "trades": 21,
+      "stops": 0,
+      "losses": 8,
+      "stop_pct": 0.0,
+      "net": 22.944,
+      "mean": 1.093
+    },
+    "tp2": {
+      "trades": 17,
+      "stops": 0,
+      "losses": 0,
+      "stop_pct": 0.0,
+      "net": 94.348,
+      "mean": 5.55
+    }
+  },
+  "negative_timeouts": {
+    "trades": 8,
+    "stops": 0,
+    "losses": 8,
+    "stop_pct": 0.0,
+    "net": -24.809,
+    "mean": -3.101
+  },
+  "path": {
+    "all": {
+      "stops": 45,
+      "mfe_ge1": 22,
+      "mfe_ge2": 13,
+      "mfe_ge3": 7,
+      "mfe_ge4": 1,
+      "stop_within_5min": 4,
+      "anchor_breached_at_stop": 45,
+      "recovered_entry": 21,
+      "recovered_tp1": 6,
+      "median_mfe": 0.99,
+      "median_horizon_mae": 8.65
+    },
+    "2026-09": {
+      "stops": 13,
+      "mfe_ge1": 8,
+      "mfe_ge2": 4,
+      "mfe_ge3": 1,
+      "mfe_ge4": 0,
+      "stop_within_5min": 0,
+      "anchor_breached_at_stop": 13,
+      "recovered_entry": 4,
+      "recovered_tp1": 0,
+      "median_mfe": 1.32,
+      "median_horizon_mae": 10.3
+    },
+    "2026-10": {
+      "stops": 20,
+      "mfe_ge1": 8,
+      "mfe_ge2": 6,
+      "mfe_ge3": 4,
+      "mfe_ge4": 1,
+      "stop_within_5min": 2,
+      "anchor_breached_at_stop": 20,
+      "recovered_entry": 11,
+      "recovered_tp1": 2,
+      "median_mfe": 0.64,
+      "median_horizon_mae": 8.36
+    },
+    "2026-11": {
+      "stops": 12,
+      "mfe_ge1": 6,
+      "mfe_ge2": 3,
+      "mfe_ge3": 2,
+      "mfe_ge4": 0,
+      "stop_within_5min": 2,
+      "anchor_breached_at_stop": 12,
+      "recovered_entry": 6,
+      "recovered_tp1": 4,
+      "median_mfe": 1.11,
+      "median_horizon_mae": 10.89
+    }
+  },
+  "groups": {
+    "M15 aligned": {
+      "all": {
+        "trades": 38,
+        "stops": 14,
+        "losses": 19,
+        "stop_pct": 36.8,
+        "net": -20.394,
+        "mean": -0.537
+      },
+      "2026-09": {
+        "trades": 10,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 50.0,
+        "net": -10.928,
+        "mean": -1.093
+      },
+      "2026-10": {
+        "trades": 14,
+        "stops": 3,
+        "losses": 6,
+        "stop_pct": 21.4,
+        "net": 14.924,
+        "mean": 1.066
+      },
+      "2026-11": {
+        "trades": 14,
+        "stops": 6,
+        "losses": 8,
+        "stop_pct": 42.9,
+        "net": -24.391,
+        "mean": -1.742
+      }
+    },
+    "M15 opposed": {
+      "all": {
+        "trades": 74,
+        "stops": 31,
+        "losses": 34,
+        "stop_pct": 41.9,
+        "net": -49.291,
+        "mean": -0.666
+      },
+      "2026-09": {
+        "trades": 14,
+        "stops": 8,
+        "losses": 8,
+        "stop_pct": 57.1,
+        "net": -31.316,
+        "mean": -2.237
+      },
+      "2026-10": {
+        "trades": 35,
+        "stops": 17,
+        "losses": 20,
+        "stop_pct": 48.6,
+        "net": -58.696,
+        "mean": -1.677
+      },
+      "2026-11": {
+        "trades": 25,
+        "stops": 6,
+        "losses": 6,
+        "stop_pct": 24.0,
+        "net": 40.72,
+        "mean": 1.629
+      }
+    },
+    "H1 aligned": {
+      "all": {
+        "trades": 43,
+        "stops": 15,
+        "losses": 20,
+        "stop_pct": 34.9,
+        "net": -17.985,
+        "mean": -0.418
+      },
+      "2026-09": {
+        "trades": 11,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 45.5,
+        "net": -8.161,
+        "mean": -0.742
+      },
+      "2026-10": {
+        "trades": 17,
+        "stops": 4,
+        "losses": 7,
+        "stop_pct": 23.5,
+        "net": 14.58,
+        "mean": 0.858
+      },
+      "2026-11": {
+        "trades": 15,
+        "stops": 6,
+        "losses": 8,
+        "stop_pct": 40.0,
+        "net": -24.404,
+        "mean": -1.627
+      }
+    },
+    "H1 opposed": {
+      "all": {
+        "trades": 70,
+        "stops": 30,
+        "losses": 33,
+        "stop_pct": 42.9,
+        "net": -48.889,
+        "mean": -0.698
+      },
+      "2026-09": {
+        "trades": 13,
+        "stops": 8,
+        "losses": 8,
+        "stop_pct": 61.5,
+        "net": -34.083,
+        "mean": -2.622
+      },
+      "2026-10": {
+        "trades": 33,
+        "stops": 16,
+        "losses": 19,
+        "stop_pct": 48.5,
+        "net": -55.54,
+        "mean": -1.683
+      },
+      "2026-11": {
+        "trades": 24,
+        "stops": 6,
+        "losses": 6,
+        "stop_pct": 25.0,
+        "net": 40.733,
+        "mean": 1.697
+      }
+    },
+    "Sweep age <=5": {
+      "all": {
+        "trades": 42,
+        "stops": 21,
+        "losses": 22,
+        "stop_pct": 50.0,
+        "net": -42.292,
+        "mean": -1.007
+      },
+      "2026-09": {
+        "trades": 7,
+        "stops": 4,
+        "losses": 4,
+        "stop_pct": 57.1,
+        "net": -10.313,
+        "mean": -1.473
+      },
+      "2026-10": {
+        "trades": 21,
+        "stops": 10,
+        "losses": 11,
+        "stop_pct": 47.6,
+        "net": -15.017,
+        "mean": -0.715
+      },
+      "2026-11": {
+        "trades": 14,
+        "stops": 7,
+        "losses": 7,
+        "stop_pct": 50.0,
+        "net": -16.962,
+        "mean": -1.212
+      }
+    },
+    "Sweep age >5": {
+      "all": {
+        "trades": 71,
+        "stops": 24,
+        "losses": 31,
+        "stop_pct": 33.8,
+        "net": -24.582,
+        "mean": -0.346
+      },
+      "2026-09": {
+        "trades": 17,
+        "stops": 9,
+        "losses": 9,
+        "stop_pct": 52.9,
+        "net": -31.931,
+        "mean": -1.878
+      },
+      "2026-10": {
+        "trades": 29,
+        "stops": 10,
+        "losses": 15,
+        "stop_pct": 34.5,
+        "net": -25.942,
+        "mean": -0.895
+      },
+      "2026-11": {
+        "trades": 25,
+        "stops": 5,
+        "losses": 7,
+        "stop_pct": 20.0,
+        "net": 33.291,
+        "mean": 1.332
+      }
+    },
+    "Sweep depth >=1": {
+      "all": {
+        "trades": 5,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 100.0,
+        "net": -29.835,
+        "mean": -5.967
+      },
+      "2026-09": {
+        "trades": 1,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 100.0,
+        "net": -5.992,
+        "mean": -5.992
+      },
+      "2026-10": {
+        "trades": 2,
+        "stops": 2,
+        "losses": 2,
+        "stop_pct": 100.0,
+        "net": -11.947,
+        "mean": -5.974
+      },
+      "2026-11": {
+        "trades": 2,
+        "stops": 2,
+        "losses": 2,
+        "stop_pct": 100.0,
+        "net": -11.895,
+        "mean": -5.948
+      }
+    },
+    "Sweep depth <1": {
+      "all": {
+        "trades": 108,
+        "stops": 40,
+        "losses": 48,
+        "stop_pct": 37.0,
+        "net": -37.039,
+        "mean": -0.343
+      },
+      "2026-09": {
+        "trades": 23,
+        "stops": 12,
+        "losses": 12,
+        "stop_pct": 52.2,
+        "net": -36.251,
+        "mean": -1.576
+      },
+      "2026-10": {
+        "trades": 48,
+        "stops": 18,
+        "losses": 24,
+        "stop_pct": 37.5,
+        "net": -29.012,
+        "mean": -0.604
+      },
+      "2026-11": {
+        "trades": 37,
+        "stops": 10,
+        "losses": 12,
+        "stop_pct": 27.0,
+        "net": 28.224,
+        "mean": 0.763
+      }
+    },
+    "Displacement >2 ATR": {
+      "all": {
+        "trades": 10,
+        "stops": 6,
+        "losses": 7,
+        "stop_pct": 60.0,
+        "net": -31.366,
+        "mean": -3.137
+      },
+      "2026-09": {
+        "trades": 1,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": 0.0,
+        "net": 2.792,
+        "mean": 2.792
+      },
+      "2026-10": {
+        "trades": 3,
+        "stops": 3,
+        "losses": 3,
+        "stop_pct": 100.0,
+        "net": -17.955,
+        "mean": -5.985
+      },
+      "2026-11": {
+        "trades": 6,
+        "stops": 3,
+        "losses": 4,
+        "stop_pct": 50.0,
+        "net": -16.203,
+        "mean": -2.701
+      }
+    },
+    "Displacement <=2 ATR": {
+      "all": {
+        "trades": 103,
+        "stops": 39,
+        "losses": 46,
+        "stop_pct": 37.9,
+        "net": -35.508,
+        "mean": -0.345
+      },
+      "2026-09": {
+        "trades": 23,
+        "stops": 13,
+        "losses": 13,
+        "stop_pct": 56.5,
+        "net": -45.036,
+        "mean": -1.958
+      },
+      "2026-10": {
+        "trades": 47,
+        "stops": 17,
+        "losses": 23,
+        "stop_pct": 36.2,
+        "net": -23.005,
+        "mean": -0.489
+      },
+      "2026-11": {
+        "trades": 33,
+        "stops": 9,
+        "losses": 10,
+        "stop_pct": 27.3,
+        "net": 32.532,
+        "mean": 0.986
+      }
+    },
+    "Opposing level within 5": {
+      "all": {
+        "trades": 13,
+        "stops": 3,
+        "losses": 6,
+        "stop_pct": 23.1,
+        "net": 5.09,
+        "mean": 0.392
+      },
+      "2026-09": {
+        "trades": 2,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 50.0,
+        "net": -0.533,
+        "mean": -0.267
+      },
+      "2026-10": {
+        "trades": 6,
+        "stops": 1,
+        "losses": 3,
+        "stop_pct": 16.7,
+        "net": 2.998,
+        "mean": 0.5
+      },
+      "2026-11": {
+        "trades": 5,
+        "stops": 1,
+        "losses": 2,
+        "stop_pct": 20.0,
+        "net": 2.625,
+        "mean": 0.525
+      }
+    },
+    "No nearby opposing level": {
+      "all": {
+        "trades": 100,
+        "stops": 42,
+        "losses": 47,
+        "stop_pct": 42.0,
+        "net": -71.964,
+        "mean": -0.72
+      },
+      "2026-09": {
+        "trades": 22,
+        "stops": 12,
+        "losses": 12,
+        "stop_pct": 54.5,
+        "net": -41.71,
+        "mean": -1.896
+      },
+      "2026-10": {
+        "trades": 44,
+        "stops": 19,
+        "losses": 23,
+        "stop_pct": 43.2,
+        "net": -43.958,
+        "mean": -0.999
+      },
+      "2026-11": {
+        "trades": 34,
+        "stops": 11,
+        "losses": 12,
+        "stop_pct": 32.4,
+        "net": 13.704,
+        "mean": 0.403
+      }
+    },
+    "ATR >2.5": {
+      "all": {
+        "trades": 2,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 50.0,
+        "net": -2.999,
+        "mean": -1.499
+      },
+      "2026-09": {
+        "trades": 0,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": null,
+        "net": 0.0,
+        "mean": null
+      },
+      "2026-10": {
+        "trades": 0,
+        "stops": 0,
+        "losses": 0,
+        "stop_pct": null,
+        "net": 0.0,
+        "mean": null
+      },
+      "2026-11": {
+        "trades": 2,
+        "stops": 1,
+        "losses": 1,
+        "stop_pct": 50.0,
+        "net": -2.999,
+        "mean": -1.499
+      }
+    },
+    "ATR <=2.5": {
+      "all": {
+        "trades": 111,
+        "stops": 44,
+        "losses": 52,
+        "stop_pct": 39.6,
+        "net": -63.875,
+        "mean": -0.575
+      },
+      "2026-09": {
+        "trades": 24,
+        "stops": 13,
+        "losses": 13,
+        "stop_pct": 54.2,
+        "net": -42.244,
+        "mean": -1.76
+      },
+      "2026-10": {
+        "trades": 50,
+        "stops": 20,
+        "losses": 26,
+        "stop_pct": 40.0,
+        "net": -40.96,
+        "mean": -0.819
+      },
+      "2026-11": {
+        "trades": 37,
+        "stops": 11,
+        "losses": 13,
+        "stop_pct": 29.7,
+        "net": 19.328,
+        "mean": 0.522
+      }
+    },
+    "Directional taker ratio >58%": {
+      "all": {
+        "trades": 54,
+        "stops": 28,
+        "losses": 31,
+        "stop_pct": 51.9,
+        "net": -91.328,
+        "mean": -1.691
+      },
+      "2026-09": {
+        "trades": 13,
+        "stops": 9,
+        "losses": 9,
+        "stop_pct": 69.2,
+        "net": -45.723,
+        "mean": -3.517
+      },
+      "2026-10": {
+        "trades": 27,
+        "stops": 14,
+        "losses": 17,
+        "stop_pct": 51.9,
+        "net": -50.468,
+        "mean": -1.869
+      },
+      "2026-11": {
+        "trades": 14,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 35.7,
+        "net": 4.863,
+        "mean": 0.347
+      }
+    },
+    "Directional taker ratio <=58%": {
+      "all": {
+        "trades": 59,
+        "stops": 17,
+        "losses": 22,
+        "stop_pct": 28.8,
+        "net": 24.454,
+        "mean": 0.414
+      },
+      "2026-09": {
+        "trades": 11,
+        "stops": 4,
+        "losses": 4,
+        "stop_pct": 36.4,
+        "net": 3.48,
+        "mean": 0.316
+      },
+      "2026-10": {
+        "trades": 23,
+        "stops": 6,
+        "losses": 9,
+        "stop_pct": 26.1,
+        "net": 9.509,
+        "mean": 0.413
+      },
+      "2026-11": {
+        "trades": 25,
+        "stops": 7,
+        "losses": 9,
+        "stop_pct": 28.0,
+        "net": 11.466,
+        "mean": 0.459
+      }
+    },
+    "London": {
+      "all": {
+        "trades": 81,
+        "stops": 29,
+        "losses": 35,
+        "stop_pct": 35.8,
+        "net": -22.517,
+        "mean": -0.278
+      },
+      "2026-09": {
+        "trades": 20,
+        "stops": 10,
+        "losses": 10,
+        "stop_pct": 50.0,
+        "net": -27.004,
+        "mean": -1.35
+      },
+      "2026-10": {
+        "trades": 31,
+        "stops": 10,
+        "losses": 14,
+        "stop_pct": 32.3,
+        "net": -4.233,
+        "mean": -0.137
+      },
+      "2026-11": {
+        "trades": 30,
+        "stops": 9,
+        "losses": 11,
+        "stop_pct": 30.0,
+        "net": 8.72,
+        "mean": 0.291
+      }
+    },
+    "Overlap": {
+      "all": {
+        "trades": 32,
+        "stops": 16,
+        "losses": 18,
+        "stop_pct": 50.0,
+        "net": -44.357,
+        "mean": -1.386
+      },
+      "2026-09": {
+        "trades": 4,
+        "stops": 3,
+        "losses": 3,
+        "stop_pct": 75.0,
+        "net": -15.239,
+        "mean": -3.81
+      },
+      "2026-10": {
+        "trades": 19,
+        "stops": 10,
+        "losses": 12,
+        "stop_pct": 52.6,
+        "net": -36.727,
+        "mean": -1.933
+      },
+      "2026-11": {
+        "trades": 9,
+        "stops": 3,
+        "losses": 3,
+        "stop_pct": 33.3,
+        "net": 7.609,
+        "mean": 0.845
+      }
+    },
+    "Long": {
+      "all": {
+        "trades": 65,
+        "stops": 27,
+        "losses": 32,
+        "stop_pct": 41.5,
+        "net": -63.86,
+        "mean": -0.982
+      },
+      "2026-09": {
+        "trades": 17,
+        "stops": 8,
+        "losses": 8,
+        "stop_pct": 47.1,
+        "net": -20.383,
+        "mean": -1.199
+      },
+      "2026-10": {
+        "trades": 24,
+        "stops": 12,
+        "losses": 16,
+        "stop_pct": 50.0,
+        "net": -52.829,
+        "mean": -2.201
+      },
+      "2026-11": {
+        "trades": 24,
+        "stops": 7,
+        "losses": 8,
+        "stop_pct": 29.2,
+        "net": 9.352,
+        "mean": 0.39
+      }
+    },
+    "Short": {
+      "all": {
+        "trades": 48,
+        "stops": 18,
+        "losses": 21,
+        "stop_pct": 37.5,
+        "net": -3.014,
+        "mean": -0.063
+      },
+      "2026-09": {
+        "trades": 7,
+        "stops": 5,
+        "losses": 5,
+        "stop_pct": 71.4,
+        "net": -21.86,
+        "mean": -3.123
+      },
+      "2026-10": {
+        "trades": 26,
+        "stops": 8,
+        "losses": 10,
+        "stop_pct": 30.8,
+        "net": 11.869,
+        "mean": 0.457
+      },
+      "2026-11": {
+        "trades": 15,
+        "stops": 5,
+        "losses": 6,
+        "stop_pct": 33.3,
+        "net": 6.977,
+        "mean": 0.465
+      }
+    }
+  },
+  "limits": [
+    "All months already examined; retrospective, no selection or strategy promotion.",
+    "Groups are observed trades, not a filtered schedule replay; skipping trades can change subsequent entries.",
+    "Raw after-stop path to original 60-minute horizon, not achievable returns or justification to widen stops.",
+    "Binance prints, Delta fee assumption 1.18 bps/side; execution, funding, spread and impact not modeled."
+  ],
+  "coverage": {
+    "2026-09": {
+      "raw_trades": 1207792,
+      "covered_minutes": 1348,
+      "required_minutes": 1348
+    },
+    "2026-10": {
+      "raw_trades": 2584828,
+      "covered_minutes": 3045,
+      "required_minutes": 3045
+    },
+    "2026-11": {
+      "raw_trades": 2557978,
+      "covered_minutes": 2418,
+      "required_minutes": 2418
+    }
+  }
+}
