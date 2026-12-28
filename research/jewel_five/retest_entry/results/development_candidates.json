@@ -1,0 +1,498 @@
+[
+  {
+    "config": {
+      "max_distance": 4.0,
+      "wait_bars": 5,
+      "stop": "fixed5",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 66,
+      "gross_points": 35.08,
+      "net_points": -71.097,
+      "mean_net": -1.0772,
+      "profit_factor": 0.615,
+      "win_rate": 54.55,
+      "targets": 32,
+      "tp2": 0,
+      "drawdown": 87.225,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "expired": 94,
+      "direct": 60,
+      "blocked_position": 68,
+      "blocked_pending": 52,
+      "invalid_anchor": 2,
+      "retest": 6,
+      "anchor_invalidated": 6
+    },
+    "validation": {
+      "trades": 22,
+      "gross_points": 54.97,
+      "net_points": 21.602,
+      "mean_net": 0.9819,
+      "profit_factor": 1.635,
+      "win_rate": 72.73,
+      "targets": 16,
+      "tp2": 0,
+      "drawdown": 13.458,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 18,
+      "blocked_position": 18,
+      "expired": 60,
+      "blocked_pending": 34,
+      "retest": 4,
+      "anchor_invalidated": 5,
+      "invalid_anchor": 1
+    }
+  },
+  {
+    "config": {
+      "max_distance": 4.0,
+      "wait_bars": 5,
+      "stop": "structural",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 74,
+      "gross_points": -12.358,
+      "net_points": -131.337,
+      "mean_net": -1.7748,
+      "profit_factor": 0.398,
+      "win_rate": 35.14,
+      "targets": 25,
+      "tp2": 0,
+      "drawdown": 134.774,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "expired": 99,
+      "direct": 65,
+      "blocked_position": 49,
+      "blocked_pending": 57,
+      "invalid_anchor": 2,
+      "retest": 9,
+      "anchor_invalidated": 7
+    },
+    "validation": {
+      "trades": 23,
+      "gross_points": 55.909,
+      "net_points": 21.046,
+      "mean_net": 0.915,
+      "profit_factor": 1.609,
+      "win_rate": 69.57,
+      "targets": 16,
+      "tp2": 0,
+      "drawdown": 15.564,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 17,
+      "blocked_position": 17,
+      "expired": 60,
+      "retest": 6,
+      "blocked_pending": 34,
+      "anchor_invalidated": 5,
+      "invalid_anchor": 1
+    }
+  },
+  {
+    "config": {
+      "max_distance": 4.0,
+      "wait_bars": 10,
+      "stop": "fixed5",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 72,
+      "gross_points": 59.55,
+      "net_points": -56.347,
+      "mean_net": -0.7826,
+      "profit_factor": 0.703,
+      "win_rate": 56.94,
+      "targets": 38,
+      "tp2": 0,
+      "drawdown": 75.596,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "expired": 72,
+      "direct": 60,
+      "blocked_position": 70,
+      "blocked_pending": 58,
+      "invalid_anchor": 2,
+      "retest": 12,
+      "anchor_invalidated": 14
+    },
+    "validation": {
+      "trades": 25,
+      "gross_points": 65.96,
+      "net_points": 27.997,
+      "mean_net": 1.1199,
+      "profit_factor": 1.809,
+      "win_rate": 72.0,
+      "targets": 18,
+      "tp2": 0,
+      "drawdown": 10.502,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 17,
+      "blocked_position": 24,
+      "expired": 42,
+      "blocked_pending": 37,
+      "anchor_invalidated": 11,
+      "retest": 8,
+      "invalid_anchor": 1
+    }
+  },
+  {
+    "config": {
+      "max_distance": 4.0,
+      "wait_bars": 10,
+      "stop": "structural",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 82,
+      "gross_points": 24.505,
+      "net_points": -107.309,
+      "mean_net": -1.3086,
+      "profit_factor": 0.508,
+      "win_rate": 40.24,
+      "targets": 32,
+      "tp2": 0,
+      "drawdown": 111.865,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "expired": 72,
+      "direct": 65,
+      "blocked_position": 57,
+      "blocked_pending": 60,
+      "retest": 17,
+      "invalid_anchor": 2,
+      "anchor_invalidated": 15
+    },
+    "validation": {
+      "trades": 27,
+      "gross_points": 60.944,
+      "net_points": 19.979,
+      "mean_net": 0.74,
+      "profit_factor": 1.469,
+      "win_rate": 66.67,
+      "targets": 18,
+      "tp2": 0,
+      "drawdown": 14.24,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 17,
+      "blocked_position": 19,
+      "expired": 42,
+      "retest": 10,
+      "blocked_pending": 39,
+      "anchor_invalidated": 12,
+      "invalid_anchor": 1
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 5,
+      "stop": "fixed5",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 94,
+      "gross_points": 66.95,
+      "net_points": -83.983,
+      "mean_net": -0.8934,
+      "profit_factor": 0.668,
+      "win_rate": 56.38,
+      "targets": 48,
+      "tp2": 0,
+      "drawdown": 111.277,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "direct": 82,
+      "blocked_position": 95,
+      "expired": 59,
+      "invalid_anchor": 2,
+      "retest": 12,
+      "blocked_pending": 34,
+      "anchor_invalidated": 4
+    },
+    "validation": {
+      "trades": 32,
+      "gross_points": 35.22,
+      "net_points": -13.514,
+      "mean_net": -0.4223,
+      "profit_factor": 0.83,
+      "win_rate": 59.38,
+      "targets": 19,
+      "tp2": 0,
+      "drawdown": 27.414,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 29,
+      "blocked_position": 27,
+      "expired": 48,
+      "blocked_pending": 29,
+      "retest": 3,
+      "invalid_anchor": 1,
+      "anchor_invalidated": 3
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 5,
+      "stop": "structural",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 97,
+      "gross_points": 22.59,
+      "net_points": -133.262,
+      "mean_net": -1.3738,
+      "profit_factor": 0.504,
+      "win_rate": 43.3,
+      "targets": 39,
+      "tp2": 0,
+      "drawdown": 140.135,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "direct": 85,
+      "blocked_position": 76,
+      "expired": 70,
+      "invalid_anchor": 2,
+      "retest": 12,
+      "blocked_pending": 39,
+      "anchor_invalidated": 4
+    },
+    "validation": {
+      "trades": 33,
+      "gross_points": 37.426,
+      "net_points": -12.802,
+      "mean_net": -0.3879,
+      "profit_factor": 0.838,
+      "win_rate": 57.58,
+      "targets": 19,
+      "tp2": 0,
+      "drawdown": 26.7,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 28,
+      "blocked_position": 26,
+      "expired": 48,
+      "retest": 5,
+      "blocked_pending": 29,
+      "invalid_anchor": 1,
+      "anchor_invalidated": 3
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 10,
+      "stop": "fixed5",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 101,
+      "gross_points": 73.58,
+      "net_points": -88.692,
+      "mean_net": -0.8781,
+      "profit_factor": 0.673,
+      "win_rate": 56.44,
+      "targets": 52,
+      "tp2": 0,
+      "drawdown": 115.986,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "direct": 82,
+      "blocked_position": 96,
+      "expired": 45,
+      "invalid_anchor": 2,
+      "retest": 19,
+      "blocked_pending": 37,
+      "anchor_invalidated": 7
+    },
+    "validation": {
+      "trades": 34,
+      "gross_points": 35.22,
+      "net_points": -16.487,
+      "mean_net": -0.4849,
+      "profit_factor": 0.808,
+      "win_rate": 58.82,
+      "targets": 20,
+      "tp2": 0,
+      "drawdown": 30.387,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 28,
+      "blocked_position": 29,
+      "expired": 35,
+      "blocked_pending": 33,
+      "retest": 6,
+      "invalid_anchor": 1,
+      "anchor_invalidated": 8
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 10,
+      "stop": "structural",
+      "allow_direct": true
+    },
+    "discovery": {
+      "trades": 106,
+      "gross_points": 40.173,
+      "net_points": -130.201,
+      "mean_net": -1.2283,
+      "profit_factor": 0.545,
+      "win_rate": 45.28,
+      "targets": 45,
+      "tp2": 0,
+      "drawdown": 137.074,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "direct": 85,
+      "blocked_position": 77,
+      "expired": 50,
+      "invalid_anchor": 2,
+      "retest": 21,
+      "blocked_pending": 45,
+      "anchor_invalidated": 8
+    },
+    "validation": {
+      "trades": 36,
+      "gross_points": 33.449,
+      "net_points": -21.246,
+      "mean_net": -0.5902,
+      "profit_factor": 0.766,
+      "win_rate": 55.56,
+      "targets": 20,
+      "tp2": 0,
+      "drawdown": 35.144,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "direct": 27,
+      "blocked_position": 28,
+      "expired": 34,
+      "retest": 9,
+      "blocked_pending": 33,
+      "invalid_anchor": 1,
+      "anchor_invalidated": 8
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 10,
+      "stop": "fixed5",
+      "allow_direct": false
+    },
+    "discovery": {
+      "trades": 81,
+      "gross_points": 63.87,
+      "net_points": -66.175,
+      "mean_net": -0.817,
+      "profit_factor": 0.691,
+      "win_rate": 58.02,
+      "targets": 42,
+      "tp2": 0,
+      "drawdown": 85.119,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "retest": 81,
+      "blocked_position": 83,
+      "expired": 53,
+      "invalid_anchor": 2,
+      "blocked_pending": 50,
+      "anchor_invalidated": 19
+    },
+    "validation": {
+      "trades": 25,
+      "gross_points": 26.99,
+      "net_points": -11.11,
+      "mean_net": -0.4444,
+      "profit_factor": 0.814,
+      "win_rate": 56.0,
+      "targets": 14,
+      "tp2": 0,
+      "drawdown": 25.91,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "retest": 25,
+      "blocked_position": 29,
+      "expired": 36,
+      "blocked_pending": 40,
+      "anchor_invalidated": 9,
+      "invalid_anchor": 1
+    }
+  },
+  {
+    "config": {
+      "max_distance": 5.0,
+      "wait_bars": 10,
+      "stop": "structural",
+      "allow_direct": false
+    },
+    "discovery": {
+      "trades": 80,
+      "gross_points": 42.805,
+      "net_points": -85.685,
+      "mean_net": -1.0711,
+      "profit_factor": 0.593,
+      "win_rate": 47.5,
+      "targets": 36,
+      "tp2": 0,
+      "drawdown": 96.005,
+      "ambiguous": 0
+    },
+    "discovery_dispositions": {
+      "retest": 80,
+      "blocked_position": 67,
+      "expired": 58,
+      "invalid_anchor": 2,
+      "blocked_pending": 57,
+      "anchor_invalidated": 24
+    },
+    "validation": {
+      "trades": 28,
+      "gross_points": 28.128,
+      "net_points": -14.466,
+      "mean_net": -0.5167,
+      "profit_factor": 0.782,
+      "win_rate": 53.57,
+      "targets": 15,
+      "tp2": 0,
+      "drawdown": 34.508,
+      "ambiguous": 0
+    },
+    "validation_dispositions": {
+      "retest": 28,
+      "blocked_position": 23,
+      "expired": 37,
+      "blocked_pending": 42,
+      "anchor_invalidated": 9,
+      "invalid_anchor": 1
+    }
+  }
+]
