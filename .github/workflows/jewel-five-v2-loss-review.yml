@@ -1,0 +1,26 @@
+name: JEWEL November V2 loss review
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v2-loss-review]
+    paths: ['research/jewel_five/v2_loss_review/**', '.github/workflows/jewel-five-v2-loss-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v2_loss_review -p 'test_*.py'
+      - run: python research/jewel_five/download.py --out binance-nov2026
+      - run: python research/jewel_five/exit_analysis/run.py --data binance-nov2026 --out jewel-exit-results
+      - run: python research/jewel_five/v2_loss_review/run.py --data binance-nov2026 --raw-baseline-dir jewel-exit-results --out jewel-loss-results --tick-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-loss-results
+          path: jewel-loss-results/
