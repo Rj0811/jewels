@@ -1,0 +1,404 @@
+{
+  "month": "2026-11",
+  "raw_coverage": {
+    "raw_trades": 6273017,
+    "covered_minutes": 3319,
+    "required_minutes": 3319
+  },
+  "results": {
+    "control": {
+      "config": {
+        "name": "control",
+        "tf": 1,
+        "depth": 2.0,
+        "entry": "midpoint",
+        "stop": "fixed",
+        "target": "fixed"
+      },
+      "setups": 9,
+      "dispositions": {
+        "unfilled": 7,
+        "filled": 2
+      },
+      "costs": {
+        "0": {
+          "trades": 2,
+          "gross_points": 3.5,
+          "net_points": 3.5,
+          "mean_net": 1.75,
+          "profit_factor": 2.167,
+          "win_rate": 50.0,
+          "targets": 1,
+          "tp2": 1,
+          "drawdown": 3.0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 2,
+          "gross_points": 3.5,
+          "net_points": 1.743,
+          "mean_net": 0.8716,
+          "profit_factor": 1.445,
+          "win_rate": 50.0,
+          "targets": 1,
+          "tp2": 1,
+          "drawdown": 3.921,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 2,
+          "gross_points": 3.5,
+          "net_points": 1.267,
+          "mean_net": 0.6333,
+          "profit_factor": 1.304,
+          "win_rate": 50.0,
+          "targets": 1,
+          "tp2": 1,
+          "drawdown": 4.171,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 2,
+          "gross_points": 3.5,
+          "net_points": 0.522,
+          "mean_net": 0.2611,
+          "profit_factor": 1.115,
+          "win_rate": 50.0,
+          "targets": 1,
+          "tp2": 1,
+          "drawdown": 4.561,
+          "ambiguous": 0
+        }
+      }
+    },
+    "m5_sweep": {
+      "config": {
+        "name": "m5_sweep",
+        "tf": 5,
+        "depth": 2.0,
+        "entry": "midpoint",
+        "stop": "fixed",
+        "target": "fixed"
+      },
+      "setups": 9,
+      "dispositions": {
+        "unfilled": 4,
+        "filled": 5
+      },
+      "costs": {
+        "0": {
+          "trades": 5,
+          "gross_points": 1.291,
+          "net_points": 1.291,
+          "mean_net": 0.2582,
+          "profit_factor": 1.143,
+          "win_rate": 40.0,
+          "targets": 2,
+          "tp2": 1,
+          "drawdown": 6.0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 5,
+          "gross_points": 1.291,
+          "net_points": -3.322,
+          "mean_net": -0.6644,
+          "profit_factor": 0.717,
+          "win_rate": 40.0,
+          "targets": 2,
+          "tp2": 1,
+          "drawdown": 7.746,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 5,
+          "gross_points": 1.291,
+          "net_points": -4.573,
+          "mean_net": -0.9146,
+          "profit_factor": 0.633,
+          "win_rate": 40.0,
+          "targets": 2,
+          "tp2": 1,
+          "drawdown": 8.219,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 5,
+          "gross_points": 1.291,
+          "net_points": -6.527,
+          "mean_net": -1.3055,
+          "profit_factor": 0.52,
+          "win_rate": 40.0,
+          "targets": 2,
+          "tp2": 1,
+          "drawdown": 8.959,
+          "ambiguous": 0
+        }
+      }
+    },
+    "fvg_entry": {
+      "config": {
+        "name": "fvg_entry",
+        "tf": 1,
+        "depth": 2.0,
+        "entry": "fvg",
+        "stop": "fixed",
+        "target": "fixed"
+      },
+      "setups": 5,
+      "dispositions": {
+        "unfilled": 3,
+        "filled": 2
+      },
+      "costs": {
+        "0": {
+          "trades": 2,
+          "gross_points": 13.0,
+          "net_points": 13.0,
+          "mean_net": 6.5,
+          "profit_factor": null,
+          "win_rate": 100.0,
+          "targets": 2,
+          "tp2": 2,
+          "drawdown": 0.0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 2,
+          "gross_points": 13.0,
+          "net_points": 11.315,
+          "mean_net": 5.6573,
+          "profit_factor": null,
+          "win_rate": 100.0,
+          "targets": 2,
+          "tp2": 2,
+          "drawdown": 0.0,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 2,
+          "gross_points": 13.0,
+          "net_points": 10.857,
+          "mean_net": 5.4287,
+          "profit_factor": null,
+          "win_rate": 100.0,
+          "targets": 2,
+          "tp2": 2,
+          "drawdown": 0.0,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 2,
+          "gross_points": 13.0,
+          "net_points": 10.143,
+          "mean_net": 5.0717,
+          "profit_factor": null,
+          "win_rate": 100.0,
+          "targets": 2,
+          "tp2": 2,
+          "drawdown": 0.0,
+          "ambiguous": 0
+        }
+      }
+    },
+    "atr_stop": {
+      "config": {
+        "name": "atr_stop",
+        "tf": 1,
+        "depth": 2.0,
+        "entry": "midpoint",
+        "stop": "atr",
+        "target": "fixed"
+      },
+      "setups": 0,
+      "dispositions": {},
+      "costs": {
+        "0": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        }
+      }
+    },
+    "one_point_sweep": {
+      "config": {
+        "name": "one_point_sweep",
+        "tf": 1,
+        "depth": 1.0,
+        "entry": "midpoint",
+        "stop": "fixed",
+        "target": "fixed"
+      },
+      "setups": 59,
+      "dispositions": {
+        "filled": 31,
+        "blocked": 3,
+        "unfilled": 25
+      },
+      "costs": {
+        "0": {
+          "trades": 31,
+          "gross_points": 5.874,
+          "net_points": 5.874,
+          "mean_net": 0.1895,
+          "profit_factor": 1.109,
+          "win_rate": 41.94,
+          "targets": 13,
+          "tp2": 4,
+          "drawdown": 16.53,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 31,
+          "gross_points": 5.874,
+          "net_points": -22.218,
+          "mean_net": -0.7167,
+          "profit_factor": 0.684,
+          "win_rate": 41.94,
+          "targets": 13,
+          "tp2": 4,
+          "drawdown": 28.77,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 31,
+          "gross_points": 5.874,
+          "net_points": -29.836,
+          "mean_net": -0.9625,
+          "profit_factor": 0.6,
+          "win_rate": 41.94,
+          "targets": 13,
+          "tp2": 4,
+          "drawdown": 34.585,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 31,
+          "gross_points": 5.874,
+          "net_points": -41.739,
+          "mean_net": -1.3464,
+          "profit_factor": 0.488,
+          "win_rate": 41.94,
+          "targets": 13,
+          "tp2": 4,
+          "drawdown": 44.479,
+          "ambiguous": 0
+        }
+      }
+    },
+    "structure_vwap_target": {
+      "config": {
+        "name": "structure_vwap_target",
+        "tf": 1,
+        "depth": 2.0,
+        "entry": "midpoint",
+        "stop": "fixed",
+        "target": "structure"
+      },
+      "setups": 3,
+      "dispositions": {
+        "unfilled": 3
+      },
+      "costs": {
+        "0": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "1.18": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "1.5": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        },
+        "2.0": {
+          "trades": 0,
+          "gross_points": 0,
+          "net_points": 0,
+          "mean_net": 0,
+          "profit_factor": null,
+          "win_rate": 0,
+          "targets": 0,
+          "tp2": 0,
+          "drawdown": 0,
+          "ambiguous": 0
+        }
+      }
+    }
+  },
+  "promotion_allowed": false,
+  "limitations": [
+    "One-factor variants; no tuning or selection. Both months already inspected, not new independent test.",
+    "FVG midpoint can form up to three M1 bars after confirmation. ATR stop must fit 2.5\u20133.5 points. Structural target must fit 9\u201312 or reject.",
+    "M5 uses complete 5m candles and M5 confirmed swings. VWAP UTC-day typical-price volume-weighted +/-2 sigma proxy.",
+    "Trade-through entry proxy, no queue, spread, latency, impact or funding. CTC kept at Delta base fee in stress reprice."
+  ]
+}
