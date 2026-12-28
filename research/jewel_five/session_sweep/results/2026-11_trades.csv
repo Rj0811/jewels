@@ -1,0 +1,3 @@
+entry_index,exit_index,entry_time,exit_minute,side,entry,exit,risk,initial_stop,tp1,tp2,reason,ambiguous,session,level_type,sweep_depth,flow_type,sweep_time,signal_time,legs
+18162,18165,2026-11-13T14:42:00+00:00,2026-11-13T14:45:00+00:00,-1,3901.28,3904.28,3.0,3904.28,False,False,stop,False,overlap,swing,2.880000000000109,next_impulse,2026-11-13T14:39:00+00:00,2026-11-13T14:40:00+00:00,"[[1.0, -3.0, ""stop""]]"
+35088,35112,2026-11-25T08:48:00+00:00,2026-11-25T09:12:00+00:00,-1,3544.82,3538.32,3.0,3547.82,True,True,tp2,False,london,swing,3.2200000000002547,next_impulse,2026-11-25T08:42:00+00:00,2026-11-25T08:44:00+00:00,"[[0.7, 5.0, ""tp1""], [0.30000000000000004, 10.0, ""tp2""]]"
