@@ -1,0 +1,28 @@
+name: JEWEL frozen V2 losing trade forensics
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v2-forensics]
+    paths: ['research/jewel_five/v2_forensics/**', '.github/workflows/jewel-five-v2-forensics.yml']
+permissions:
+  contents: read
+jobs:
+  forensics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v2_forensics -p 'test_*.py'
+      - run: |
+          for month in 2026-09 2026-10 2026-11; do
+            python research/jewel_five/v2_combined/download_inputs.py --out "binance-data/$month" --month "$month"
+          done
+      - run: python research/jewel_five/v2_forensics/run.py --data-root binance-data --out forensic-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jewel-v2-forensic-results
+          path: forensic-results/
