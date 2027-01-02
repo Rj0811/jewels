@@ -1,0 +1,67 @@
+name: Jewel Five V2.2 Robustness
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-v22-robust]
+    paths:
+      - 'research/jewel_five/v22_robust/*.py'
+      - '.github/workflows/jewel-five-v22-robust.yml'
+permissions:
+  contents: read
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-07','2026-08','2026-09','2026-10','2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/v22_robust -p 'test_*.py'
+      - run: python research/jewel_five/v22_robust/download_inputs.py --month ${{ matrix.month }} --out binance-data/${{ matrix.month }}
+      - run: python research/jewel_five/v22_robust/run.py --month ${{ matrix.month }} --data binance-data/${{ matrix.month }} --out robust-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robust-dev-${{ matrix.month }}
+          path: robust-results/
+  locked-transfer:
+    needs: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: robust-dev-*
+          path: robust-results
+          merge-multiple: true
+      - run: python research/jewel_five/v22_robust/run.py --lock --out robust-results
+      - run: python research/jewel_five/v22_robust/download_inputs.py --month 2026-12 --out binance-data/2026-12
+      - name: Evaluate locked candidate; integrity-only fallback
+        shell: bash
+        run: |
+          set +e
+          python research/jewel_five/v22_robust/run.py --month 2026-12 --data binance-data/2026-12 --out robust-results
+          code=$?
+          set -e
+          if [ "$code" -eq 3 ] && [ -f robust-results/2026-12_integrity_failure.json ]; then
+            python research/jewel_five/v22_robust/run.py --fallback --out robust-results
+            python research/jewel_five/v22_robust/download_inputs.py --month 2026-04 --out binance-data/2026-04
+            python research/jewel_five/v22_robust/run.py --month 2026-04 --data binance-data/2026-04 --out robust-results
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+      - run: python research/jewel_five/v22_robust/run.py --finish --out robust-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robust-locked-transfer
+          path: robust-results/
