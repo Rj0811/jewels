@@ -1,0 +1,50 @@
+name: Jewel Five Exhaustion Mean Research
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-exhaustion-mean]
+    paths:
+      - 'research/jewel_five/exhaustion_mean/*.py'
+      - '.github/workflows/jewel-five-exhaustion-mean.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-05', '2026-09', '2026-10', '2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/exhaustion_mean -p 'test_*.py'
+      - run: python research/jewel_five/exhaustion_mean/download_inputs.py --month ${{ matrix.month }} --out binance-data/${{ matrix.month }}
+      - run: python research/jewel_five/exhaustion_mean/run.py --month ${{ matrix.month }} --data binance-data/${{ matrix.month }} --out exhaustion-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exhaustion-${{ matrix.month }}
+          path: exhaustion-results/
+  aggregate:
+    needs: replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: exhaustion-*
+          path: exhaustion-results
+          merge-multiple: true
+      - run: python research/jewel_five/exhaustion_mean/run.py --aggregate --out exhaustion-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exhaustion-pooled-summary
+          path: exhaustion-results/pooled_summary.json
