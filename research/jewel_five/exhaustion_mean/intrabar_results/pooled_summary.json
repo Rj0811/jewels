@@ -1,0 +1,190 @@
+{
+  "intrabar_fixed_stop": {
+    "costs": {
+      "0": {
+        "trades": 67,
+        "net": -33.179,
+        "gross": -33.179,
+        "win_rate": 46.27,
+        "tp1": 29,
+        "tp2": 10,
+        "stops": 34,
+        "drawdown": 48.098,
+        "pf": 0.81
+      },
+      "1.18": {
+        "trades": 67,
+        "net": -101.212,
+        "gross": -33.179,
+        "win_rate": 44.78,
+        "tp1": 29,
+        "tp2": 10,
+        "stops": 34,
+        "drawdown": 101.212,
+        "pf": 0.522
+      },
+      "1.5": {
+        "trades": 67,
+        "net": -119.662,
+        "gross": -33.179,
+        "win_rate": 44.78,
+        "tp1": 29,
+        "tp2": 10,
+        "stops": 34,
+        "drawdown": 119.662,
+        "pf": 0.461
+      },
+      "2.0": {
+        "trades": 67,
+        "net": -148.489,
+        "gross": -33.179,
+        "win_rate": 43.28,
+        "tp1": 29,
+        "tp2": 10,
+        "stops": 34,
+        "drawdown": 148.489,
+        "pf": 0.376
+      }
+    },
+    "months": {
+      "2026-05": {
+        "trades": 21,
+        "net": -37.705,
+        "gross": -15.054,
+        "win_rate": 42.86,
+        "tp1": 9,
+        "tp2": 4,
+        "stops": 12,
+        "drawdown": 43.131,
+        "pf": 0.484
+      },
+      "2026-09": {
+        "trades": 21,
+        "net": -13.791,
+        "gross": 7.563,
+        "win_rate": 52.38,
+        "tp1": 11,
+        "tp2": 4,
+        "stops": 9,
+        "drawdown": 21.144,
+        "pf": 0.753
+      },
+      "2026-10": {
+        "trades": 20,
+        "net": -34.095,
+        "gross": -14.604,
+        "win_rate": 45.0,
+        "tp1": 8,
+        "tp2": 2,
+        "stops": 10,
+        "drawdown": 43.674,
+        "pf": 0.47
+      },
+      "2026-11": {
+        "trades": 5,
+        "net": -15.621,
+        "gross": -11.084,
+        "win_rate": 20.0,
+        "tp1": 1,
+        "tp2": 0,
+        "stops": 3,
+        "drawdown": 18.474,
+        "pf": 0.154
+      }
+    }
+  },
+  "intrabar_sweep_stop": {
+    "costs": {
+      "0": {
+        "trades": 70,
+        "net": -16.665,
+        "gross": -16.665,
+        "win_rate": 31.43,
+        "tp1": 22,
+        "tp2": 7,
+        "stops": 48,
+        "drawdown": 26.759,
+        "pf": 0.861
+      },
+      "1.18": {
+        "trades": 70,
+        "net": -87.642,
+        "gross": -16.665,
+        "win_rate": 31.43,
+        "tp1": 22,
+        "tp2": 7,
+        "stops": 48,
+        "drawdown": 87.642,
+        "pf": 0.48
+      },
+      "1.5": {
+        "trades": 70,
+        "net": -106.89,
+        "gross": -16.665,
+        "win_rate": 31.43,
+        "tp1": 22,
+        "tp2": 7,
+        "stops": 48,
+        "drawdown": 106.89,
+        "pf": 0.411
+      },
+      "2.0": {
+        "trades": 70,
+        "net": -136.964,
+        "gross": -16.665,
+        "win_rate": 31.43,
+        "tp1": 22,
+        "tp2": 7,
+        "stops": 48,
+        "drawdown": 136.964,
+        "pf": 0.323
+      }
+    },
+    "months": {
+      "2026-05": {
+        "trades": 21,
+        "net": -36.533,
+        "gross": -13.881,
+        "win_rate": 28.57,
+        "tp1": 6,
+        "tp2": 3,
+        "stops": 15,
+        "drawdown": 41.96,
+        "pf": 0.401
+      },
+      "2026-09": {
+        "trades": 21,
+        "net": -6.435,
+        "gross": 14.92,
+        "win_rate": 42.86,
+        "tp1": 9,
+        "tp2": 3,
+        "stops": 12,
+        "drawdown": 15.418,
+        "pf": 0.84
+      },
+      "2026-10": {
+        "trades": 23,
+        "net": -33.323,
+        "gross": -10.89,
+        "win_rate": 26.09,
+        "tp1": 6,
+        "tp2": 1,
+        "stops": 17,
+        "drawdown": 36.169,
+        "pf": 0.371
+      },
+      "2026-11": {
+        "trades": 5,
+        "net": -11.351,
+        "gross": -6.814,
+        "win_rate": 20.0,
+        "tp1": 1,
+        "tp2": 0,
+        "stops": 4,
+        "drawdown": 14.204,
+        "pf": 0.201
+      }
+    }
+  }
+}
