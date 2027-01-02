@@ -1,0 +1,51 @@
+name: Jewel Five EMT Intrabar Break Research
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/jewel-five-emt-intrabar]
+    paths:
+      - 'research/jewel_five/exhaustion_mean/intrabar_break.py'
+      - 'research/jewel_five/exhaustion_mean/test_intrabar_break.py'
+      - '.github/workflows/jewel-five-emt-intrabar.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ['2026-05', '2026-09', '2026-10', '2026-11']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s research/jewel_five/exhaustion_mean -p 'test_*.py'
+      - run: python research/jewel_five/exhaustion_mean/download_inputs.py --month ${{ matrix.month }} --out binance-data/${{ matrix.month }}
+      - run: python research/jewel_five/exhaustion_mean/intrabar_break.py --month ${{ matrix.month }} --data binance-data/${{ matrix.month }} --out intrabar-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intrabar-${{ matrix.month }}
+          path: intrabar-results/
+  aggregate:
+    needs: replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: intrabar-*
+          path: intrabar-results
+          merge-multiple: true
+      - run: python research/jewel_five/exhaustion_mean/intrabar_break.py --aggregate --out intrabar-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intrabar-pooled-summary
+          path: intrabar-results/pooled_summary.json
